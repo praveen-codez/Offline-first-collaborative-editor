@@ -1,0 +1,28 @@
+// Who may close a clash: today, only the owner. This is the one place that decides it.
+import type * as Y from 'yjs'
+import { findClashes, type Clash } from './clashes.ts'
+import { noteKey, notesOf, typedText } from './doc.ts'
+import { checkPick } from './owner.ts'
+
+export class OwnerPolicy {
+  private readonly doc: Y.Doc
+  private readonly docId: string
+  /** Checking a signature is slow and asynchronous, so each result is kept with exactly what was checked. */
+  private readonly checked = new Map<string, { content: string; valid: boolean }>()
+
+  constructor(doc: Y.Doc, docId: string) {
+    this.doc = doc
+    this.docId = docId
+  }
+
+  async clashes(): Promise<Clash[]> {
+    for (const note of [...notesOf(this.doc).values()]) {
+      if (!note.sig) continue
+      const typed = typedText(this.doc, note)
+      const content = JSON.stringify([note, typed])
+      if (this.checked.get(noteKey(note))?.content === content) continue
+      this.checked.set(noteKey(note), { content, valid: await checkPick(this.docId, note, typed) })
+    }
+    return findClashes(this.doc, (note) => !!note.sig && this.checked.get(noteKey(note))?.valid === true)
+  }
+}

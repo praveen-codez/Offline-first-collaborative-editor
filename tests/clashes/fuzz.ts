@@ -1,0 +1,58 @@
+// Random edits anywhere in real sentences. Every device must agree, and the owner must be able to clear every clash.
+// Usage: node tests/clashes/fuzz.ts [runs] [seed]
+import { textOf } from '../../core/doc.ts'
+import { createOwnerKey } from '../../core/owner.ts'
+import { Person, randomFrom, swap } from './person.ts'
+
+const RUNS = Number(process.argv[2] ?? 100)
+const SEED = Number(process.argv[3] ?? 1)
+const TYPED = ['x', 'new ', ' ', '\n', 'two words', 'é']
+const key = await createOwnerKey()
+const count = { clashes: 0, differ: 0, badRange: 0, stuck: 0 }
+let slowest = 0
+
+async function clashesOf(person: Person) {
+  const start = performance.now()
+  const clashes = await person.clashes()
+  slowest = Math.max(slowest, performance.now() - start)
+  return clashes
+}
+
+for (let run = 0; run < RUNS; run++) {
+  const random = randomFrom(run + SEED * 10_000)
+  const upTo = (n: number) => Math.floor(random() * n)
+  const owner = new Person('A', key.docId)
+  textOf(owner.doc).insert(0, 'There are 5 boats in the harbour.\nTwo of them leave today.\n\nThe rest stay.')
+  const people = [owner, ...[...'BCDEFGHIJ'].map((name) => new Person(name, key.docId, owner.send()))]
+
+  for (let step = 0; step < 60; step++) {
+    const person = people[upTo(10)]!
+    if (random() < 0.7) {
+      const at = upTo(person.text.length + 1)
+      const length = random() < 0.6 ? Math.min(upTo(9), person.text.length - at) : 0
+      const typed = random() < 0.7 ? TYPED[upTo(6)]! : ''
+      person.splice(at, length, typed)
+      if (random() < 0.3) person.recorder.closeNote()
+    } else {
+      const other = people[upTo(10)]!
+      if (person !== other) swap(person, other)
+    }
+  }
+  for (let i = 0; i < 2; i++) for (const person of people.slice(1)) swap(owner, person)
+
+  const views = new Set<string>()
+  for (const person of people) views.add(person.text + JSON.stringify(await clashesOf(person)))
+  if (views.size > 1) count.differ++
+  for (const { visible, merged } of await clashesOf(owner)) {
+    count.clashes++
+    if (owner.text.slice(visible.from, visible.from + visible.len) !== merged) count.badRange++
+  }
+  for (let i = 0; i < 80; i++) {
+    const first = (await clashesOf(owner))[0]
+    if (!first) break
+    await owner.pick(first.versions[0]!.text, key)
+  }
+  if ((await clashesOf(owner)).length) count.stuck++
+}
+console.log(RUNS, 'runs', { ...count, slowestMs: Math.round(slowest) })
+process.exit(count.differ || count.stuck || count.badRange ? 1 : 0)

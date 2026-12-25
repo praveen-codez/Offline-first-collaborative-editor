@@ -1,6 +1,8 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
 import { createDoc } from '../core/doc.ts'
+import { OwnerPolicy } from '../core/policy.ts'
 import { Recorder } from '../core/recorder.ts'
+import { listClashes, watchClashes } from './clashes.ts'
 import { createEditor } from './editor.ts'
 import { claimDocument, keepOnDevice, localStore } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -44,6 +46,10 @@ async function start(author: string): Promise<void> {
   show('app')
   element('author').textContent = author
   const view = createEditor(element('editor'), doc)
+  watchClashes(doc, recorder, new OwnerPolicy(doc, docId), (clashes) => {
+    show('clashes', clashes.length > 0)
+    listClashes(element('clash-list'), clashes)
+  })
 
   const statusText: Record<SyncStatus, string> = {
     offline: stored ? 'Offline, saved on this device' : 'Offline, not saved',

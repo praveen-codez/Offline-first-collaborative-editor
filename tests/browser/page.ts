@@ -25,6 +25,8 @@ export async function join(page: Page, name: string, url: string, check: Check):
 }
 export function watch(page: Page, name: string, check: Check): void {
   page.setDefaultTimeout(15_000)
+  page.on('crash', () => check(`${name}'s tab`, 'crashed', 'open'))
+  page.on('response', (r) => r.status() >= 400 && console.log('     ', r.status(), r.url())) // explains a page that never starts
   page.on('pageerror', (e) => check(`page error for ${name}`, e.message, 'none'))
 }
 export const hasStatus = (page: Page, text: string) =>

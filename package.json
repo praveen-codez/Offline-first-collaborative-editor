@@ -9,14 +9,16 @@
     "dev": "vite",
     "build": "vite build",
     "check": "tsc --noEmit && tsc -p server --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:clashes",
     "test:browser": "vite build && node tests/browser/live.ts",
     "test:server": "vite build && node tests/server/room.ts",
     "test:bots": "vite build && node tests/server/bots.ts",
     "start": "vite build && wrangler dev",
     "deploy": "npm run check && npm test && vite build && wrangler deploy",
     "test:offline": "vite build && node tests/browser/offline.ts",
-    "test:deployed": "node tests/browser/deployed.ts https://offline-editor.praveencodez.workers.dev/"
+    "test:deployed": "node tests/browser/deployed.ts https://offline-editor.praveencodez.workers.dev/ && node tests/browser/clash.ts https://offline-editor.praveencodez.workers.dev/",
+    "test:clashes": "node tests/clashes/rounds.ts 40 1 && node tests/clashes/fuzz.ts 60 1 && node tests/clashes/speed.ts",
+    "test:clash": "vite build && node tests/browser/clash.ts"
   },
   "dependencies": {
     "@codemirror/state": "6.7.6",

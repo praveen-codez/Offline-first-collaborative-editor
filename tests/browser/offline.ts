@@ -67,6 +67,9 @@ try {
   check('exactly the two offline edits are marked offline', notes.filter((n) => !n.online).length, 2)
   reader.sync.disconnect()
 
+  await reopened.waitForTimeout(400)
+  check('no false clash appears', await reopened.locator('#clash-list li').count(), 0)
+
   // Tabs.
   const second = await ashaDevice.newPage()
   watch(second, 'second tab', check)
