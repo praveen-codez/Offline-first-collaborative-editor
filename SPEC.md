@@ -1,0 +1,261 @@
+# Specification: offline-first collaborative editor
+
+For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1. No product code exists yet; `reference/` holds a tested prototype.
+
+## 1. Goal and scope
+
+**Must do**
+- Open a document from a link, enter a name, and type. No account.
+- Keep working with no internet, including closing and reopening the page.
+- Merge automatically after reconnecting. Every device ends with the same text.
+- Show a clash as every version side by side with its author's name.
+- Let only the owner pick a version or type a new one. Others see "Waiting for the owner".
+- Keep unpicked versions in a history view.
+- Include a demo page that simulates 10 people and proves that no text was lost.
+
+**Leave out:** logins, rich text, images, comments, direct device-to-device sync, desktop app, majority voting.
+
+**Limits to design for:** 10 people per document, 10,000 words, 1,000 notes.
+
+## 2. Decisions
+
+| Decision | Status | Reason |
+|---|---|---|
+| Use existing engines, not our own | Decided | Merging and text input are solved problems |
+| Only the owner settles a clash; majority vote may come later | Decided | The project owner's choice; automatic tie-breaking was rejected |
+| Website first | Default | The hackathon requires a public live link |
+| Plain text in CodeMirror 6 | Default | The Yjs binding for rich text lost words in earlier tests |
+| Yjs 13, not 14 | Default | The CodeMirror binding and all tests use 13 |
+| Clash detection in the browser | Default | It must work offline |
+| Own sync client | Default | y-websocket sends each change at once, which breaks rule 1 in section 4 |
+| Cloudflare Durable Object per document | Default | Lasting storage on the free plan; one place per document |
+| No logins; owner proven by a signing key | Default | Works offline and needs no accounts |
+
+"Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
+
+**Versions used in the tests:** yjs 13.6.33, codemirror 6.0.2, @codemirror/state 6.7.6, @codemirror/view 6.44.5, y-codemirror.next 0.3.6, y-indexeddb 9.0.12, wrangler 4.177.0, Node 22. Pin yjs exactly and make sure only one copy is installed; two copies break it.
+
+## 3. Structure
+
+```
+core/        pure logic, shared by the app, demo and tests
+  doc.ts       createDoc, textOf, notesOf, noteKey, typedText
+  recorder.ts  Recorder: closeNote, recover, pick
+  clashes.ts   findClashes(doc, canSettle)
+  policy.ts    OwnerPolicy: who may close a clash
+  owner.ts     createOwnerKey, signPick, checkPick, docIdOf
+  protocol.ts  message types, pack, unpack
+web/
+  editor.ts    CodeMirror, locked words, clash box
+  sync.ts      SyncClient
+  store.ts     IndexedDB, storage permission, owner key storage
+  history.ts   history view
+  demo.ts      10 simulated people
+  main.ts      start-up order (section 7)
+server/
+  room.ts      Room Durable Object and the Worker entry
+tests/
+```
+
+Use TypeScript in strict mode, Vite and Vitest. No UI framework is needed.
+
+```
+CodeMirror <-> Y.Doc {text, notes} <-> IndexedDB
+                 |  ^
+      Recorder --+  +-- SyncClient <-> Room (SQLite) <-> other browsers
+                 |
+                 +-> findClashes -> clash box -> owner's pick -> Recorder.pick
+```
+
+## 4. Rules that must always hold
+
+1. **Text and its note travel together.** If text arrives first, the next person's note cannot say they saw it, and a false clash appears. Shown by an earlier test.
+2. **Close the open note** before applying a remote change, before producing any update to send, and before `isOnline()` changes value.
+3. **`gc: false` everywhere.** Deleted text is needed for versions and history.
+4. **Same document, same clashes.** `findClashes` is pure and gives the same result on every device.
+5. **Judge an edit by what its author could see then,** not by what is known now. Breaking this silently dropped a version in an early prototype.
+6. **A pick is atomic.** Its text change and its signed note go in one Yjs transaction.
+7. **A client ID is never reused.** Let Yjs create a new one on every page load.
+8. **`saved` is sent only after the change is written** to the room's SQLite.
+
+## 5. Data
+
+One `Y.Doc` per document:
+- `getText('text')`: the document.
+- `getMap('notes')`: key `"<client>:<n>"`, value `Note`. Notes are added and never changed or deleted.
+
+```ts
+interface Note {
+  author: string                    // display name, not verified
+  client: number                    // Yjs client ID
+  n: number                         // 0, 1, 2... per client, no gaps
+  seen: Record<string, number>      // client -> how many of its notes had been received
+  from: number                      // first character number typed by this client
+  to: number                        // one past the last
+  sv: Record<string, number>        // Yjs state vector when the note opened
+  dels: [client: number, clock: number, length: number][]
+  online: boolean                   // connected when the note opened
+  pub?: string                      // picks only: owner public key, base64 SPKI
+  sig?: string                      // picks only: base64 signature
+}
+
+interface Clash {
+  versions: { author: string; note: string; text: string }[]  // text '' means deleted
+  merged: string                               // what the document holds there now
+  visible: { from: number; len: number }       // range in the current text
+}
+```
+
+"Clock" here is Yjs's character counter, not time. `X has seen Y` means `X.seen[Y.client] > Y.n`.
+
+**Example.** The line came from client 1. Asha, client 22, offline, changes "5" to "6":
+`{author:"Asha", client:22, n:0, seen:{}, from:0, to:1, sv:{"1":17}, dels:[[1,10,1]], online:false}`
+
+**Owner key:** ECDSA P-256 through Web Crypto. The document ID is the first 16 bytes of SHA-256 of the public key, as 32 hex characters. The signature covers every note field and the picked text, in the fixed order in `reference/core/owner.mjs`.
+
+**Browser storage**
+
+| Where | What |
+|---|---|
+| IndexedDB `doc:<docId>` | Yjs changes, written by y-indexeddb |
+| localStorage `open-note:<docId>` | The unfinished note. It must be a synchronous store, so a crash cannot lose it |
+| IndexedDB `owner-keys` | The owner's private key. Never sent to the server or put in a share link |
+
+**Backup file for the owner key:** JSON with `version`, `docId`, `pub` and the private key as PKCS8. On import, check that `docIdOf(pub) === docId` and that a test signature verifies.
+
+## 6. Behaviour
+
+### 6.1 Recorder
+- A note opens at the first local edit and collects everything until `closeNote()`.
+- It listens to `beforeTransaction` and `afterTransaction` and handles only local transactions. It skips origins `NOTE` and `PICK`. Transactions that change nothing must not leave a note open.
+- `recover()` finishes a note left by a crash or reload, under its old client ID. It ignores typed or deleted text that was never saved.
+- `pick()` signs first, then checks that nothing changed while signing, then writes. If something changed, it starts again.
+
+### 6.2 Clash finder
+Two versions clash when all of these are true:
+1. They touch the same word, or their edits touch or overlap.
+2. Neither author had seen the other's note.
+3. At least one of them was made offline.
+4. The merged text differs from at least one version.
+
+Then:
+- A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
+- If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own.
+- A clash covers a whole replacement, never part of one: "6 ships" against "7 boats", not "6" against "7 boats".
+
+| Case | Result |
+|---|---|
+| Different words | Merged, no clash |
+| 5 becomes 6 and 7 | `Asha: 6`, `Ravi: 7` |
+| One deletes, one changes | `Asha: (deleted)`, `Ravi: 7` |
+| Same person edits twice | Only the newest version is shown |
+| Ravi saw 6, then wrote 7 | No clash; 7 is newer |
+| Late offline version after a pick | New clash: the pick against the late version |
+| Owner picks differently on two offline devices | New clash between the picks |
+| Fake or altered pick | Counts as one more version; the clash stays open |
+| Everyone online | No clash box |
+
+### 6.3 Editor
+- An open clash is a CodeMirror replace decoration over `visible`, or a widget when `len` is 0.
+- Lock that range for everyone with `changeFilter`. **The filter must return `true` for transactions with `ySyncAnnotation`.** Otherwise it blocks remote changes and the editor stops matching the document.
+- Yjs undo writes straight to the document and can bypass the lock. The finder handles this safely, so do not add a workaround.
+- Picks are not part of undo.
+- Run the finder after a note closes and after remote changes, delayed by about 150 ms. Never run it on every key, and never while a note is open.
+
+### 6.4 Sync
+Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
+
+| Type | Name | Payload |
+|---|---|---|
+| 1 | `hello` | Yjs state vector |
+| 2 | `missing` | Yjs update the other side lacks |
+| 3 | `change` | Yjs update with text and note |
+| 4 | `saved` | Empty; the ID matches the stored message |
+
+1. The browser connects to `/ws/<docId>` and sends `hello`.
+2. The server replies with `missing`, then its own `hello`.
+3. The browser applies `missing`, replies with its own `missing`, and is now online.
+4. While online, it sends 400 ms after typing stops, or every 2 seconds during constant typing.
+5. The server applies, stores, replies `saved`, and forwards the update as `change`.
+6. After a disconnect, retry with growing random delays up to 10 seconds. The handshake resends anything unconfirmed; duplicates are harmless.
+
+Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
+
+### 6.5 Room
+- Use the WebSocket Hibernation API. Memory is lost when the room sleeps, so the constructor rebuilds the document from SQLite.
+- Tables: `changes(id, data)` and `snapshot(part, data)`. After 500 changes, merge them into a snapshot in one storage transaction.
+- Refuse text frames, frames over 1 MB, and changes that fail to apply.
+- Declare the class under `new_sqlite_classes` in the Wrangler migration.
+
+## 7. Start-up order
+
+The order matters; a wrong order loses notes or creates false clashes.
+
+1. Get a Web Lock named `doc:<docId>`. If another tab holds it, show "Already open in another tab" and stop. Two tabs would share IndexedDB and could send each other's text without its note.
+2. Create the document and wait for y-indexeddb's `whenSynced`.
+3. Create the recorder and call `recover()`.
+4. Load the owner key, if there is one.
+5. Create the editor and show clashes.
+6. Connect.
+
+For development and demos, `?device=2` adds a suffix to every storage and lock name, so one browser can act as several devices. Also call `navigator.storage.persist()`.
+
+## 8. Known limits
+
+- Anyone with the link can read and edit. Changed client code could delete notes. Signatures only stop fake picks.
+- Names are not verified.
+- The room refuses any single message over 1 MB, so a very long offline session could fail to sync. Splitting large updates is not built.
+- If the owner loses the key and the backup, clashes cannot be closed.
+- Edits that touch count as a clash even if a person would not call it one, such as splitting a line right beside a changed word.
+- Two people online in one word during network delay can still produce mixed text. They see it and fix it.
+- Frequent remote changes close notes often, so notes add up. 1,000 notes on 10,000 words took 271 KB, and the finder took 0.13 seconds.
+
+## 9. Milestones
+
+Finish one, run its checks, then stop for review.
+
+Claude writes every part, porting from `reference/`. The first deployment happens after M1, not only in M6, so that Cloudflare problems show up early.
+
+**M1. Two windows, one document.** Project set-up, `core/doc`, `core/protocol`, `core/recorder`, `web/sync`, `web/editor` without clashes, `server/room`.
+- Text typed in one browser context appears in another.
+- Text survives a server restart.
+- A test proves that every update sent includes the note for its text.
+
+**M2. Offline.** `web/store`, start-up order, service worker, status text.
+- Go offline, type, close the page, reopen it offline: the text is there. Reconnect: it reaches the other device.
+- Reload in the middle of typing: the note is recovered and no false clash appears.
+- A second tab shows the "already open" message.
+
+**M3. Clash finder.** `core/clashes`, with `cases`, `rounds` and `fuzz` ported.
+- All ported tests pass. `rounds` reports `wrong: 0` and `copiesDiffer: 0`; `fuzz` reports `differ: 0` and `stuck: 0`.
+- In a real browser, "5" changed offline to 6 and 7 gives exactly one clash, `Asha: 6 | Ravi: 7`, on every device.
+
+**M4. Owner pick.** `core/owner`, `core/policy`, clash box, locked words, key backup and import.
+- The owner's pick clears the clash on every device.
+- A non-owner sees no buttons and cannot type in the locked word, but can type elsewhere.
+- A pick signed with another key does not close the clash.
+
+**M5. History and demo.**
+- History lists notes in a stable order based on `seen`, with author, typed text and removed text.
+- The demo runs 10 in-memory documents with random edits, an offline switch per person, and a "nothing lost" check. The check passes when all visible texts match and, on every device, `typedText(note)` equals what the simulator recorded for each note, including deleted text.
+
+**M6. Deploy and polish.** One Worker serves the built site and `/ws/*`. Keep a script that runs the same server on a laptop as a backup for the finale. List all libraries used in the README, because the hackathon requires it.
+
+## 10. Ask first
+
+- Whether `reference/` may be reused in the submission. Praveen reports that the organisers allow code before 1 January 2027; whether that covers `reference/` is not confirmed.
+- Access control beyond a private link.
+- Transferring ownership, or a backup owner.
+- Majority voting: who can vote, ties, late votes.
+- Merging or removing old notes.
+
+## 11. What the prototype has and has not proven
+
+**Passed on 25 December 2026**
+- 18 named cases, including Hindi text and edits inside someone else's phrase.
+- 150 random rounds with 10 people and one owner, with no wrong clash and no differing copy.
+- 160 runs of random edits inside real sentences: every device agreed and the owner could clear every clash.
+- In Chrome with a local Durable Object: live typing, an offline clash, locked words, owner pick, undo, reload in the middle of an edit, and a new device joining.
+- 520 changes survived a server restart, including one snapshot.
+
+**Not tested:** Safari, Firefox, phones, on-screen keyboards for Indian languages, the service worker, the one-tab lock, `?device=`, key backup, a real Cloudflare deployment, and long-running use.

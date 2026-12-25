@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/by-hand/tiny-yjs/**)",
+      "Edit(/by-hand/laptop-server/**)",
+      "Edit(/by-hand/clash-finder/**)",
+      "Edit(/server/**)"
+    ]
+  }
+}
