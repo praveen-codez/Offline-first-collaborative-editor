@@ -41,7 +41,7 @@ try {
   // Reload while a note is still open.
   await typeAtEnd(reopened, ' or 6')
   await reopened.waitForTimeout(100)
-  const openNote = () => reopened.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('open-note:')))
+  const openNote = () => reopened.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('open-note:') && !!JSON.parse(v).open))
   check('a note is open before the reload', await openNote(), true)
   await reopened.reload()
   await hasText(ravi, 'There are 5 boats today or 6')
@@ -66,6 +66,9 @@ try {
   check('every character has a note', unexplained(reader.doc).length, 0)
   check('exactly the two offline edits are marked offline', notes.filter((n) => !n.online).length, 2)
   reader.sync.disconnect()
+
+  await reopened.waitForTimeout(400)
+  check('no false clash appears', await reopened.locator('#clash-list li').count(), 0)
 
   // Tabs.
   const second = await ashaDevice.newPage()

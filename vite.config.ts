@@ -11,6 +11,10 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^device$/],
         navigateFallbackDenylist: [/^\/ws\//],
         cleanupOutdatedCaches: true,
+        // Take over at once: waiting for every tab to close left people on old versions through any number
+        // of reloads. Safe because each page is a single script, so an open page needs nothing more.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],

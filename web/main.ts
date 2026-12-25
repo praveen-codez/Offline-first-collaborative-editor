@@ -1,9 +1,12 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
 import { createDoc } from '../core/doc.ts'
+import { OwnerPolicy } from '../core/policy.ts'
 import { Recorder } from '../core/recorder.ts'
+import { listClashes, watchClashes } from './clashes.ts'
 import { createEditor } from './editor.ts'
 import { claimDocument, keepOnDevice, localStore } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
+import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
 
@@ -44,6 +47,10 @@ async function start(author: string): Promise<void> {
   show('app')
   element('author').textContent = author
   const view = createEditor(element('editor'), doc)
+  watchClashes(doc, recorder, new OwnerPolicy(doc, docId), (clashes) => {
+    show('clashes', clashes.length > 0)
+    listClashes(element('clash-list'), clashes)
+  })
 
   const statusText: Record<SyncStatus, string> = {
     offline: stored ? 'Offline, saved on this device' : 'Offline, not saved',
@@ -84,8 +91,8 @@ element('change-name').addEventListener('click', () => {
 // Opening another document's link in the same tab only changes the hash, so load it properly.
 addEventListener('hashchange', () => location.reload())
 
-// Keeps the app itself on the device. A new version takes over once every tab has closed, never mid-edit.
-if (import.meta.env.PROD) void navigator.serviceWorker?.register('/sw.js').catch(console.error)
+if (import.meta.env.PROD) keepAppUpToDate(() => show('update'))
+element('reload').addEventListener('click', () => location.reload())
 
 const known = localStore.getItem(NAME)
 if (!window.isSecureContext) notice('This page needs https:// or localhost to work.')

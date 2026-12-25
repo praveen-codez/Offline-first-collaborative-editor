@@ -118,7 +118,7 @@ interface Clash {
 | Where | What |
 |---|---|
 | IndexedDB `doc:<docId>` | Yjs changes, written by y-indexeddb |
-| localStorage `open-note:<docId>` | The unfinished note. It must be a synchronous store, so a crash cannot lose it |
+| localStorage `open-note:<docId>` | The unfinished note and the last 5 closed ones. It must be a synchronous store, so a crash cannot lose it |
 | IndexedDB `owner-keys` | The owner's private key. Never sent to the server or put in a share link |
 
 **Backup file for the owner key:** JSON with `version`, `docId`, `pub` and the private key as PKCS8. On import, check that `docIdOf(pub) === docId` and that a test signature verifies.
@@ -128,7 +128,7 @@ interface Clash {
 ### 6.1 Recorder
 - A note opens at the first local edit and collects everything until `closeNote()`.
 - It listens to `beforeTransaction` and `afterTransaction` and handles only local transactions. It skips origins `NOTE` and `PICK`. Transactions that change nothing must not leave a note open.
-- `recover()` finishes a note left by a crash or reload, under its old client ID. It ignores typed or deleted text that was never saved.
+- `recover()` finishes notes left by a crash or reload, under their old client ID. That includes notes closed just before, because the browser saves the document a moment later than localStorage. The prototype lost those. It ignores typed or deleted text that was never saved.
 - `pick()` signs first, then checks that nothing changed while signing, then writes. If something changed, it starts again.
 
 ### 6.2 Clash finder
@@ -140,7 +140,7 @@ Two versions clash when all of these are true:
 
 Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
-- If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own.
+- If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
 - A clash covers a whole replacement, never part of one: "6 ships" against "7 boats", not "6" against "7 boats".
 
 | Case | Result |
@@ -198,6 +198,8 @@ The order matters; a wrong order loses notes or creates false clashes.
 4. Load the owner key, if there is one.
 5. Create the editor and show clashes.
 6. Connect.
+
+A new version of the app takes over at once. A page nobody has typed in reloads by itself; otherwise it offers a Reload button.
 
 For development and demos, `?device=2` adds a suffix to every storage and lock name, so one browser can act as several devices. Also call `navigator.storage.persist()`.
 

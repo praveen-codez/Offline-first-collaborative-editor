@@ -13,6 +13,7 @@
       <input id="name" required maxlength="40" autocomplete="name" />
       <button>Open document</button>
     </form>
+    <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
       <p id="notice-text"></p>
       <button id="try-again" type="button">Try again</button>
@@ -20,6 +21,10 @@
     <main id="app" hidden>
       <p id="status" role="status"></p>
       <p>Editing as <strong id="author"></strong> <button id="change-name" type="button">Change name</button></p>
+      <section id="clashes" aria-live="polite" hidden>
+        <h2>People changed the same words</h2>
+        <ul id="clash-list"></ul>
+      </section>
       <div id="editor"></div>
     </main>
   </body>
