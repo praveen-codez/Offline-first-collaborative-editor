@@ -13,10 +13,15 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-Only the docs and `reference/` exist so far. `core/`, `web/`, `server/` and `tests/` are planned in `SPEC.md` section 3.
+M1 is in progress. `core/doc`, `core/protocol`, `core/recorder`, `web/sync` and `web/editor` are ported. `server/room.ts` is not written yet, so the browser test borrows the prototype's server.
 
 ## Commands
-There is no root `package.json` yet; add the app's commands here when M1 creates it. Run these from `reference/`:
+From the root:
+- `npm test`, or one file: `npx vitest run tests/sync.test.ts`, or one test: add `-t "part of its name"`
+- `npm run check`: types
+- `npm run test:browser`: builds the site, then drives a real browser against a local server. Until `server/room.ts` exists, set `SERVER_ENTRY=reference/server/room.mjs`. Set `CHROME` to use a browser other than Edge (Windows) or Chrome.
+
+From `reference/`:
 - `npm test`: cases, rounds, fuzz and speed
 - `node tests/cases.mjs`: all named cases. There is no filter for a single case.
 - `node tests/rounds.mjs <runs> <seed>` and `node tests/fuzz.mjs <runs> <seed>`: reuse a seed to repeat a failure
