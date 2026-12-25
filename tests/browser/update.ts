@@ -1,0 +1,60 @@
+// People must reach a new version by themselves: at once if they have not typed, or by a button if they have.
+import { readFile } from 'node:fs/promises'
+import http from 'node:http'
+import type { Page } from 'playwright-core'
+import { Checks } from '../server/local.ts'
+import { appIsStored, launch, watch } from './page.ts'
+
+const checks = new Checks()
+const check = checks.check.bind(checks)
+const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css', html: 'text/html' }
+let release = 1
+// Serves dist/, with the release number in the page title and in the service worker's list of files.
+const site = http.createServer(async (request, response) => {
+  const path = new URL(request.url!, 'http://x').pathname.replace(/\/$/, '/index.html')
+  try {
+    let body: string | Buffer = await readFile('dist' + path)
+    if (path === '/index.html') body = body.toString().replace('<title>', `<title>v${release} `)
+    if (path === '/sw.js') body = body.toString().replace(/(url:"index\.html",revision:")/, `$1${release}`)
+    response.setHeader('content-type', TYPES[path.split('.').at(-1)!] ?? 'text/plain')
+    response.end(body)
+  } catch {
+    response.writeHead(404).end()
+  }
+})
+await new Promise<void>((r) => site.listen(8806, r))
+const browser = await launch()
+const version = async (page: Page) => (await page.title()).split(' ')[0]
+try {
+  const device = await browser.newContext()
+  const page = await device.newPage()
+  watch(page, 'Asha', check)
+  await page.goto('http://127.0.0.1:8806/')
+  await appIsStored(page)
+  await page.reload()
+  check('the first version is stored', await version(page), 'v1')
+
+  release = 2
+  await page.reload()
+  await page.waitForFunction(() => document.title.startsWith('v2'))
+  check('an untouched page moves to the new version', await version(page), 'v2')
+
+  await page.fill('#name', 'Asha')
+  await page.click('#join button')
+  await page.locator('.cm-content').click()
+  await page.keyboard.type('my text')
+  release = 3
+  await page.evaluate(async () => void (await (await navigator.serviceWorker.ready).update()))
+  await page.waitForSelector('#update:not([hidden])')
+  check('a page in use is not reloaded', await version(page), 'v2')
+  await page.click('#reload')
+  await page.waitForFunction(() => document.title.startsWith('v3'))
+  await page.waitForSelector('.cm-content')
+  check('the button moves it on and keeps the text', await page.locator('.cm-content').innerText(), 'my text')
+} catch (error) {
+  check('no errors', error, 'none')
+} finally {
+  await browser.close()
+  site.close()
+}
+checks.finish()
