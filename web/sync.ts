@@ -1,0 +1,159 @@
+// Sync client. Text never leaves without its note: every send path calls closeNote() first.
+import * as Y from 'yjs'
+import { MessageType, pack, unpack, type Message } from '../core/protocol.ts'
+import type { Recorder } from '../core/recorder.ts'
+
+export type SyncStatus = 'offline' | 'saving' | 'saved'
+
+/** Origin of changes that came from the server. */
+export const REMOTE = 'remote'
+
+const FIRST_RETRY = 500
+const LONGEST_RETRY = 10_000
+
+export interface SyncOptions {
+  pause?: number // send this long after typing stops
+  maxWait?: number // or this often while typing continues
+  onStatus?: (status: SyncStatus) => void
+  Socket?: new (url: string) => WebSocket
+}
+
+type Timer = ReturnType<typeof setTimeout> | undefined
+
+export class SyncClient {
+  private readonly doc: Y.Doc
+  private readonly recorder: Recorder
+  private readonly url: string
+  private readonly pause: number
+  private readonly maxWait: number
+  private readonly onStatus: (status: SyncStatus) => void
+  private readonly Socket: new (url: string) => WebSocket
+
+  private socket: WebSocket | null = null
+  private ready = false // the handshake is finished
+  private stopped = true
+  private queue: Uint8Array[] = []
+  private readonly unconfirmed = new Set<number>()
+  private lastId = 0
+  private tries = 0
+  private pauseTimer: Timer
+  private maxWaitTimer: Timer
+  private retryTimer: Timer
+
+  constructor(
+    doc: Y.Doc,
+    recorder: Recorder,
+    url: string,
+    { pause = 400, maxWait = 2000, onStatus = () => {}, Socket = WebSocket }: SyncOptions = {},
+  ) {
+    this.doc = doc
+    this.recorder = recorder
+    this.url = url
+    this.pause = pause
+    this.maxWait = maxWait
+    this.onStatus = onStatus
+    this.Socket = Socket
+    recorder.isOnline = () => this.ready
+    doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin === REMOTE) return
+      if (this.ready) {
+        this.queue.push(update)
+        this.schedule()
+      }
+      this.report()
+    })
+  }
+
+  connect(): void {
+    this.stopped = false
+    const socket = new this.Socket(this.url)
+    this.socket = socket
+    socket.binaryType = 'arraybuffer'
+    socket.onopen = () => socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+    socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+      if (socket === this.socket) this.receive(unpack(event.data))
+    }
+    socket.onclose = () => {
+      if (socket !== this.socket) return
+      this.goOffline()
+      if (!this.stopped) this.retryTimer = setTimeout(() => this.connect(), this.retryDelay())
+    }
+  }
+
+  disconnect(): void {
+    this.stopped = true
+    clearTimeout(this.retryTimer)
+    const socket = this.socket
+    this.socket = null
+    this.goOffline()
+    socket?.close()
+  }
+
+  private receive({ type, id, data }: Message): void {
+    if (type === MessageType.saved) {
+      this.unconfirmed.delete(id)
+      this.tries = 0 // only now: a server that answers but cannot save should be retried less and less often
+      this.report()
+      return
+    }
+    this.recorder.closeNote() // before applying anything
+    if (type === MessageType.missing || type === MessageType.change) Y.applyUpdate(this.doc, data, REMOTE)
+    if (type === MessageType.hello) {
+      this.send(MessageType.missing, Y.encodeStateAsUpdate(this.doc, data))
+      this.ready = true
+      this.report()
+    }
+  }
+
+  private goOffline(): void {
+    this.recorder.closeNote() // while isOnline() still gives the old answer
+    this.ready = false
+    // The next handshake resends anything the server did not store.
+    this.queue = []
+    this.unconfirmed.clear()
+    this.clearSendTimers()
+    this.report()
+  }
+
+  private schedule(): void {
+    clearTimeout(this.pauseTimer)
+    this.pauseTimer = setTimeout(() => this.flush(), this.pause)
+    this.maxWaitTimer ??= setTimeout(() => this.flush(), this.maxWait)
+  }
+
+  /** Sends everything now, without waiting for a pause in typing. */
+  flush(): void {
+    if (this.ready) {
+      this.recorder.closeNote() // adds the note to the queue, and starts the timers again
+      if (this.queue.length) {
+        const update = Y.mergeUpdates(this.queue)
+        this.queue = []
+        this.send(MessageType.change, update)
+      }
+    }
+    this.clearSendTimers()
+    this.report()
+  }
+
+  private send(type: number, data: Uint8Array): void {
+    const id = ++this.lastId
+    this.unconfirmed.add(id)
+    this.socket?.send(pack(type, id, data))
+  }
+
+  private clearSendTimers(): void {
+    clearTimeout(this.pauseTimer)
+    clearTimeout(this.maxWaitTimer)
+    this.maxWaitTimer = undefined
+  }
+
+  /** Doubles each time up to the limit, with a random part so that everyone does not reconnect at once. */
+  private retryDelay(): number {
+    return Math.min(LONGEST_RETRY, FIRST_RETRY * 2 ** this.tries++) * (0.5 + Math.random() / 2)
+  }
+
+  private report(): void {
+    if (!this.ready) this.onStatus('offline')
+    else this.onStatus(this.unconfirmed.size || this.queue.length ? 'saving' : 'saved')
+  }
+}

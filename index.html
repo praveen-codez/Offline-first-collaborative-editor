@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline editor</title>
+    <link rel="stylesheet" href="/web/style.css" />
+    <script type="module" src="/web/main.ts"></script>
+  </head>
+  <body>
+    <form id="join">
+      <label for="name">Your name</label>
+      <input id="name" required maxlength="40" autocomplete="name" />
+      <button>Open document</button>
+    </form>
+    <main id="app" hidden>
+      <p id="status" role="status"></p>
+      <div id="editor"></div>
+    </main>
+  </body>
+</html>

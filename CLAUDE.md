@@ -13,10 +13,20 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-Only the docs and `reference/` exist so far. `core/`, `web/`, `server/` and `tests/` are planned in `SPEC.md` section 3.
+M1 is built and passes its checks locally; its first deployment is next. `recorder.pick()` is left for M4, and the page keeps nothing on the device until M2.
 
 ## Commands
-There is no root `package.json` yet; add the app's commands here when M1 creates it. Run these from `reference/`:
+From the root:
+- `npm test`, or one file: `npx vitest run tests/sync.test.ts`, or one test: add `-t "part of its name"`
+- `npm run check`: types, for the app and then the server
+- `npm run test:server`: the server alone, including restarts and failed writes
+- `npm run test:bots`: 10 messy people on a local server. After a build, `node tests/server/bots.ts <seconds> <seed>` changes the run. Never point it at Cloudflare: it would use up the free daily limits.
+- `npm run test:browser`: a real browser. Set `CHROME` to use one other than Edge (Windows) or Chrome.
+- `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
+
+The last three tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side.
+
+From `reference/`:
 - `npm test`: cases, rounds, fuzz and speed
 - `node tests/cases.mjs`: all named cases. There is no filter for a single case.
 - `node tests/rounds.mjs <runs> <seed>` and `node tests/fuzz.mjs <runs> <seed>`: reuse a seed to repeat a failure

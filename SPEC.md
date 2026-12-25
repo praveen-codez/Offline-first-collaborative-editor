@@ -176,7 +176,7 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 2. The server replies with `missing`, then its own `hello`.
 3. The browser applies `missing`, replies with its own `missing`, and is now online.
 4. While online, it sends 400 ms after typing stops, or every 2 seconds during constant typing.
-5. The server applies, stores, replies `saved`, and forwards the update as `change`.
+5. The server stores, applies, replies `saved`, and forwards the update as `change`.
 6. After a disconnect, retry with growing random delays up to 10 seconds. The handshake resends anything unconfirmed; duplicates are harmless.
 
 Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
@@ -184,7 +184,8 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 ### 6.5 Room
 - Use the WebSocket Hibernation API. Memory is lost when the room sleeps, so the constructor rebuilds the document from SQLite.
 - Tables: `changes(id, data)` and `snapshot(part, data)`. After 500 changes, merge them into a snapshot in one storage transaction.
-- Refuse text frames, frames over 1 MB, and changes that fail to apply.
+- Refuse text frames, frames over 1 MB, and changes that cannot be decoded.
+- Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
 - Declare the class under `new_sqlite_classes` in the Wrangler migration.
 
 ## 7. Start-up order
