@@ -14,13 +14,16 @@
     "test:server": "vite build && node tests/server/room.ts",
     "test:bots": "vite build && node tests/server/bots.ts",
     "start": "vite build && wrangler dev",
-    "deploy": "npm run check && npm test && vite build && wrangler deploy"
+    "deploy": "npm run check && npm test && vite build && wrangler deploy",
+    "test:offline": "vite build && node tests/browser/offline.ts",
+    "test:deployed": "node tests/browser/deployed.ts https://offline-editor.praveencodez.workers.dev/"
   },
   "dependencies": {
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
     "codemirror": "6.0.2",
     "y-codemirror.next": "0.3.6",
+    "y-indexeddb": "9.0.12",
     "yjs": "13.6.33"
   },
   "devDependencies": {
@@ -29,6 +32,7 @@
     "playwright-core": "1.66.1",
     "typescript": "7.1.2",
     "vite": "8.4.6",
+    "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2",
     "wrangler": "4.177.0"
   }

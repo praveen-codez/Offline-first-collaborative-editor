@@ -1,0 +1,41 @@
+// Shared steps for the browser tests.
+// Uses installed Edge on Windows and Chrome elsewhere; set CHROME to use another Chromium browser.
+import { chromium, type Browser, type Page } from 'playwright-core'
+
+export const SAVED = 'All changes saved'
+export const OFFLINE = 'Offline, saved on this device'
+
+export const launch = (): Promise<Browser> =>
+  chromium.launch(
+    process.env.CHROME
+      ? { executablePath: process.env.CHROME }
+      : { channel: process.platform === 'win32' ? 'msedge' : 'chrome' },
+  )
+
+type Check = (name: string, got: unknown, want: unknown) => void
+
+/** Opens a page as a new person and waits until it is connected. */
+export async function join(page: Page, name: string, url: string, check: Check): Promise<Page> {
+  watch(page, name, check)
+  await page.goto(url)
+  await page.fill('#name', name)
+  await page.click('#join button')
+  await hasStatus(page, SAVED)
+  return page
+}
+export function watch(page: Page, name: string, check: Check): void {
+  page.setDefaultTimeout(15_000)
+  page.on('pageerror', (e) => check(`page error for ${name}`, e.message, 'none'))
+}
+export const hasStatus = (page: Page, text: string) =>
+  page.waitForFunction((t) => document.getElementById('status')?.textContent === t, text)
+export const hasText = (page: Page, text: string) =>
+  page.waitForFunction((t) => (document.querySelector('.cm-content') as HTMLElement)?.innerText === t, text)
+export const textIn = (page: Page) => page.locator('.cm-content').innerText()
+export async function typeAtEnd(page: Page, text: string): Promise<void> {
+  await page.locator('.cm-content').focus()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(text)
+}
+/** Waits until the app itself is stored, so that it can open with no internet. */
+export const appIsStored = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready))

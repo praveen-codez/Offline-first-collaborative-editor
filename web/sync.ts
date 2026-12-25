@@ -10,6 +10,8 @@ export const REMOTE = 'remote'
 
 const FIRST_RETRY = 500
 const LONGEST_RETRY = 10_000
+/** A dead connection can stay "open" for minutes. After this long with no answer, treat it as lost. */
+const REPLY_LIMIT = 20_000
 
 export interface SyncOptions {
   pause?: number // send this long after typing stops
@@ -39,6 +41,7 @@ export class SyncClient {
   private pauseTimer: Timer
   private maxWaitTimer: Timer
   private retryTimer: Timer
+  private replyTimer: Timer
 
   constructor(
     doc: Y.Doc,
@@ -69,24 +72,62 @@ export class SyncClient {
     const socket = new this.Socket(this.url)
     this.socket = socket
     socket.binaryType = 'arraybuffer'
-    socket.onopen = () => socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+    socket.onopen = () => {
+      if (socket === this.socket) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+    }
     socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-      if (socket === this.socket) this.receive(unpack(event.data))
+      if (socket !== this.socket) return
+      this.receive(unpack(event.data))
+      this.expectReply()
     }
     socket.onclose = () => {
-      if (socket !== this.socket) return
-      this.goOffline()
-      if (!this.stopped) this.retryTimer = setTimeout(() => this.connect(), this.retryDelay())
+      if (socket === this.socket) this.lose()
     }
+    this.expectReply()
+  }
+
+  /** The browser says the network has gone. Its connections may not notice for a while. */
+  networkLost(): void {
+    if (!this.stopped) this.lose()
+  }
+
+  /** The network is back, so do not wait for the next retry. */
+  networkBack(): void {
+    if (this.stopped || this.ready) return
+    clearTimeout(this.retryTimer)
+    this.tries = 0
+    this.dropSocket()
+    this.connect()
   }
 
   disconnect(): void {
     this.stopped = true
     clearTimeout(this.retryTimer)
+    this.goOffline()
+    this.dropSocket()
+  }
+
+  private lose(): void {
+    this.goOffline()
+    this.dropSocket()
+    clearTimeout(this.retryTimer)
+    this.retryTimer = setTimeout(() => this.connect(), this.retryDelay())
+  }
+
+  /** Forgets the socket before closing it, so that its close event is ignored. */
+  private dropSocket(): void {
+    clearTimeout(this.replyTimer)
     const socket = this.socket
     this.socket = null
-    this.goOffline()
     socket?.close()
+  }
+
+  /** Starts the wait again while an answer is due, and stops it when none is. */
+  private expectReply(): void {
+    clearTimeout(this.replyTimer)
+    if (this.socket && (!this.ready || this.unconfirmed.size)) {
+      this.replyTimer = setTimeout(() => this.lose(), REPLY_LIMIT)
+    }
   }
 
   private receive({ type, id, data }: Message): void {
@@ -139,6 +180,7 @@ export class SyncClient {
     const id = ++this.lastId
     this.unconfirmed.add(id)
     this.socket?.send(pack(type, id, data))
+    if (this.unconfirmed.size === 1) this.expectReply() // later sends must not extend the wait
   }
 
   private clearSendTimers(): void {
