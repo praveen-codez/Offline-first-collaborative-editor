@@ -8,9 +8,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc -p server --noEmit",
     "test": "vitest run",
-    "test:browser": "vite build && node tests/browser/live.ts"
+    "test:browser": "vite build && node tests/browser/live.ts",
+    "test:server": "vite build && node tests/server/room.ts",
+    "test:bots": "vite build && node tests/server/bots.ts",
+    "start": "vite build && wrangler dev",
+    "deploy": "npm run check && npm test && vite build && wrangler deploy"
   },
   "dependencies": {
     "@codemirror/state": "6.7.6",
@@ -20,6 +24,7 @@
     "yjs": "13.6.33"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
     "@types/node": "22.20.8",
     "playwright-core": "1.66.1",
     "typescript": "7.1.2",

@@ -92,13 +92,13 @@ export class SyncClient {
   private receive({ type, id, data }: Message): void {
     if (type === MessageType.saved) {
       this.unconfirmed.delete(id)
+      this.tries = 0 // only now: a server that answers but cannot save should be retried less and less often
       this.report()
       return
     }
     this.recorder.closeNote() // before applying anything
     if (type === MessageType.missing || type === MessageType.change) Y.applyUpdate(this.doc, data, REMOTE)
     if (type === MessageType.hello) {
-      this.tries = 0
       this.send(MessageType.missing, Y.encodeStateAsUpdate(this.doc, data))
       this.ready = true
       this.report()
@@ -121,7 +121,8 @@ export class SyncClient {
     this.maxWaitTimer ??= setTimeout(() => this.flush(), this.maxWait)
   }
 
-  private flush(): void {
+  /** Sends everything now, without waiting for a pause in typing. */
+  flush(): void {
     if (this.ready) {
       this.recorder.closeNote() // adds the note to the queue, and starts the timers again
       if (this.queue.length) {

@@ -5,6 +5,7 @@ import { createDoc, notesOf, textOf } from '../core/doc.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { Recorder } from '../core/recorder.ts'
 import { SyncClient, type SyncStatus } from '../web/sync.ts'
+import { unexplained } from './unexplained.ts'
 
 /** Same behaviour as the server: store, confirm, forward. Checks every update as it arrives. */
 class FakeRoom {
@@ -12,6 +13,8 @@ class FakeRoom {
   sockets = new Set<FakeSocket>()
   updates = 0
   loseReplies = false
+  failSaves = false
+  attempts = 0
 
   receive(from: FakeSocket, raw: ArrayBuffer): void {
     const { type, id, data } = unpack(raw)
@@ -20,27 +23,14 @@ class FakeRoom {
       from.deliver(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
       return
     }
+    this.attempts++
+    if (this.failSaves) return from.close()
     Y.applyUpdate(this.doc, data)
     this.updates++
     expect(unexplained(this.doc)).toEqual([])
     if (!this.loseReplies) from.deliver(pack(MessageType.saved, id))
     for (const other of this.sockets) if (other !== from) other.deliver(pack(MessageType.change, 0, data))
   }
-}
-
-/** Characters whose typing or deleting is not covered by any note. */
-function unexplained(doc: Y.Doc): string[] {
-  const notes = [...notesOf(doc).values()]
-  const found: string[] = []
-  for (let item = textOf(doc)._start; item; item = item.right) {
-    for (let clock = item.id.clock; clock < item.id.clock + item.length; clock++) {
-      const { client } = item.id
-      if (!notes.some((n) => n.client === client && n.from <= clock && clock < n.to)) found.push(`typed ${client}:${clock}`)
-      const deletedByNote = notes.some((n) => n.dels.some(([c, k, l]) => c === client && k <= clock && clock < k + l))
-      if (item.deleted && !deletedByNote) found.push(`deleted ${client}:${clock}`)
-    }
-  }
-  return found
 }
 
 class FakeSocket {
@@ -150,6 +140,18 @@ test('edits made after the connection drops are not marked as online', () => {
   vi.advanceTimersByTime(5000)
   const notes = [...notesOf(room.doc).values()].sort((a, b) => a.n - b.n)
   expect(notes.map((n) => [n.from, n.to, n.online])).toEqual([[0, 2, true], [3, 6, false]])
+})
+test('a server that cannot save is retried less and less often', () => {
+  const room = new FakeRoom()
+  const asha = device(room, 'Asha')
+  room.failSaves = true
+  asha.text.insert(0, 'kept')
+  asha.sync.connect()
+  vi.advanceTimersByTime(60_000)
+  expect(room.attempts).toBeLessThan(18)
+  room.failSaves = false
+  vi.advanceTimersByTime(11_000)
+  expect(textOf(room.doc).toString()).toBe('kept')
 })
 test('disconnect stops retrying', () => {
   const room = new FakeRoom()
