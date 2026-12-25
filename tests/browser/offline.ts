@@ -41,7 +41,7 @@ try {
   // Reload while a note is still open.
   await typeAtEnd(reopened, ' or 6')
   await reopened.waitForTimeout(100)
-  const openNote = () => reopened.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('open-note:')))
+  const openNote = () => reopened.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('open-note:') && !!JSON.parse(v).open))
   check('a note is open before the reload', await openNote(), true)
   await reopened.reload()
   await hasText(ravi, 'There are 5 boats today or 6')

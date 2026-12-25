@@ -24,6 +24,8 @@ for (let run = 0; run < RUNS; run++) {
   const owner = new Person('A', key.docId)
   textOf(owner.doc).insert(0, 'There are 5 boats in the harbour.\nTwo of them leave today.\n\nThe rest stay.')
   const people = [owner, ...[...'BCDEFGHIJ'].map((name) => new Person(name, key.docId, owner.send()))]
+  // In every second run, half of the people are online.
+  if (run % 2) people.forEach((person, i) => (person.online = i % 2 === 0))
 
   for (let step = 0; step < 60; step++) {
     const person = people[upTo(10)]!

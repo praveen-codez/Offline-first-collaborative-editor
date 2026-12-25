@@ -69,6 +69,32 @@ test('a note left open by a crash is finished under its old client ID', () => {
   expect(after.notes()[0]).toMatchObject({ client: before.doc.clientID, n: 0, from: 0, to: 3, dels: [[before.doc.clientID, 0, 1]] })
   expect(after.recorder.recover()).toBe(false)
 })
+test('a closed note is recovered if the document was saved without it', () => {
+  const storage = memoryStorage()
+  const before = setUp(storage)
+  before.text.insert(0, 'abc')
+  const saved = copyOf(before.doc) // the page dies before the note itself is saved
+  before.recorder.closeNote()
+  const after = setUp(storage, saved)
+  expect(after.recorder.recover()).toBe(true)
+  expect(after.notes()).toEqual(before.notes())
+  // It must also survive dying again straight away.
+  const again = setUp(storage, copyOf(before.doc))
+  expect(again.recorder.recover()).toBe(false)
+  expect(again.notes()).toEqual(before.notes())
+})
+test('an open note is recovered after one that only deleted', () => {
+  const storage = memoryStorage()
+  const before = setUp(storage)
+  before.text.insert(0, 'abc')
+  before.recorder.closeNote()
+  before.text.delete(0, 1)
+  before.recorder.closeNote()
+  before.text.delete(0, 1) // starts at the same character number as the note before it
+  const after = setUp(storage, copyOf(before.doc))
+  expect(after.recorder.recover()).toBe(true)
+  expect(after.notes()).toHaveLength(3)
+})
 test('recovery ignores typing and deleting that were never saved', () => {
   const storage = memoryStorage()
   const before = setUp(storage)

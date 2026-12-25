@@ -3,6 +3,9 @@
 // A clash = edits in the same place where neither author had received the other's, at least one of them
 // made offline. An edit is judged by what its author could see then, not by what is known now.
 //
+// Once open, a clash stays open until a note that may settle it. Someone who edits it further, even online,
+// only changes their own version.
+//
 // It works on characters, including deleted ones, in document order. A character's "clock" is its number
 // within the client that typed it. No clock times are used anywhere.
 import * as Y from 'yjs'
@@ -45,6 +48,7 @@ interface Version extends Range {
   edit: Edit
   replacedBy: (Range & { edit: Edit })[] // the parts that later edits took over
   hasDeletions: boolean
+  contested: boolean // made inside an open clash, without settling it
 }
 
 /** What is left of a version after later edits took over parts of it. */
@@ -141,7 +145,8 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   }
   function isClash(pieces: Piece[], shown: (i: number) => boolean): boolean {
     const rivals = editsToShow(pieces)
-    if (rivals.length < 2 || rivals.every((edit) => edit.online)) return false
+    const keepsOpen = (edit: Edit) => !edit.online || pieces.some((p) => p.edit === edit && p.version.contested)
+    if (rivals.length < 2 || !rivals.some(keepsOpen)) return false
     const range = wholeRange(pieces)
     const merged = textIn(range, shown)
     return rivals.some((edit) => textIn(range, (i) => after(edit, i)) !== merged)
@@ -159,7 +164,7 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
         if (!wasOpen || piece.edit.client === edit.client) piece.version.replacedBy.push({ edit, ...range })
       }
       const hasDeletions = edit.deleted.some((i) => i >= range.a && i <= range.z)
-      versions.push({ edit, ...range, replacedBy: [], hasDeletions })
+      versions.push({ edit, ...range, replacedBy: [], hasDeletions, contested: wasOpen })
     }
   }
 

@@ -11,7 +11,14 @@ export const PICK = 'pick'
 /** Must be synchronous, like localStorage, so a crash cannot lose the unfinished note. */
 export type NoteStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-type OpenNote = Omit<Note, 'n' | 'to'>
+type OpenNote = Omit<Note, 'to'>
+
+/** What survives a crash. Closed notes stay a while, because the document is saved a moment later than this. */
+interface Kept {
+  closed: Note[]
+  open: OpenNote | null
+}
+const KEEP_CLOSED = 5
 
 export interface RecorderOptions {
   author: string
@@ -30,6 +37,7 @@ export class Recorder {
   private readonly slot: string
   private readonly seen: Record<string, number> = {}
   private nextNumber = 0
+  private closed: Note[] = []
   /** True until the transaction that opened the note has finished. */
   private justOpened = false
 
@@ -68,32 +76,61 @@ export class Recorder {
     if (!open) return
     this.open = null
     const to = this.clock()
-    if (to > open.from || open.dels.length) this.write({ ...open, n: this.nextNumber++, to })
-    this.storage?.removeItem(this.slot)
+    if (to > open.from || open.dels.length) {
+      const note = { ...open, to }
+      this.nextNumber++
+      this.closed = [...this.closed, note].slice(-KEEP_CLOSED)
+      this.write(note)
+    }
+    this.keep()
   }
 
   /**
-   * Finishes a note left open by a crash or reload, under its old client ID.
+   * Finishes notes left by a crash or reload, under their old client ID. That is the open one, and any closed
+   * so late that the text was saved but its note was not. Text without a note could never clash.
    * Call once, after the local store has loaded and before editing or syncing.
    */
   recover(): boolean {
     const raw = this.storage?.getItem(this.slot)
     if (!raw) return false
-    const open = JSON.parse(raw) as OpenNote
-    const earlier = [...notesOf(this.doc).values()].filter((note) => note.client === open.client)
-    this.storage?.removeItem(this.slot)
-    if (earlier.some((note) => note.from === open.from)) return false // it was already closed
+    const kept = JSON.parse(raw) as Partial<Kept>
+    const candidates = [...(kept.closed ?? []), ...(kept.open ? [kept.open] : [])]
+    let recovered = false
+    this.closed = []
+    for (const candidate of candidates) {
+      const known = notesOf(this.doc).get(noteKey(candidate))
+      const note = known ?? this.savedPart(candidate)
+      if (!note) continue
+      this.closed.push(note)
+      if (known) continue
+      this.write(note)
+      recovered = true
+    }
+    this.closed = this.closed.slice(-KEEP_CLOSED)
+    this.keep()
+    return recovered
+  }
 
-    // Ignore anything typed or deleted that never reached the local store.
-    const dels = open.dels
-      .flatMap(([client, clock, length]) =>
-        Array.from({ length }, (_, i): DeletedRun => [client, clock + i, 1]),
-      )
-      .filter(([client, clock]) => this.isDeleted(client, clock))
-    const to = Math.max(open.from, Y.getState(this.doc.store, open.client))
-    if (to === open.from && !dels.length) return false
-    this.write({ ...open, dels, to, n: earlier.length })
-    return true
+  /** The note, without anything typed or deleted that never reached the local store. */
+  private savedPart(note: OpenNote & { to?: number }): Note | null {
+    const saved = Math.max(note.from, Y.getState(this.doc.store, note.client))
+    const to = Math.min(note.to ?? saved, saved)
+    const dels = note.dels.flatMap(([client, clock, length]) => {
+      const runs: DeletedRun[] = []
+      for (let c = clock; c < clock + length; c++) {
+        if (!this.isDeleted(client, c)) continue
+        const last = runs.at(-1)
+        if (last && last[1] + last[2] === c) last[2]++
+        else runs.push([client, c, 1])
+      }
+      return runs
+    })
+    return to > note.from || dels.length ? { ...note, dels, to } : null
+  }
+
+  private keep(): void {
+    const kept: Kept = { closed: this.closed, open: this.open }
+    this.storage?.setItem(this.slot, JSON.stringify(kept))
   }
 
   /**
@@ -109,7 +146,6 @@ export class Recorder {
       const { from, len } = clash.visible
       const note: Note = {
         ...this.blank(),
-        n: this.nextNumber,
         to: this.clock() + value.length,
         dels: visibleRuns(this.doc, from, len),
         pub: owner.pub,
@@ -138,13 +174,14 @@ export class Recorder {
     for (const [client, runs] of tr.deleteSet.clients) {
       for (const run of runs) this.open.dels.push([client, run.clock, run.len])
     }
-    this.storage?.setItem(this.slot, JSON.stringify(this.open))
+    this.keep()
   }
 
   private blank(): OpenNote {
     return {
       author: this.author,
       client: this.doc.clientID,
+      n: this.nextNumber,
       seen: { ...this.seen },
       from: this.clock(),
       sv: Object.fromEntries(Y.decodeStateVector(Y.encodeStateVector(this.doc))),

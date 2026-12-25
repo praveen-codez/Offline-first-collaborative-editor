@@ -51,6 +51,33 @@ try {
   await asha.reload()
   await asha.waitForSelector('#clash-list li')
   check('it is still there after a reload', await clashesOn(asha), 'Asha: 6 | Ravi: 7')
+
+  // Only one device goes offline, and it keeps typing after it is back.
+  const pc = await join(await (await browser.newContext()).newPage(), 'PC', deployed ?? server.site, check)
+  await typeAtEnd(pc, 'Boats: 5')
+  const phone = await join(await (await browser.newContext()).newPage(), 'Phone', pc.url(), check)
+  await hasText(phone, 'Boats: 5')
+  await hasStatus(pc, SAVED)
+  await pc.context().setOffline(true)
+  await hasStatus(pc, OFFLINE)
+  for (const [page, value] of [[phone, '8'], [pc, '7']] as const) {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type(value)
+  }
+  await hasStatus(phone, SAVED)
+  await pc.context().setOffline(false)
+  for (const page of [phone, pc]) await page.waitForSelector('#clash-list li')
+  check('one device offline: the phone shows the clash', await clashesOn(phone), 'PC: 7 | Phone: 8')
+  check('one device offline: the PC shows it too', await clashesOn(pc), 'PC: 7 | Phone: 8')
+  await pc.locator('.cm-content').focus()
+  await pc.keyboard.press('Control+End')
+  await pc.keyboard.type(' and more', { delay: 40 })
+  await phone.waitForFunction(() => (document.querySelector('.cm-content') as HTMLElement).innerText.endsWith('and more'))
+  await phone.waitForTimeout(600)
+  check('typing on does not close it', await phone.locator('#clash-list li').count(), 1)
+  check('both devices still agree', await clashesOn(pc), await clashesOn(phone))
 } catch (error) {
   check('no errors', error, 'none')
   console.log(server.output.slice(-1500))
