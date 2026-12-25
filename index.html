@@ -8,13 +8,18 @@
     <script type="module" src="/web/main.ts"></script>
   </head>
   <body>
-    <form id="join">
+    <form id="join" hidden>
       <label for="name">Your name</label>
       <input id="name" required maxlength="40" autocomplete="name" />
       <button>Open document</button>
     </form>
+    <section id="notice" role="alert" hidden>
+      <p id="notice-text"></p>
+      <button id="try-again" type="button">Try again</button>
+    </section>
     <main id="app" hidden>
       <p id="status" role="status"></p>
+      <p>Editing as <strong id="author"></strong> <button id="change-name" type="button">Change name</button></p>
       <div id="editor"></div>
     </main>
   </body>

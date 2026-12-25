@@ -14,9 +14,11 @@ class FakeRoom {
   updates = 0
   loseReplies = false
   failSaves = false
+  silent = false
   attempts = 0
 
   receive(from: FakeSocket, raw: ArrayBuffer): void {
+    if (this.silent) return
     const { type, id, data } = unpack(raw)
     if (type === MessageType.hello) {
       from.deliver(pack(MessageType.missing, 0, Y.encodeStateAsUpdate(this.doc, data)))
@@ -152,6 +154,45 @@ test('a server that cannot save is retried less and less often', () => {
   room.failSaves = false
   vi.advanceTimersByTime(11_000)
   expect(textOf(room.doc).toString()).toBe('kept')
+})
+test('a connection that stops answering is treated as lost', () => {
+  const room = new FakeRoom()
+  const asha = device(room, 'Asha')
+  asha.sync.connect()
+  vi.advanceTimersByTime(100)
+  room.silent = true
+  for (let i = 0; i < 30; i++) {
+    asha.text.insert(0, 'x') // typing on must not keep the dead connection alive
+    vi.advanceTimersByTime(1000)
+  }
+  expect(asha.status()).toBe('offline')
+  room.silent = false
+  vi.advanceTimersByTime(40_000)
+  expect(asha.status()).toBe('saved')
+  expect(room.doc.getText('text').length).toBe(30)
+})
+test('an idle connection is left alone', () => {
+  const room = new FakeRoom()
+  const asha = device(room, 'Asha')
+  asha.sync.connect()
+  vi.advanceTimersByTime(100)
+  room.silent = true
+  vi.advanceTimersByTime(600_000)
+  expect(asha.status()).toBe('saved')
+})
+test('the browser network events take effect at once', () => {
+  const room = new FakeRoom()
+  const asha = device(room, 'Asha')
+  asha.sync.connect()
+  vi.advanceTimersByTime(100)
+  asha.sync.networkLost()
+  expect(asha.status()).toBe('offline')
+  asha.text.insert(0, 'off')
+  asha.sync.networkBack()
+  vi.advanceTimersByTime(100)
+  expect(asha.status()).toBe('saved')
+  expect(room.sockets.size).toBe(1)
+  expect([...notesOf(room.doc).values()].map((n) => n.online)).toEqual([false])
 })
 test('disconnect stops retrying', () => {
   const room = new FakeRoom()
