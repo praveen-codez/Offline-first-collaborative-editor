@@ -1,0 +1,5 @@
+// Run with "write", restart the server, then run with "read": the text must still be there.
+import * as Y from 'yjs';import {readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {createDoc,textOf} from '../core/doc.mjs';import {Recorder} from '../core/recorder.mjs';import {SyncClient} from '../web/sync.mjs'
+const F=join(tmpdir(),'restart-id'),id=process.argv[2]==='write'?crypto.randomUUID().replaceAll('-',''):readFileSync(F,'utf8'),doc=createDoc(),rec=new Recorder(doc,{author:'A',docId:id}),s=new SyncClient(doc,rec,`ws://127.0.0.1:8799/ws/${id}`);let st;s.onStatus=x=>st=x;s.connect();const until=async f=>{for(let i=0;i<100;i++){if(f())return;await new Promise(r=>setTimeout(r,50))}throw Error('timeout '+st)}
+await until(()=>st==='saved');if(process.argv[2]==='write'){for(let i=0;i<520;i++){textOf(doc).insert(0,'x');s.flush()}await until(()=>st==='saved');writeFileSync(F,id)}
+console.log(process.argv[2],textOf(doc).length===520?'ok':'FAIL '+textOf(doc).length);process.exit(0)
