@@ -105,6 +105,7 @@ interface Clash {
   merged: string                               // what the document holds there now
   visible: { from: number; len: number }       // range in the current text
   duplicates: DeletedRun[] | null              // set when every version is the same
+  emptied: DeletedRun[] | null                 // set when no text is left there: the deleted characters
 }
 ```
 
@@ -143,6 +144,8 @@ Two versions clash when all of these are true:
 Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
 - If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
+- Each person is listed once, with their newest version, however many notes they typed it in. An earlier one is listed too only if they have since received someone else's version there.
+- If nothing is left in the text (one person deleted "boats", another shortened it), a pick of "deleted" lists the already deleted characters in `dels`. Otherwise the note would not say which clash it settles. (In the prototype such a pick did nothing.)
 - Versions with the same text are one choice, listing everyone who wrote it. Capitals and spaces count as differences.
 - If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked.
 - Every visible character inside a clash belongs to at least one listed version. If needed, whoever typed it is listed too. (In the prototype, about 1% of random clashes hid such text, and a pick would have deleted it.)

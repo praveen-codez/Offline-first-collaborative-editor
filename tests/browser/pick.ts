@@ -140,6 +140,46 @@ try {
   await owner.waitForSelector('#owner:not([hidden])')
   check('the owner is still the owner after a reload', await owner.locator('#owner').isVisible(), true)
 
+  const praveen = await join(await newPage(), 'Praveen', deployed ?? server.site, check)
+  await typeAtEnd(praveen, 'Bankai Zangetsu boats')
+  const ichigo = await join(await newPage(), 'Ichigo', praveen.url(), check)
+  await hasText(ichigo, 'Bankai Zangetsu boats')
+  const goOffline = async () => {
+    await Promise.all([praveen, ichigo].map((page) => hasStatus(page, SAVED)))
+    await ichigo.context().setOffline(true)
+    await hasStatus(ichigo, OFFLINE)
+  }
+  const erase = async (page: Page, count: number) => {
+    await typeAtEnd(page, '')
+    for (let i = 0; i < count; i++) await page.keyboard.press('Backspace')
+  }
+  // One deletes a word and the other shortens it, so nothing is left in the text to delete.
+  await goOffline()
+  await erase(ichigo, 'boats'.length)
+  await erase(praveen, 1)
+  await ichigo.context().setOffline(false)
+  await Promise.all([praveen, ichigo].map((page) => page.waitForSelector('.clash')))
+  check('deleting against shortening shows both', await clashesOn(praveen), 'Ichigo: (deleted) | Praveen: boat')
+  await praveen.click('.clash .version:has-text("(deleted)")')
+  await Promise.all([praveen, ichigo].map((page) => page.waitForSelector('.clash', { state: 'detached' })))
+  check('and "(deleted)" can be picked', (await textIn(ichigo)).trim(), 'Bankai Zangetsu')
+
+  // Typing with pauses is sent in parts, but is still one version.
+  await goOffline()
+  await erase(ichigo, 'Zangetsu '.length)
+  await ichigo.keyboard.type('Minazukiii')
+  await erase(praveen, 'Zangetsu '.length)
+  for (const part of ['Hakka no ', 'to', 'game']) {
+    await praveen.keyboard.type(part)
+    await praveen.waitForTimeout(700)
+  }
+  await ichigo.context().setOffline(false)
+  await Promise.all([praveen, ichigo].map((page) => page.waitForSelector('.clash')))
+  check('a phrase typed with pauses is one version', await clashesOn(praveen), 'Ichigo: Minazukiii | Praveen: Hakka no togame')
+  check('on the other device too', await clashesOn(ichigo), 'Ichigo: Minazukiii | Praveen: Hakka no togame')
+  await praveen.click('.clash .version:has-text("Hakka")')
+  await Promise.all([praveen, ichigo].map((page) => hasText(page, 'Bankai Hakka no togame')))
+
   // An old document has no owner. Opening it must say so, and offer a way out.
   const oldLink = `${deployed ?? server.site}#${'0123456789abcdef'.repeat(2).split('').sort(() => Math.random() - 0.5).join('')}`
   const old = await join(await newPage(), 'Praveen', oldLink, check)

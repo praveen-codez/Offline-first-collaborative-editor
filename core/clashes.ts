@@ -20,6 +20,11 @@ export interface Clash {
    * choose: deleting these characters leaves that text once.
    */
   duplicates: DeletedRun[] | null
+  /**
+   * Set when nothing is left in the text here, such as "boats" deleted by one person and shortened by another.
+   * These are the deleted characters. A pick of "deleted" has nothing to change, so it names them instead.
+   */
+  emptied: DeletedRun[] | null
 }
 
 /** The different texts on offer, each with everyone who wrote it. */
@@ -120,7 +125,11 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   function placesChanged(edit: Edit): Range[] {
     const places: Range[] = []
     for (const i of edit.deleted) {
-      if (!before(edit, i)) continue
+      if (!before(edit, i)) {
+        // Already deleted: only a pick names such characters, to say which clash it settles.
+        if (edit.settles) places.push({ a: i, z: i })
+        continue
+      }
       places.push(inWord(i) ? { a: wordEnd(edit, i, -1), z: wordEnd(edit, i, 1) } : { a: i, z: i })
     }
     const own = positions.get(edit.client) ?? []
@@ -270,7 +279,7 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
       text: textIn(area, (i) => after(edit, i)),
     }))
     shown.sort((x, y) => compare(x.author, y.author) || compare(x.note, y.note))
-    return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals) }
+    return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals), emptied: merged ? null : runsIn(area, () => true) }
   })
 
   /**
@@ -297,15 +306,20 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     }
     const kept = [...rivals].sort((x, y) => x.client - y.client || x.n - y.n).find(whole)
     if (!kept) return null
+    const runs = runsIn(area, (i) => isLive(i) && !after(kept, i))
+    return runs.length ? runs : null
+  }
+
+  function runsIn({ a, z }: Range, wanted: (i: number) => boolean): DeletedRun[] {
     const runs: DeletedRun[] = []
-    for (let i = area.a; i <= area.z; i++) {
-      if (!isLive(i) || after(kept, i)) continue
+    for (let i = a; i <= z; i++) {
+      if (!wanted(i)) continue
       const { client, clock } = chars[i]!
       const last = runs.at(-1)
       if (last && last[0] === client && last[1] + last[2] === clock) last[2]++
       else runs.push([client, clock, 1])
     }
-    return runs.length ? runs : null
+    return runs
   }
 }
 
