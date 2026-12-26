@@ -30,6 +30,15 @@ export interface OwnerRecord {
 export const metaOf = (doc: Y.Doc): Y.Map<OwnerRecord> => doc.getMap<OwnerRecord>('meta')
 export const noteKey = (note: Pick<Note, 'client' | 'n'>): string => `${note.client}:${note.n}`
 
+/** All notes, each after every note its author had seen. The same order on every device. */
+export function notesInOrder(doc: Y.Doc): Note[] {
+  const seenBy = (note: Note) => Object.values(note.seen).reduce((sum, n) => sum + n, 0)
+  return [...notesOf(doc).values()]
+    .map((note) => ({ note, total: seenBy(note) }))
+    .sort((x, y) => x.total - y.total || x.note.client - y.note.client || x.note.n - y.note.n)
+    .map(({ note }) => note)
+}
+
 /** The characters a note typed, including any deleted since. */
 export function typedText(doc: Y.Doc, note: Pick<Note, 'client' | 'from' | 'to'>): string {
   let typed = ''

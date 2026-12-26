@@ -9,7 +9,7 @@
 // It works on characters, including deleted ones, in document order. A character's "clock" is its number
 // within the client that typed it. No clock times are used anywhere.
 import * as Y from 'yjs'
-import { noteKey, notesOf, textOf, type DeletedRun, type Note } from './doc.ts'
+import { noteKey, notesInOrder, textOf, type DeletedRun, type Note } from './doc.ts'
 
 export interface Clash {
   versions: { author: string; note: string; text: string }[] // text '' means deleted
@@ -38,7 +38,6 @@ export function choices(clash: Clash): { authors: string[]; text: string }[] {
 export type CanSettle = (note: Note) => boolean
 
 interface Edit extends Note {
-  seenTotal: number
   settles: boolean
   deleted: number[] // positions of the characters it deleted
 }
@@ -341,16 +340,8 @@ function readCharacters(doc: Y.Doc): { chars: Char[]; positions: Map<number, num
   return { chars, positions }
 }
 
-/** The notes, ordered so that each comes after every note its author had seen. */
 function readEdits(doc: Y.Doc, canSettle: CanSettle): Edit[] {
-  return [...notesOf(doc).values()]
-    .map((note) => ({
-      ...note,
-      seenTotal: Object.values(note.seen).reduce((sum, n) => sum + n, 0),
-      settles: canSettle(note),
-      deleted: [],
-    }))
-    .sort((x, y) => x.seenTotal - y.seenTotal || x.client - y.client || x.n - y.n)
+  return notesInOrder(doc).map((note) => ({ ...note, settles: canSettle(note), deleted: [] }))
 }
 
 const hadReceived = (edit: Edit, other: Edit): boolean => (edit.seen[other.client] ?? 0) > other.n
