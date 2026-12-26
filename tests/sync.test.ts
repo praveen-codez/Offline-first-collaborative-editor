@@ -229,3 +229,26 @@ test('every update sent includes the note for its text, through random edits and
   }
   expect(updates).toBeGreaterThan(300)
 })
+
+test('a change forwarded before this device has caught up does not apply half of itself', () => {
+  const room = new FakeRoom()
+  const [asha, ravi] = [device(room, 'Asha'), device(room, 'Ravi')]
+  for (const person of [asha, ravi]) person.sync.connect()
+  vi.advanceTimersByTime(100)
+  asha.text.insert(0, 'five boats')
+  vi.advanceTimersByTime(1000)
+  ravi.sync.disconnect()
+  asha.text.insert(10, ' today')
+  vi.advanceTimersByTime(1000)
+
+  // Yjs applies deletions at once, but keeps the note waiting for the edit that Ravi has not received yet.
+  const gaps: string[] = []
+  ravi.doc.on('afterTransaction', () => gaps.push(...unexplained(ravi.doc)))
+  ravi.sync.connect()
+  vi.advanceTimersByTime(2)
+  asha.text.delete(0, 5)
+  asha.sync.flush() // reaches the room after Ravi's connection opens, and before that hello
+  vi.advanceTimersByTime(1000)
+  expect(gaps).toEqual([])
+  expect(ravi.text.toString()).toBe('boats today')
+})

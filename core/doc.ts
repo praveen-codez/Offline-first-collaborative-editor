@@ -14,6 +14,7 @@ export interface Note {
   sv: Record<string, number> // Yjs state vector when the note opened
   dels: DeletedRun[]
   online: boolean // connected when the note opened
+  unaware?: true // others' changes had just arrived, and the author's page had not yet shown any clash they caused
   pub?: string // picks only: owner public key, base64 SPKI
   sig?: string // picks only: base64 signature
 }

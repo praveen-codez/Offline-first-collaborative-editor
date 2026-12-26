@@ -4,6 +4,7 @@ import type { Clash } from '../core/clashes.ts'
 import type { Owner } from '../core/owner.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder } from '../core/recorder.ts'
+import { REMOTE } from './sync.ts'
 
 const DELAY = 150
 
@@ -21,12 +22,15 @@ export function watchClashes({ doc, recorder, policy, owner, onChange }: ClashWa
 } {
   let timer: ReturnType<typeof setTimeout> | undefined
   let latest = 0
+  let aware = true // everything received so far has been looked at and shown
+  recorder.isAware = () => aware
   const look = async () => {
     if (recorder.open) return // closing the note changes the document, which starts this again
     const turn = ++latest
     const clashes = await policy.clashes()
     if (turn !== latest || recorder.open) return
     onChange(clashes)
+    aware = true
     const same = owner && clashes.find((clash) => clash.duplicates)
     if (same) await recorder.removeDuplicates(() => find(same), owner)
   }
@@ -36,7 +40,10 @@ export function watchClashes({ doc, recorder, policy, owner, onChange }: ClashWa
     clearTimeout(timer)
     timer = setTimeout(() => void look().catch(console.error), DELAY)
   }
-  doc.on('update', soon)
+  doc.on('update', (_update: Uint8Array, origin: unknown) => {
+    if (origin === REMOTE) aware = false
+    soon()
+  })
   soon()
   return {
     pick: async (clash, text) => {

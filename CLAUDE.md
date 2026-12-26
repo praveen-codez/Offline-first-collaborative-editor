@@ -21,6 +21,7 @@ From the root:
 - `npm run check`: types, for the app and then the server
 - `npm run test:server`: the server alone, including restarts and failed writes
 - `npm run test:bots`: 10 messy people on a local server. After a build, `node tests/server/bots.ts <seconds> <seed>` changes the run. Never point it at Cloudflare: it would use up the free daily limits.
+- `node tests/server/storm.ts [seconds] [seed]`: harsher bots (lag, dead connections, crashes) compared with a separate model. Local server only, and only when asked: it is long.
 - `npm run test:browser`: two windows and a server restart in a real browser. `npm run test:offline`: offline use, reloads, tabs and `?device=`. Set `CHROME` to use one other than Edge (Windows) or Chrome.
 - `npm run test:clash`: the offline "6 and 7" story in three browsers.
 - `npm run test:pick`: owner picks, locked words, matching edits and key backup.

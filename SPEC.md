@@ -102,6 +102,7 @@ interface Note {
   sv: Record<string, number>        // Yjs state vector when the note opened
   dels: [client: number, clock: number, length: number][]
   online: boolean                   // connected when the note opened
+  unaware?: true                    // others' changes had arrived, but the page had not shown their clashes yet
   pub?: string                      // picks only: owner public key, base64 SPKI
   sig?: string                      // picks only: base64 signature
 }
@@ -150,7 +151,8 @@ Two versions clash when all of these are true:
 Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
 - If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
-- Each person is listed once, with their newest version, however many notes they typed it in. An earlier one is listed too only if they have since received someone else's version there.
+- Each person is listed once, with their newest version, however many notes they typed it in. If someone else's version arrived while they were typing, theirs is still only what they wrote, not the mix on their screen.
+- Places changed in one note are separate if any character lies between them, so changing two neighbouring words one at a time gives two places. (The prototype joined them, and a pick could then drop an undisputed change.)
 - If nothing is left in the text (one person deleted "boats", another shortened it), a pick of "deleted" lists the already deleted characters in `dels`. Otherwise the note would not say which clash it settles. (In the prototype such a pick did nothing.)
 - Versions with the same text are one choice, listing everyone who wrote it. Capitals and spaces count as differences.
 - If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked.
@@ -169,7 +171,7 @@ Then:
 | Fake or altered pick | Counts as one more version; the clash stays open |
 | Everyone online | No clash box |
 | Two people make exactly the same change | Shown once, with no choice to make. The owner's page removes the extra copy |
-| New text typed right beside an open clash | Stays out of the clash |
+| New text typed right beside an open clash | Stays out of the clash, unless the author's page had not shown the clash yet (`unaware`). Then it continues their version |
 
 ### 6.3 Editor
 - An open clash is a CodeMirror replace decoration over `visible`, or a widget when `len` is 0.
@@ -190,6 +192,7 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 
 1. The browser connects to `/ws/<docId>` and sends `hello`.
 2. The server replies with `missing`, then its own `hello`.
+   A `change` that arrives before `missing` is ignored, as `missing` includes it. Applied early, it could delete text while its note still waits for something the browser lacks.
 3. The browser applies `missing`, replies with its own `missing`, and is now online.
 4. While online, it sends 400 ms after typing stops, or every 2 seconds during constant typing.
 5. The server stores, applies, replies `saved`, and forwards the update as `change`.
