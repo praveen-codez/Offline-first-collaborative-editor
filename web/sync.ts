@@ -2,6 +2,7 @@
 import * as Y from 'yjs'
 import { MessageType, pack, unpack, type Message } from '../core/protocol.ts'
 import type { Recorder } from '../core/recorder.ts'
+import type { PresenceClient } from './presence.ts'
 
 export type SyncStatus = 'offline' | 'saving' | 'saved'
 
@@ -17,6 +18,7 @@ export interface SyncOptions {
   pause?: number // send this long after typing stops
   maxWait?: number // or this often while typing continues
   onStatus?: (status: SyncStatus) => void
+  presence?: PresenceClient // cursors and unsent letters
   Socket?: new (url: string) => WebSocket
 }
 
@@ -29,6 +31,7 @@ export class SyncClient {
   private readonly pause: number
   private readonly maxWait: number
   private readonly onStatus: (status: SyncStatus) => void
+  private readonly presence: PresenceClient | undefined
   private readonly Socket: new (url: string) => WebSocket
 
   private socket: WebSocket | null = null
@@ -48,7 +51,7 @@ export class SyncClient {
     doc: Y.Doc,
     recorder: Recorder,
     url: string,
-    { pause = 400, maxWait = 2000, onStatus = () => {}, Socket = WebSocket }: SyncOptions = {},
+    { pause = 400, maxWait = 2000, onStatus = () => {}, presence, Socket = WebSocket }: SyncOptions = {},
   ) {
     this.doc = doc
     this.recorder = recorder
@@ -56,6 +59,7 @@ export class SyncClient {
     this.pause = pause
     this.maxWait = maxWait
     this.onStatus = onStatus
+    this.presence = presence
     this.Socket = Socket
     recorder.isOnline = () => this.ready
     doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -133,6 +137,10 @@ export class SyncClient {
   }
 
   private receive({ type, id, data }: Message): void {
+    if (type === MessageType.presence) {
+      this.presence?.receive(id, data)
+      return // it changes nothing in the document, so the open note can stay open
+    }
     if (type === MessageType.saved) {
       this.unconfirmed.delete(id)
       this.tries = 0 // only now: a server that answers but cannot save should be retried less and less often
@@ -149,12 +157,14 @@ export class SyncClient {
       this.send(MessageType.missing, Y.encodeStateAsUpdate(this.doc, data))
       this.ready = true
       this.report()
+      this.presence?.connected((presence) => this.socket?.send(pack(MessageType.presence, 0, presence)))
     }
   }
 
   private goOffline(): void {
     this.recorder.closeNote() // while isOnline() still gives the old answer
     this.ready = false
+    this.presence?.disconnected()
     // The next handshake resends anything the server did not store.
     this.queue = []
     this.unconfirmed.clear()
@@ -176,6 +186,7 @@ export class SyncClient {
         const update = Y.mergeUpdates(this.queue)
         this.queue = []
         this.send(MessageType.change, update)
+        this.presence?.sent()
       }
     }
     this.clearSendTimers()

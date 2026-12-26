@@ -31,9 +31,16 @@ export function watch(page: Page, name: string, check: Check): void {
 }
 export const hasStatus = (page: Page, text: string) =>
   page.waitForFunction((t) => document.getElementById('status')?.textContent === t, text)
+/** The page has received this text. Letters someone else is still typing do not count. */
 export const hasText = (page: Page, text: string) =>
-  page.waitForFunction((t) => (document.querySelector('.cm-content') as HTMLElement)?.innerText === t, text)
-export const textIn = (page: Page) => page.locator('.cm-content').innerText()
+  page.waitForFunction((t) => {
+    if ([...document.querySelectorAll('.arriving')].some((letters) => letters.textContent) || document.querySelector('.leaving')) return false
+    const lines = [...document.querySelectorAll<HTMLElement>('.cm-content .cm-line')]
+    return lines.map((line) => line.innerText.replace(/\n$/, '')).join('\n') === t
+  }, text)
+/** Line by line, as the editor puts an extra break after a cursor at the end of a line. */
+export const textIn = async (page: Page) =>
+  (await page.locator('.cm-content .cm-line').allInnerTexts()).map((line) => line.replace(/\n$/, '')).join('\n')
 export async function typeAtEnd(page: Page, text: string): Promise<void> {
   await page.locator('.cm-content').focus()
   await page.keyboard.press('Control+End')

@@ -9,6 +9,7 @@ export interface Env {
 }
 
 const COMPACT_AFTER = 500 // changes
+const MAX_PRESENCE = 32_000 // bytes
 const MAX_FRAME = 1_000_000 // bytes; also the size of each snapshot part, as SQLite limits row size
 
 export class Room extends DurableObject<Env> {
@@ -34,6 +35,7 @@ export class Room extends DurableObject<Env> {
   override async fetch(_request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server) // lets the room sleep while people stay connected
+    server.serializeAttachment(crypto.getRandomValues(new Uint32Array(1))[0]) // tells people apart, even after a sleep
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -45,6 +47,7 @@ export class Room extends DurableObject<Env> {
     const { type, id, data } = unpack(raw)
     if (type === MessageType.hello) this.greet(socket, data)
     else if (type === MessageType.missing || type === MessageType.change) this.accept(socket, id, data)
+    else if (type === MessageType.presence && data.length && data.length <= MAX_PRESENCE) this.passOn(socket, data)
   }
 
   override webSocketClose(socket: WebSocket, code: number): void {
@@ -52,6 +55,23 @@ export class Room extends DurableObject<Env> {
       socket.close(code === 1005 || code === 1006 ? 1000 : code) // those two codes may not be sent
     } catch {
       // already closed
+    }
+    this.passOn(socket)
+  }
+
+  /** Tells the others where someone is, or with no data, that they have gone. Never stored. */
+  private passOn(socket: WebSocket, data?: Uint8Array): void {
+    this.sendToOthers(socket, pack(MessageType.presence, socket.deserializeAttachment() as number, data))
+  }
+
+  private sendToOthers(socket: WebSocket, frame: Uint8Array): void {
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === socket) continue
+      try {
+        other.send(frame)
+      } catch {
+        // it is closing; it will catch up when it reconnects
+      }
     }
   }
 
@@ -92,15 +112,7 @@ export class Room extends DurableObject<Env> {
     Y.applyUpdate(this.doc, data)
 
     socket.send(pack(MessageType.saved, id)) // Durable Objects hold this back until the write is on disk
-    const change = pack(MessageType.change, 0, data)
-    for (const other of this.ctx.getWebSockets()) {
-      if (other === socket) continue
-      try {
-        other.send(change)
-      } catch {
-        // it is closing; it will catch up when it reconnects
-      }
-    }
+    this.sendToOthers(socket, pack(MessageType.change, 0, data))
     if (this.storedChanges >= COMPACT_AFTER) this.compact()
   }
 

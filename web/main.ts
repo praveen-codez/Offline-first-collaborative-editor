@@ -7,8 +7,9 @@ import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
-import { element, inkOf, setText, show } from './dom.ts'
+import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor } from './editor.ts'
+import { PresenceClient } from './presence.ts'
 import { showHistory } from './history.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
@@ -50,7 +51,10 @@ async function start(author: string): Promise<void> {
   show('app')
   setText('author', author)
   element('author').className = inkOf(author)
-  const view = createEditor(element('editor'), doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)))
+  const presence = new PresenceClient(doc, author)
+  presence.watch(() => showPeople(presence))
+  const onPick = owner && ((clash: Clash, text: string) => void clashes.pick(clash, text).catch(console.error))
+  const view = createEditor(element('editor'), doc, onPick, presence)
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
@@ -86,6 +90,7 @@ async function start(author: string): Promise<void> {
   showStatus('offline')
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, {
+    presence,
     onStatus: (status) => {
       showStatus(status)
       if (status !== 'saved' || loaded) return
@@ -97,6 +102,14 @@ async function start(author: string): Promise<void> {
   addEventListener('online', () => sync.networkBack())
   sync.connect()
   view.focus()
+}
+
+/** Who else has the document open now. */
+function showPeople(presence: PresenceClient): void {
+  const names = [...new Set([...presence.others.values()].map(({ name }) => name))].sort()
+  const shown = [...element('people').children].map((person) => person.textContent)
+  if (names.join('\n') === shown.join('\n')) return // screen readers would announce it again
+  element('people').replaceChildren(...names.map((name) => make('li', inkOf(name), name)))
 }
 
 function countText(clashes: Clash[], isOwner: boolean): string {

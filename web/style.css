@@ -56,6 +56,8 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 /* The bar says whether the work is saved, so it stays in view. */
 #bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem max(1rem, (100% - 72rem) / 2 + 1rem); background: var(--bar); color: #fff; }
 #bar #status { flex: 1 1 10rem; font-weight: 650; }
+#people { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+#people li { padding: 0.15rem 0.6rem; border-radius: 0.3rem; background: #fff; color: var(--ink); font-weight: 650; }
 #bar button { background: transparent; border-color: currentColor; }
 #bar button:hover { background: rgb(255 255 255 / 0.15); }
 #bar[data-status='offline'] { background: var(--offline); color: var(--text); }
@@ -69,6 +71,14 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 .cm-editor .cm-scroller { font: inherit; line-height: 1.75; }
 .cm-editor .cm-content { padding: 1.25rem clamp(0.75rem, 4vw, 2.5rem); }
 #editor .cm-content { min-height: 65vh; }
+
+/* Other people in the text. Letters being typed are drawn in their ink until the real change arrives. */
+.arriving { color: var(--ink); white-space: pre-wrap; }
+.leaving { color: var(--ink); text-decoration: line-through; opacity: 0.6; }
+.selected-by { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.caret { position: relative; display: inline-block; width: 2px; height: 1.2em; margin: 0 -1px; vertical-align: text-bottom; background: var(--ink); }
+.caret::after { content: attr(data-name); position: absolute; left: 0; bottom: 100%; padding: 0.05rem 0.35rem; border-radius: 0.2rem 0.2rem 0.2rem 0; background: var(--ink); color: #fff; font-size: 0.75rem; font-weight: 650; line-height: 1.4; white-space: nowrap; pointer-events: none; z-index: 1; animation: fade-name 0.3s 3s forwards; }
+@keyframes fade-name { to { opacity: 0; } }
 
 #author { color: var(--ink); }
 .side { display: grid; gap: 1.5rem; align-content: start; }

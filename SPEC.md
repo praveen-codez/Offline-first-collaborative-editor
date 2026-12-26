@@ -189,6 +189,7 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 | 2 | `missing` | Yjs update the other side lacks |
 | 3 | `change` | Yjs update with text and note |
 | 4 | `saved` | Empty; the ID matches the stored message |
+| 5 | `presence` | JSON: name, cursor, selection, unsent letters. Forwarded with the sender's connection number as the ID; empty when they leave. Never stored |
 
 1. The browser connects to `/ws/<docId>` and sends `hello`.
 2. The server replies with `missing`, then its own `hello`.
@@ -197,6 +198,8 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 4. While online, it sends 400 ms after typing stops, or every 2 seconds during constant typing.
 5. The server stores, applies, replies `saved`, and forwards the update as `change`.
 6. After a disconnect, retry with growing random delays up to 10 seconds. The handshake resends anything unconfirmed; duplicates are harmless.
+
+Presence is sent at most every 80 ms, only when something changed and someone else is here. There is no regular "still here" message, as it would keep the room awake. Someone new is answered by everyone already there. Unsent letters are drawn over the text in the typist's ink, never put into the document, so rule 1 holds. Two people who type at the same spot within that moment can still end up with their letters in either order.
 
 Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 

@@ -44,6 +44,7 @@ From `reference/`:
 ## How the parts connect
 - One `Y.Doc` holds everything shared: `text`, plus `notes`, an add-only map saying who made each edit and what they had seen.
 - `Recorder` watches local changes and writes the notes. `SyncClient` calls `closeNote()` before it sends or applies anything.
+- `PresenceClient` shares cursors and unsent letters over the same socket. Others see those letters only as a drawing (`web/cursors.ts`) until the real change arrives with its note. The server passes presence on and never stores it.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
 - `web/ledger.ts` is the demo's independent record of every edit. It must not rely on the notes it checks.
