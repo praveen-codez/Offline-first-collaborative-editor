@@ -1,0 +1,288 @@
+// The formatting toolbar, and one panel under it for links, colours, pictures and saving a copy.
+import { openSearchPanel } from '@codemirror/search'
+import type { EditorView } from '@codemirror/view'
+import * as Y from 'yjs'
+import { textOf } from '../core/doc.ts'
+import { toMarkdown, toPage } from '../core/export.ts'
+import { ALIGNS, BLOCKS, FONTS, runsOf, safeLink, SIZES, type Align, type Block } from '../core/format.ts'
+import { element, make, setText } from './dom.ts'
+import { addPicture } from './pictures.ts'
+import { changePicture, clearFormatting, formatLines, formatText, indentLines, lookAt, selectWholeLink, toggleBlock, toggleScript, toggleText, type Look } from './rich.ts'
+
+const COLORS = ['#b0201f', '#a34700', '#5c5200', '#0b6b3a', '#006a78', '#1f3fa8', '#7325a8', '#a81668', '#5a6473']
+const HIGHLIGHTS = ['#ffe58a', '#ffd0b0', '#ffc9d6', '#e3d0ff', '#cfe0ff', '#bfeef0', '#cdf0c8', '#dfe3e8']
+
+const ICONS = {
+  undo: 'M8 5 4 9l4 4M4.5 9H12a4 4 0 0 1 0 8H9',
+  redo: 'm12 5 4 4-4 4M15.500 9H8a4 4 0 0 0 0 8h3',
+  bullet: 'M8 5h9M8 10h9M8 15h9M3.500 5h.01M3.500 10h.01M3.500 15h.01',
+  number: 'M9 5h8M9 10h8M9 15h8M3 4l1.500-1v5M3 12.500c0-1.500 3-1.500 3 0 0 1-3 2.500-3 3.500h3',
+  check: 'M10 5h7M10 14h7M2.500 5 4 6.500 7 3M2.500 14 4 15.500 7 12',
+  outdent: 'M9 5h8M9 10h8M9 15h8M6 7l-3 3 3 3',
+  indent: 'M9 5h8M9 10h8M9 15h8M3 7l3 3-3 3',
+  link: 'M8.500 11.500a3 3 0 0 0 4.200 0l2.800-2.800a3 3 0 0 0-4.200-4.200L10 5.800M11.500 8.500a3 3 0 0 0-4.200 0l-2.800 2.800a3 3 0 0 0 4.200 4.200L10 14.200',
+  picture: 'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4M13 7.500h.01',
+  divider: 'M3 10h14',
+  find: 'M9 3.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM13 13l4 4',
+  clear: 'M5 4h10M10 4 8 12M4 17h6M13 12l4 4M17 12l-4 4',
+  save: 'M10 3v9M6.500 9l3.500 3.500L13.500 9M4 16h12',
+}
+
+export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager): { update: () => void; onProblem: (text: string) => void; editLink: () => void } {
+  const bar = element('tools')
+  const panel = element('tool-panel')
+  const states: ((look: Look) => void)[] = []
+  let shown = ''
+
+  const button = (name: string, act: () => void, face: Node, isOn?: (look: Look) => boolean): HTMLButtonElement => {
+    const made = document.createElement('button')
+    made.type = 'button'
+    made.title = name
+    made.setAttribute('aria-label', name.replace(/ \(.*/, ''))
+    made.append(face)
+    made.addEventListener('mousedown', (event) => event.preventDefault()) // keeps the selection in the text
+    made.addEventListener('click', act)
+    if (isOn) states.push((look) => made.setAttribute('aria-pressed', String(isOn(look))))
+    return made
+  }
+  const icon = (name: keyof typeof ICONS): SVGElement => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', '0 0 20 20')
+    svg.setAttribute('aria-hidden', 'true')
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', ICONS[name])
+    svg.append(path)
+    return svg
+  }
+  const choice = (name: string, options: [value: string, label: string][], act: (value: string) => void, now: (look: Look) => string) => {
+    const select = document.createElement('select')
+    select.setAttribute('aria-label', name)
+    select.title = name
+    for (const [value, label] of options) select.append(new Option(label, value))
+    select.addEventListener('change', () => {
+      act(select.value)
+      view.focus()
+    })
+    states.push((look) => (select.value = now(look)))
+    return select
+  }
+  const group = (...parts: HTMLElement[]) => {
+    const box = make('div', 'group')
+    box.append(...parts)
+    return box
+  }
+  const letter = (text: string, look: string) => make('span', look, text)
+  const toggles = ([['bold', 'B', 'Bold (Ctrl+B)'], ['italic', 'I', 'Italic (Ctrl+I)'], ['underline', 'U', 'Underline (Ctrl+U)'], ['strike', 'S', 'Strikethrough (Ctrl+Shift+X)']] as const).map(
+    ([key, face, name]) => button(name, () => toggleText(view, key), letter(face, `f-${key}`), ({ text }) => !!text[key]),
+  )
+
+  /** Shows one panel under the toolbar, or hides it if it is open already. */
+  const open = (name: string, build: () => HTMLElement[], keep = false) => {
+    const close = shown === name && !keep
+    shown = close ? '' : name
+    panel.replaceChildren(...(close ? [] : build()))
+    panel.hidden = close
+  }
+  const closePanel = () => {
+    shown = ''
+    panel.hidden = true
+    panel.replaceChildren()
+  }
+  const field = (label: string, value: string, act: (value: string) => void, done: string): HTMLElement[] => {
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.value = value
+    input.placeholder = label
+    input.setAttribute('aria-label', label)
+    const use = button(done, () => act(input.value.trim()), document.createTextNode(done))
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault() // or it would also reach the text, which gets the focus back
+        act(input.value.trim())
+      }
+      if (event.key === 'Escape') {
+        closePanel()
+        view.focus()
+      }
+    })
+    queueMicrotask(() => input.focus())
+    return [input, use]
+  }
+  const say = (text: string) => make('p', 'problem', text)
+
+  const editLink = () => {
+    const now = lookAt(view).text.link ?? ''
+    if (view.state.selection.main.empty && !now) return open('link', () => [say('Select the words that should become a link first.')], true)
+    selectWholeLink(view)
+    open('link', () => {
+      const parts = field('Web address', now, (value) => {
+        const link = safeLink(/^[a-z]+:/i.test(value) ? value : value.includes('@') && !value.includes('/') ? `mailto:${value}` : `https://${value}`)
+        if (value && !link) return panel.append(say('Only web and email addresses can be linked.'))
+        formatText(view, { link: value ? link : null })
+        closePanel()
+        view.focus()
+      }, 'Save link')
+      if (now) {
+        const visit = make('a', '', 'Open')
+        visit.setAttribute('href', now)
+        visit.setAttribute('target', '_blank')
+        visit.setAttribute('rel', 'noopener noreferrer')
+        const remove = button('Remove link', () => {
+          formatText(view, { link: null })
+          closePanel()
+        }, document.createTextNode('Remove link'))
+        parts.push(visit, remove)
+      }
+      return parts
+    }, true)
+  }
+  const colors = (name: string, key: 'color' | 'highlight', list: string[]) => () =>
+    open(key, () => {
+      const pick = (value: string | null, label: string) => {
+        const swatch = button(label, () => {
+          formatText(view, { [key]: value })
+          closePanel()
+        }, make('span', '', value ? '' : 'None'))
+        swatch.className = value ? 'swatch' : ''
+        if (value) swatch.style.background = value
+        return swatch
+      }
+      const own = document.createElement('input')
+      own.type = 'color'
+      own.setAttribute('aria-label', `Any ${name}`)
+      own.addEventListener('change', () => formatText(view, { [key]: own.value.toLowerCase() }))
+      return [make('span', '', name), pick(null, `No ${name.toLowerCase()}`), ...list.map((value, i) => pick(value, `${name} ${i + 1}`)), own]
+    })
+
+  const chooser = document.createElement('input')
+  chooser.type = 'file'
+  chooser.accept = 'image/*'
+  chooser.hidden = true
+  chooser.id = 'picture-file'
+  const problem = (text: string) => open('problem', () => [say(text)], true)
+  chooser.addEventListener('change', async () => {
+    const file = chooser.files?.[0]
+    chooser.value = ''
+    if (!file) return
+    const wrong = await addPicture(view, file, doc)
+    if (wrong) problem(wrong)
+    view.focus()
+  })
+
+  const runs = () => runsOf(textOf(doc))
+  const title = () => view.state.doc.line(1).text.trim().slice(0, 60) || 'Document'
+  const saveCopy = () =>
+    open('save', () => {
+      const act = (label: string, work: () => void) => button(label, () => { work(); closePanel() }, document.createTextNode(label))
+      return [
+        act('Web page (.html)', () => download(toPage(runs(), title()), 'text/html', `${fileName(title())}.html`)),
+        act('Markdown (.md)', () => download(toMarkdown(runs()), 'text/markdown', `${fileName(title())}.md`)),
+        act('Print or save as PDF', () => print(toPage(runs(), title()))),
+      ]
+    })
+
+  const list = (block: 'bullet' | 'number' | 'check') => button(BLOCKS[block], () => toggleBlock(view, block), icon(block), ({ line }) => line.block === block)
+  const styles = ['h1', 'h2', 'h3', 'quote', 'code'] as const
+  const undoButton = button('Undo (Ctrl+Z)', () => void undo.undo(), icon('undo'))
+  const redoButton = button('Redo (Ctrl+Y)', () => void undo.redo(), icon('redo'))
+  states.push(() => {
+    undoButton.disabled = !undo.undoStack.length
+    redoButton.disabled = !undo.redoStack.length
+  })
+  bar.replaceChildren(
+    group(undoButton, redoButton),
+    group(
+      choice('Kind of text', [['', 'Normal text'], ...styles.map((s) => [s, BLOCKS[s]] as [string, string]), ['list', 'List']],
+        (value) => value !== 'list' && formatLines(view, { block: (value as Block) || null, done: null }),
+        ({ line }) => (!line.block || line.block === 'divider' ? '' : (styles as readonly string[]).includes(line.block) ? line.block : 'list')),
+      choice('Font', [['', 'Standard'], ...Object.entries(FONTS).map(([id, { name }]) => [id, name] as [string, string])],
+        (value) => formatText(view, { font: value || null }), ({ text }) => text.font ?? ''),
+      choice('Text size', [['', 'Size'], ...SIZES.map((size) => [String(size), String(size)] as [string, string])],
+        (value) => formatText(view, { size: Number(value) || null }), ({ text }) => String(text.size ?? '')),
+    ),
+    group(...toggles,
+      button('Superscript', () => toggleScript(view, 'super'), letter('x²', ''), ({ text }) => text.script === 'super'),
+      button('Subscript', () => toggleScript(view, 'sub'), letter('x₂', ''), ({ text }) => text.script === 'sub'),
+      button('Code in a sentence', () => toggleText(view, 'mono'), letter('<>', 'f-mono'), ({ text }) => !!text.mono)),
+    group(
+      button('Text colour', colors('Text colour', 'color', COLORS), letter('A', 'ink-face'), ({ text }) => !!text.color),
+      button('Highlight', colors('Highlight', 'highlight', HIGHLIGHTS), letter('A', 'marker-face'), ({ text }) => !!text.highlight),
+      button('Link (Ctrl+K)', editLink, icon('link'), ({ text }) => !!text.link)),
+    group(list('bullet'), list('number'), list('check'),
+      button('Less indent', () => indentLines(view, -1), icon('outdent')), button('More indent', () => indentLines(view, 1), icon('indent'))),
+    group(
+      choice('Line up text', Object.entries(ALIGNS), (value) => formatLines(view, { align: (value as Align) === 'left' ? null : value }), ({ line }) => line.align ?? 'left'),
+      button('Dividing line', () => toggleBlock(view, 'divider'), icon('divider'), ({ line }) => line.block === 'divider'),
+      button('Add a picture', () => chooser.click(), icon('picture'))),
+    group(
+      button('Clear formatting', () => clearFormatting(view), icon('clear')),
+      button('Find and replace (Ctrl+F)', () => void openSearchPanel(view), icon('find')),
+      button('Save a copy', saveCopy, icon('save'))),
+    chooser,
+  )
+
+  const picturePanel = (at: number, alt: string, width: number) => () => {
+    const parts = field('Describe the picture for people who cannot see it', alt, (value) => {
+      changePicture(view, at, { alt: value })
+      closePanel()
+    }, 'Save description')
+    const sizes = ([['Small', 33], ['Medium', 66], ['Full width', 100]] as const).map(([label, size]) => {
+      const made = button(label, () => {
+        changePicture(view, at, { imageWidth: size })
+        picture = ''
+        closePanel()
+      }, document.createTextNode(label))
+      made.setAttribute('aria-pressed', String(size === width))
+      return made
+    })
+    return [...parts, ...sizes]
+  }
+  let picture = ''
+  return {
+    editLink,
+    onProblem: problem,
+    update: () => {
+      const look = lookAt(view)
+      for (const state of states) state(look)
+      const chosen = look.picture ? `${look.picture.at} ${look.picture.picture.width} ${look.picture.picture.alt}` : ''
+      if (chosen !== picture) {
+        picture = chosen
+        if (look.picture) {
+          const { at, picture: { alt, width } } = look.picture
+          const focused = document.activeElement as HTMLElement | null
+          open('picture', picturePanel(at, alt, width), true)
+          queueMicrotask(() => focused?.focus()) // choosing a picture must not move the cursor out of the text
+        } else if (shown === 'picture') closePanel()
+      }
+      const text = view.state.doc.toString()
+      setText('count', `${plural(text.match(/[\p{L}\p{N}\p{M}'’_-]+/gu)?.length ?? 0, 'word')}, ${plural([...text.replace(/[\n\ufffc]/g, '')].length, 'character')}`)
+    },
+  }
+}
+
+const plural = (n: number, word: string): string => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
+
+const fileName = (title: string): string => title.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 50) || 'document'
+
+function download(content: string, type: string, name: string): void {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([content], { type }))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+}
+
+/** Prints from a frame of its own, because the editor only draws the part of a long text that is in view. */
+function print(page: string): void {
+  const frame = document.createElement('iframe')
+  frame.className = 'print-frame'
+  frame.setAttribute('aria-hidden', 'true')
+  frame.addEventListener('load', () => {
+    const inside = frame.contentWindow!
+    inside.addEventListener('afterprint', () => frame.remove())
+    inside.focus()
+    inside.print()
+  })
+  frame.srcdoc = page
+  document.body.append(frame)
+}

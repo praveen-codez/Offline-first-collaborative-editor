@@ -1,7 +1,7 @@
 // Sync client. Text never leaves without its note: every send path calls closeNote() first.
 import * as Y from 'yjs'
 import { MessageType, pack, unpack, type Message } from '../core/protocol.ts'
-import type { Recorder } from '../core/recorder.ts'
+import { isTidying, type Recorder } from '../core/recorder.ts'
 import type { PresenceClient } from './presence.ts'
 
 export type SyncStatus = 'offline' | 'saving' | 'saved'
@@ -62,8 +62,8 @@ export class SyncClient {
     this.presence = presence
     this.Socket = Socket
     recorder.isOnline = () => this.ready
-    doc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin === REMOTE) return
+    doc.on('update', (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
+      if (origin === REMOTE || isTidying(tr)) return
       if (this.ready) {
         this.queue.push(update)
         this.schedule()

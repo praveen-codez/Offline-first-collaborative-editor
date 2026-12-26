@@ -13,7 +13,10 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Keep unpicked versions in a history view.
 - Include a demo page that simulates 10 people and proves that no text was lost.
 
-**Leave out:** logins, rich text, images, comments, direct device-to-device sync, desktop app, majority voting.
+- Show everyone's cursor and typing live. *(added 26 December 2026)*
+- Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
+
+**Leave out:** logins, comments, direct device-to-device sync, desktop app, majority voting.
 
 **Limits to design for:** 10 people per document, 10,000 words, 1,000 notes.
 
@@ -24,7 +27,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Use existing engines, not our own | Decided | Merging and text input are solved problems |
 | Only the owner settles a clash; majority vote may come later | Decided | The project owner's choice; automatic tie-breaking was rejected |
 | Website first | Default | The hackathon requires a public live link |
-| Plain text in CodeMirror 6 | Default | The Yjs binding for rich text lost words in earlier tests |
+| Rich text on CodeMirror 6, not a rich-text engine | Decided | The words stay ordinary characters, so clashes, locks and history keep working. The Yjs binding of a rich-text engine lost words in earlier tests |
 | Yjs 13, not 14 | Default | The CodeMirror binding and all tests use 13 |
 | Clash detection in the browser | Default | It must work offline |
 | Own sync client | Default | y-websocket sends each change at once, which breaks rule 1 in section 4 |
@@ -33,7 +36,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
 
-**Versions used in the tests:** yjs 13.6.33, codemirror 6.0.2, @codemirror/state 6.7.6, @codemirror/view 6.44.5, y-codemirror.next 0.3.6, y-indexeddb 9.0.12, wrangler 4.177.0, Node 22. Pin yjs exactly and make sure only one copy is installed; two copies break it.
+**Versions used in the tests:** yjs 13.6.33, @codemirror/commands 6.11.2, @codemirror/search 6.7.3, @codemirror/state 6.7.6, @codemirror/view 6.44.5, y-codemirror.next 0.3.6, y-indexeddb 9.0.12, wrangler 4.177.0, Node 22. Pin yjs exactly and make sure only one copy is installed; two copies break it.
 
 ## 3. Structure
 
@@ -46,8 +49,15 @@ core/        pure logic, shared by the app, demo and tests
   policy.ts    OwnerPolicy: who may close a clash
   owner.ts     createOwnerKey, signPick, checkPick, docIdOf
   protocol.ts  message types, pack, unpack
+  presence.ts  where a person is and what they have typed but not sent
+  format.ts    kinds of formatting, and reading them safely
+  export.ts    the document as a web page or Markdown
 web/
-  editor.ts    CodeMirror, locked words, clash box
+  editor.ts    CodeMirror and its parts
+  rich.ts      connects the editor to the shared text, draws formatting, and the commands that change it
+  toolbar.ts   formatting tools; clipboard.ts and pictures.ts bring formatted text and pictures in
+  clash-box.ts locked words and the clash box; cursors.ts draws other people
+  presence.ts  sends and receives presence
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
   history.ts   history view
@@ -88,6 +98,7 @@ CodeMirror <-> Y.Doc {text, notes} <-> IndexedDB
 
 One `Y.Doc` per document:
 - `getText('text')`: the document.
+  Formatting is stored as attributes on the characters. What a whole line looks like (heading, list, alignment) is on its line break, so the last line is always plain. A picture is one U+FFFC character with its data in attributes.
 - `getMap('notes')`: key `"<client>:<n>"`, value `Note`. Notes are added and never changed or deleted.
 - `getMap('meta')`: key `owner`, value `{pub, name}`, written by the owner's page. It counts only if `pub` hashes to the document ID. It tells others who can settle clashes; it grants nothing.
 
@@ -152,7 +163,7 @@ Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
 - If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
 - Each person is listed once, with their newest version, however many notes they typed it in. If someone else's version arrived while they were typing, theirs is still only what they wrote, not the mix on their screen.
-- Places changed in one note are separate if any character lies between them, so changing two neighbouring words one at a time gives two places. (The prototype joined them, and a pick could then drop an undisputed change.)
+- Places changed in one note are separate if any character lies between them, so changing two neighbouring words one at a time gives two places. A replacement that everyone in the clash had already seen does not widen it. (The prototype joined them, and a pick could then drop an undisputed change.)
 - If nothing is left in the text (one person deleted "boats", another shortened it), a pick of "deleted" lists the already deleted characters in `dels`. Otherwise the note would not say which clash it settles. (In the prototype such a pick did nothing.)
 - Versions with the same text are one choice, listing everyone who wrote it. Capitals and spaces count as differences.
 - If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked.
@@ -180,6 +191,12 @@ Then:
 - Picks are not part of undo.
 - Run the finder after a note closes and after remote changes, delayed by about 150 ms. Never run it on every key, and never while a note is open.
 
+- Formatting comes from other people, so `core/format.ts` checks every value before it is drawn. Links may only be `http`, `https` or `mailto`. Pictures may only be embedded JPEG, PNG, GIF or WebP.
+- Pasted HTML is read in an inert document and never inserted.
+- If two people format the same words differently without seeing each other, one format wins on every device, with no clash. Words are never lost this way.
+- After receiving formatted text, Yjs deletes format markers that do nothing. Each device does this for itself; it gets no note and is not sent (`isTidying`).
+- `rich.ts` replaces the sync plugin of y-codemirror.next, which cannot say how inserted text should look.
+
 ### 6.4 Sync
 Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 
@@ -206,7 +223,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 ### 6.5 Room
 - Use the WebSocket Hibernation API. Memory is lost when the room sleeps, so the constructor rebuilds the document from SQLite.
 - Tables: `changes(id, data)` and `snapshot(part, data)`. After 500 changes, merge them into a snapshot in one storage transaction.
-- Refuse text frames, frames over 1 MB, and changes that cannot be decoded.
+- Refuse text frames, frames over 16 MB, and changes that cannot be decoded. Cloudflare's own limit is 32 MiB. A change over 1 MB does not fit in one SQLite row, so it is stored by writing a new snapshot.
 - Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
 - Declare the class under `new_sqlite_classes` in the Wrangler migration.
 
@@ -234,7 +251,7 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 
 - Anyone with the link can read and edit. Changed client code could delete notes. Signatures only stop fake picks.
 - Names are not verified.
-- The room refuses any single message over 1 MB, so a very long offline session could fail to sync. Splitting large updates is not built.
+- The room refuses any single message over 16 MB. Pictures are shrunk to about 200 KB, and none can be added once a document holds 8 MB, so this should not be reached.
 - If the owner loses the key and the backup, clashes cannot be closed.
 - Edits that touch count as a clash even if a person would not call it one, such as splitting a line right beside a changed word.
 - Two people online in one word during network delay can still produce mixed text. They see it and fix it.

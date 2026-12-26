@@ -10,7 +10,8 @@ export interface Env {
 
 const COMPACT_AFTER = 500 // changes
 const MAX_PRESENCE = 32_000 // bytes
-const MAX_FRAME = 1_000_000 // bytes; also the size of each snapshot part, as SQLite limits row size
+const MAX_FRAME = 16_000_000 // bytes; several pictures added offline arrive as one message
+const MAX_ROW = 1_000_000 // bytes; SQLite allows 2 MB
 
 export class Room extends DurableObject<Env> {
   private readonly sql: SqlStorage
@@ -77,7 +78,8 @@ export class Room extends DurableObject<Env> {
 
   /** Overridden in tests to imitate a full or failing store. */
   protected store(data: Uint8Array): void {
-    this.sql.exec('INSERT INTO changes(data) VALUES(?)', data)
+    if (data.length <= MAX_ROW) this.sql.exec('INSERT INTO changes(data) VALUES(?)', data)
+    else this.storeAll(Y.mergeUpdates([Y.encodeStateAsUpdate(this.doc), data])) // too big for one row
   }
 
   private greet(socket: WebSocket, theirState: Uint8Array): void {
@@ -118,15 +120,19 @@ export class Room extends DurableObject<Env> {
 
   /** Merges all changes into one snapshot, so that waking up stays fast. */
   private compact(): void {
-    const all = Y.encodeStateAsUpdate(this.doc)
+    this.storeAll(Y.encodeStateAsUpdate(this.doc))
+    this.storedChanges = 0
+  }
+
+  /** Replaces everything stored with one snapshot, cut into rows. */
+  private storeAll(all: Uint8Array): void {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM snapshot')
-      for (let start = 0, part = 0; start < all.length; start += MAX_FRAME, part++) {
-        this.sql.exec('INSERT INTO snapshot(part, data) VALUES(?, ?)', part, all.slice(start, start + MAX_FRAME))
+      for (let start = 0, part = 0; start < all.length; start += MAX_ROW, part++) {
+        this.sql.exec('INSERT INTO snapshot(part, data) VALUES(?, ?)', part, all.slice(start, start + MAX_ROW))
       }
       this.sql.exec('DELETE FROM changes')
     })
-    this.storedChanges = 0
   }
 }
 

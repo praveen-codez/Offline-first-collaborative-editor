@@ -1,6 +1,6 @@
 # Offline-first collaborative editor
 
-Up to 10 people edit one plain-text document, with or without internet. Made for HackAstra problem statement 2.1.
+Up to 10 people edit one document with rich text, with or without internet. Made for HackAstra problem statement 2.1.
 
 - **Live site:** https://offline-editor.praveencodez.workers.dev
 - **Demo with ten simulated people:** https://offline-editor.praveencodez.workers.dev/demo
@@ -8,6 +8,8 @@ Up to 10 people edit one plain-text document, with or without internet. Made for
 ## What it does
 
 - Open a link, enter a name and type. There are no accounts.
+- See who is here, their cursors, and their words as they type them.
+- Headings, fonts, sizes, colours, highlighting, lists, checklists, quotes, code, links, pictures, alignment, find and replace, and saving as a web page, Markdown or PDF.
 - Everything works offline, including closing the page and opening it again.
 - After reconnecting, edits that fit together merge by themselves.
 - If people changed the same words without seeing each other's change, and at least one of them was offline, everyone sees each version with its author's name. Nobody's version is silently dropped.
@@ -60,17 +62,19 @@ The browser tests use an installed Edge on Windows, or Chrome elsewhere. `CLAUDE
 - Anyone with the link can read and edit the document, and names are not verified.
 - If the owner's browser data is cleared and no spare key was saved, clashes in that document can no longer be settled.
 - Two people who are both online and type in the same word within the same second can still get mixed text. They see it at once and can fix it.
-- One very long offline session (over 1 MB of changes) may fail to sync.
+- If two people format the same words differently while offline, one format wins without asking. Words are never lost this way.
+- There are no tables. Pictures are shrunk to about 200 KB each, and a document stops taking them at 8 MB.
 - Tested in Edge, on Windows. Safari, Firefox and on-screen keyboards for Indian languages have not been tested systematically.
 
 ## Libraries used
 
 | Library | Used for | Licence |
 |---|---|---|
+| [@codemirror/commands](https://www.npmjs.com/package/@codemirror/commands) 6.11.2 | Text editor: keys | MIT |
+| [@codemirror/search](https://www.npmjs.com/package/@codemirror/search) 6.7.3 | Find and replace | MIT |
 | [@codemirror/state](https://www.npmjs.com/package/@codemirror/state) 6.7.6 | Text editor | MIT |
 | [@codemirror/view](https://www.npmjs.com/package/@codemirror/view) 6.44.5 | Text editor | MIT |
 | [@fontsource-variable/atkinson-hyperlegible-next](https://www.npmjs.com/package/@fontsource-variable/atkinson-hyperlegible-next) 6.0.0 | Typeface | OFL-1.1 |
-| [codemirror](https://www.npmjs.com/package/codemirror) 6.0.2 | Text editor | MIT |
 | [y-codemirror.next](https://www.npmjs.com/package/y-codemirror.next) 0.3.6 | Connects CodeMirror to Yjs | MIT |
 | [y-indexeddb](https://www.npmjs.com/package/y-indexeddb) 9.0.12 | Saves the document in the browser | MIT |
 | [yjs](https://www.npmjs.com/package/yjs) 13.6.33 | Merging edits (CRDT) | MIT |

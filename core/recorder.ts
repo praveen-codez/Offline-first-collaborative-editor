@@ -2,6 +2,7 @@
 import * as Y from 'yjs'
 import type { Clash } from './clashes.ts'
 import { noteKey, notesOf, textOf, type DeletedRun, type Note } from './doc.ts'
+import { attributesAt, runsOf } from './format.ts'
 import { signPick, type Owner } from './owner.ts'
 
 /** Transaction origins the recorder writes itself, and so must not record. */
@@ -176,7 +177,7 @@ export class Recorder {
         if (value) {
           // Insert inside the old text, then delete around it. That holds the new text in place if someone is
           // typing right beside the clash at this moment.
-          const inside = clash.visible.from + middleOf(clash.merged)
+          const inside = clash.visible.from + (middleOf(clash.merged) || edgeOf(text, clash))
           text.insert(inside, value)
           for (const [at, length] of places.reverse()) {
             const before = Math.max(0, Math.min(length, inside - at))
@@ -193,10 +194,12 @@ export class Recorder {
 
   private collect(tr: Y.Transaction): void {
     if (!this.open) return
-    if (this.justOpened && this.clock() === this.open.from && !tr.deleteSet.clients.size) {
+    const tidying = isTidying(tr)
+    if (this.justOpened && this.clock() === this.open.from && (tidying || !tr.deleteSet.clients.size)) {
       this.open = null // nothing was edited
       return
     }
+    if (tidying) return
     this.justOpened = false
     for (const [client, runs] of tr.deleteSet.clients) {
       for (const run of runs) this.open.dels.push([client, run.clock, run.len])
@@ -235,6 +238,12 @@ export class Recorder {
 function middleOf(text: string): number {
   for (let i = 1; i < text.length; i++) if (!/[\udc00-\udfff]/.test(text[i]!)) return i
   return 0
+}
+
+/** Which side of a single character to insert on: after it if only that keeps its formatting. */
+function edgeOf(text: Y.Text, { visible: { from, len } }: Clash): number {
+  const look = (i: number) => (i < 0 ? '{}' : JSON.stringify(attributesAt(runsOf(text), i)))
+  return len && look(from) !== look(from - 1) ? len : 0
 }
 
 /** Changes whenever the document does. */
@@ -276,3 +285,17 @@ export function placesOf(doc: Y.Doc, runs: DeletedRun[]): [number, number][] {
 }
 
 const isOwnEdit = (tr: Y.Transaction): boolean => tr.local && tr.origin !== NOTE && tr.origin !== PICK
+
+/**
+ * After receiving formatted text, Yjs removes format markers that no longer do anything. Every device does the
+ * same by itself. It is nobody's edit, so it gets no note and need not be sent.
+ */
+export function isTidying(tr: Y.Transaction): boolean {
+  if (!tr.local || tr.origin !== null || !tr.deleteSet.clients.size) return false
+  for (const [client, clock] of tr.afterState) if (clock !== (tr.beforeState.get(client) ?? 0)) return false
+  let only = true
+  Y.iterateDeletedStructs(tr, tr.deleteSet, (item) => {
+    if (!(item instanceof Y.Item && item.content instanceof Y.ContentFormat)) only = false
+  })
+  return only
+}

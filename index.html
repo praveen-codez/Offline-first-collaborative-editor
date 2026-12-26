@@ -36,15 +36,20 @@
       <button id="try-again" type="button">Try again</button>
     </section>
     <main id="app" hidden>
+      <div id="top">
       <header id="bar">
         <p id="status" role="status"></p>
         <ul id="people" aria-label="Also here now" aria-live="polite"></ul>
         <button id="copy-link" type="button">Copy link</button>
       </header>
+      <div id="tools" role="toolbar" aria-label="Formatting"></div>
+      <div id="tool-panel" hidden></div>
+      </div>
       <div class="desk">
         <div class="sheet">
           <p id="clash-count" role="status"></p>
           <div id="editor"></div>
+          <p id="count"></p>
         </div>
         <aside class="side" aria-label="About this document">
           <section>

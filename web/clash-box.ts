@@ -1,5 +1,5 @@
 // The box shown in the text in place of clashed words, and the lock that keeps those words unchanged.
-import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state'
+import { EditorState, Facet, StateEffect, StateField, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
@@ -9,31 +9,47 @@ export type OnPick = (clash: Clash, text: string) => void
 
 export const setClashes = StateEffect.define<Clash[]>()
 
+const pickHandler = Facet.define<OnPick | null, OnPick | null>({ combine: ([first]) => first ?? null })
+
+interface Shown {
+  locked: { from: number; to: number }[]
+  boxes: DecorationSet
+}
+const shown = StateField.define<Shown>({
+  create: () => ({ locked: [], boxes: Decoration.none }),
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setClashes)) return show(effect.value, tr.startState.facet(pickHandler))
+    if (!tr.docChanged) return value
+    const locked = value.locked
+      .map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }))
+      .filter(({ from, to }) => from < to)
+    return { locked, boxes: value.boxes.map(tr.changes) }
+  },
+  provide: (f) => EditorView.decorations.from(f, ({ boxes }) => boxes),
+})
+const lock = EditorState.changeFilter.of((tr) => {
+  // Remote changes must always get through, or the editor stops matching the document.
+  if (tr.annotation(ySyncAnnotation)) return true
+  return tr.startState.field(shown).locked.flatMap(({ from, to }) => [from, to])
+})
+
 /** `onPick` is only given to the owner. Everyone else sees the versions without buttons. */
-export function clashBoxes(onPick: OnPick | null): Extension {
-  const field = StateField.define<{ locked: { from: number; to: number }[]; boxes: DecorationSet }>({
-    create: () => ({ locked: [], boxes: Decoration.none }),
-    update(value, tr) {
-      for (const effect of tr.effects) {
-        if (effect.is(setClashes)) return show(effect.value, onPick)
-      }
-      if (!tr.docChanged) return value
-      const locked = value.locked
-        .map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }))
-        .filter(({ from, to }) => from < to)
-      return { locked, boxes: value.boxes.map(tr.changes) }
-    },
-    provide: (f) => EditorView.decorations.from(f, ({ boxes }) => boxes),
-  })
-  const lock = EditorState.changeFilter.of((tr) => {
-    // Remote changes must always get through, or the editor stops matching the document.
-    if (tr.annotation(ySyncAnnotation)) return true
-    return tr.startState.field(field).locked.flatMap(({ from, to }) => [from, to])
-  })
-  return [field, lock]
+export const clashBoxes = (onPick: OnPick | null): Extension => [pickHandler.of(onPick), shown, lock]
+
+/** A range without the parts that are locked by an open clash. */
+export function unlockedParts(state: EditorState, from: number, to: number): { from: number; to: number }[] {
+  const parts: { from: number; to: number }[] = []
+  let start = from
+  for (const locked of state.field(shown).locked) {
+    if (locked.to <= start || locked.from >= to) continue
+    if (locked.from > start) parts.push({ from: start, to: locked.from })
+    start = locked.to
+  }
+  if (start < to) parts.push({ from: start, to })
+  return parts
 }
 
-function show(clashes: Clash[], onPick: OnPick | null) {
+function show(clashes: Clash[], onPick: OnPick | null): Shown {
   const boxes = clashes.map((clash) => {
     const { from, len } = clash.visible
     const widget = new ClashBox(clash, onPick)

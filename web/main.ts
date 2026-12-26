@@ -54,7 +54,7 @@ async function start(author: string): Promise<void> {
   const presence = new PresenceClient(doc, author)
   presence.watch(() => showPeople(presence))
   const onPick = owner && ((clash: Clash, text: string) => void clashes.pick(clash, text).catch(console.error))
-  const view = createEditor(element('editor'), doc, onPick, presence)
+  const view = createEditor(element('editor'), doc, { onPick, presence, toolbar: true })
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
