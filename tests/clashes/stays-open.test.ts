@@ -25,6 +25,22 @@ test('typing on after reconnecting does not close it', async () => {
   expect(await phone.clashes()).toHaveLength(1)
   expect(await pc.clashes()).toEqual(await phone.clashes())
 })
+test('new text beside an open clash stays out of it', async () => {
+  for (const [side, typed] of [['end', ' and more'], ['end', 'x'], ['start', 'Hi. ']] as const) {
+    const { owner, pc, phone } = openClash()
+    pc.online = true
+    const at = side === 'end' ? pc.text.length : 'Boats: '.length
+    pc.splice(at, 0, typed)
+    swap(pc, phone)
+    pc.splice(side === 'end' ? pc.text.length : at + typed.length, 0, 'z') // carries on in a second note
+    for (const other of [phone, owner, phone]) swap(pc, other)
+    for (const person of [owner, pc, phone]) {
+      const clashes = await person.clashes()
+      expect(clashes.map((c) => c.versions.map((v) => v.author + v.text))).toEqual([['PC7', 'Phone8']])
+      expect(clashes[0]!.merged).toHaveLength(2)
+    }
+  }
+})
 test('nobody can close it by editing in or beside it online', async () => {
   for (let run = 0; run < 200; run++) {
     const random = randomFrom(run)

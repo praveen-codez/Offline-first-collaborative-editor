@@ -1,8 +1,7 @@
 // The main story in real browsers: "5" becomes 6 on one offline device and 7 on another.
 // Usage: node tests/browser/clash.ts [address of a deployed site]. Without one it starts a local server.
-import type { Page } from 'playwright-core'
 import { Checks, LocalServer } from '../server/local.ts'
-import { appIsStored, hasStatus, hasText, join, launch, OFFLINE, SAVED, typeAtEnd } from './page.ts'
+import { appIsStored, clashesOn, hasStatus, hasText, join, launch, OFFLINE, SAVED, typeAtEnd } from './page.ts'
 
 const deployed = process.argv[2]
 const server = new LocalServer(8805)
@@ -10,7 +9,6 @@ const checks = new Checks()
 const check = checks.check.bind(checks)
 if (!deployed) await server.start()
 const browser = await launch()
-const clashesOn = (page: Page) => page.locator('#clash-list li').allInnerTexts().then((all) => all.join(' ; '))
 try {
   const contexts = await Promise.all([1, 2, 3].map(() => browser.newContext()))
   const [ownerDevice, ashaDevice, raviDevice] = contexts as [typeof contexts[0], typeof contexts[0], typeof contexts[0]]
@@ -43,13 +41,13 @@ try {
   check('nothing to show before they meet', await clashesOn(asha), '')
   for (const device of [ashaDevice, raviDevice]) await device.setOffline(false)
   for (const [name, page] of [['the owner', owner], ['Asha', asha], ['Ravi', ravi]] as const) {
-    await page.waitForSelector('#clash-list li')
+    await page.waitForSelector('.clash')
     await hasStatus(page, SAVED)
     await page.waitForTimeout(400)
     check(`exactly one clash for ${name}`, await clashesOn(page), 'Asha: 6 | Ravi: 7')
   }
   await asha.reload()
-  await asha.waitForSelector('#clash-list li')
+  await asha.waitForSelector('.clash')
   check('it is still there after a reload', await clashesOn(asha), 'Asha: 6 | Ravi: 7')
 
   // Only one device goes offline, and it keeps typing after it is back.
@@ -68,16 +66,16 @@ try {
   }
   await hasStatus(phone, SAVED)
   await pc.context().setOffline(false)
-  for (const page of [phone, pc]) await page.waitForSelector('#clash-list li')
+  for (const page of [phone, pc]) await page.waitForSelector('.clash')
   check('one device offline: the phone shows the clash', await clashesOn(phone), 'PC: 7 | Phone: 8')
   check('one device offline: the PC shows it too', await clashesOn(pc), 'PC: 7 | Phone: 8')
   await pc.locator('.cm-content').focus()
   await pc.keyboard.press('Control+End')
   await pc.keyboard.type(' and more', { delay: 40 })
-  await phone.waitForFunction(() => (document.querySelector('.cm-content') as HTMLElement).innerText.endsWith('and more'))
+  await phone.waitForFunction(() => (document.querySelector('.cm-content') as HTMLElement).innerText.includes('and more'))
   await phone.waitForTimeout(600)
-  check('typing on does not close it', await phone.locator('#clash-list li').count(), 1)
-  check('both devices still agree', await clashesOn(pc), await clashesOn(phone))
+  check('typing on does not close it', await phone.locator('.clash').count(), 1)
+  check('and new text stays out of the clash', `${await clashesOn(pc)} / ${await clashesOn(phone)}`, 'PC: 7 | Phone: 8 / PC: 7 | Phone: 8')
 } catch (error) {
   check('no errors', error, 'none')
   console.log(server.output.slice(-1500))

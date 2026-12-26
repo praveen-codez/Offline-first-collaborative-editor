@@ -47,6 +47,10 @@ export class Person {
     this.recorder.closeNote()
     return this.policy.clashes()
   }
+  /** Removes the first set of duplicates, as the owner's page does by itself. */
+  tidy(key: Owner): Promise<boolean> {
+    return this.recorder.removeDuplicates(async () => (await this.clashes()).find((c) => c.duplicates), key)
+  }
   /** Settles the first clash. */
   pick(value: string, key: Owner): Promise<boolean> {
     return this.recorder.pick(async () => (await this.clashes())[0], value, key)

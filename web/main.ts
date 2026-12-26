@@ -1,14 +1,18 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
+import type { Clash } from '../core/clashes.ts'
 import { createDoc } from '../core/doc.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { Recorder } from '../core/recorder.ts'
-import { listClashes, watchClashes } from './clashes.ts'
+import { setClashes } from './clash-box.ts'
+import { watchClashes } from './clashes.ts'
 import { createEditor } from './editor.ts'
-import { claimDocument, keepOnDevice, localStore } from './store.ts'
+import { backUp, createDocument, restore } from './owner.ts'
+import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
+const LAST = 'last-document'
 
 const element = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id)
@@ -18,56 +22,102 @@ const element = <T extends HTMLElement>(id: string): T => {
 const show = (id: string, visible = true): void => {
   element(id).hidden = !visible
 }
+/** Screen readers announce every change to these lines, so leave them alone when nothing changed. */
+function setText(id: string, text: string): void {
+  if (element(id).textContent !== text) element(id).textContent = text
+}
 function notice(text: string): void {
-  element('notice-text').textContent = text
+  setText('notice-text', text)
   show('notice')
 }
 
-/** The document ID is in the link after "#". A page without one starts a new document. */
-function documentId(): string {
-  const existing = location.hash.slice(1)
-  if (/^[0-9a-f]{32}$/.test(existing)) return existing
-  const created = crypto.randomUUID().replaceAll('-', '') // M4 derives it from the owner's key
-  history.replaceState(null, '', `#${created}`)
-  return created
+/** The document ID is in the link after "#". */
+function linkedDocument(): string | null {
+  const id = location.hash.slice(1)
+  return /^[0-9a-f]{32}$/.test(id) ? id : null
 }
 
 async function start(author: string): Promise<void> {
-  const docId = documentId()
   show('join', false)
+  let docId = linkedDocument()
+  if (!docId) {
+    docId = await createDocument()
+    history.replaceState(null, '', `#${docId}`)
+  }
   if (!(await claimDocument(docId))) return notice('Already open in another tab. Close that tab, then try again.')
 
   const doc = createDoc()
   const stored = await keepOnDevice(docId, doc)
   if (!stored) notice('This browser cannot save the document. Text typed offline is lost if you close this page.')
+  localStore.setItem(LAST, docId)
 
   const recorder = new Recorder(doc, { author, docId, storage: localStore })
   recorder.recover()
+  const owner = (await ownerKeys.get(docId).catch(() => undefined)) ?? null
 
   show('app')
-  element('author').textContent = author
-  const view = createEditor(element('editor'), doc)
-  watchClashes(doc, recorder, new OwnerPolicy(doc, docId), (clashes) => {
-    show('clashes', clashes.length > 0)
-    listClashes(element('clash-list'), clashes)
+  setText('author', author)
+  const view = createEditor(element('editor'), doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)))
+  const clashes = watchClashes({
+    doc,
+    recorder,
+    policy: new OwnerPolicy(doc, docId),
+    owner,
+    onChange: (found) => {
+      view.dispatch({ effects: setClashes.of(found) })
+      setText('clash-count', countText(found, !!owner))
+    },
   })
+  showOwnership(docId, owner)
 
   const statusText: Record<SyncStatus, string> = {
     offline: stored ? 'Offline, saved on this device' : 'Offline, not saved',
     saving: 'Saving...',
     saved: 'All changes saved',
   }
-  const status = element('status')
-  const showStatus = (now: SyncStatus) => {
-    if (status.textContent !== statusText[now]) status.textContent = statusText[now]
-  }
-  showStatus('offline')
+  setText('status', statusText.offline)
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, { onStatus: showStatus })
+  const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, {
+    onStatus: (status) => setText('status', statusText[status]),
+  })
   addEventListener('offline', () => sync.networkLost())
   addEventListener('online', () => sync.networkBack())
   sync.connect()
   view.focus()
+}
+
+function countText(clashes: Clash[], isOwner: boolean): string {
+  const count = clashes.filter((clash) => !clash.duplicates).length
+  if (!count) return ''
+  const places = count === 1 ? '1 place' : `${count} places`
+  return `${places} where people wrote different things. ${isOwner ? 'Choose a version.' : 'The owner will choose.'}`
+}
+
+function showOwnership(docId: string, owner: KeptOwner | null): void {
+  show('owner', !!owner)
+  show('claim', !owner)
+  if (owner) {
+    const describe = (backedUp: boolean) =>
+      backedUp
+        ? 'You own this document.'
+        : 'You own this document. Back up your key: if this browser loses it, nobody can settle clashes. Keep the file private.'
+    setText('owner-text', describe(owner.backedUp))
+    element('back-up').addEventListener('click', () => {
+      backUp(owner).then(
+        () => setText('owner-text', describe(true)),
+        () => setText('owner-text', 'The backup did not work. Please try again.'),
+      )
+    })
+    return
+  }
+  const input = element<HTMLInputElement>('key-file')
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    if (await restore(file, docId).catch(() => false)) location.reload()
+    else setText('claim-result', 'That file is not the owner key of this document.')
+    input.value = ''
+  })
 }
 
 const run = (author: string) =>
@@ -75,6 +125,17 @@ const run = (author: string) =>
     console.error(error)
     notice('The document could not be opened.')
   })
+
+function askName(): void {
+  element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? ''
+  if (!linkedDocument()) {
+    setText('open', 'New document')
+    const last = localStore.getItem(LAST)
+    element<HTMLAnchorElement>('last-link').href = `#${last}`
+    show('last', !!last)
+  }
+  show('join')
+}
 
 element('join').addEventListener('submit', (event) => {
   event.preventDefault()
@@ -88,13 +149,13 @@ element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)
   location.reload()
 })
+element('reload').addEventListener('click', () => location.reload())
 // Opening another document's link in the same tab only changes the hash, so load it properly.
 addEventListener('hashchange', () => location.reload())
 
 if (import.meta.env.PROD) keepAppUpToDate(() => show('update'))
-element('reload').addEventListener('click', () => location.reload())
 
 const known = localStore.getItem(NAME)
 if (!window.isSecureContext) notice('This page needs https:// or localhost to work.')
-else if (known) void run(known)
-else show('join')
+else if (known && linkedDocument()) void run(known)
+else askName()

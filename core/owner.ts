@@ -25,6 +25,29 @@ export async function createOwnerKey(): Promise<Owner> {
   return { priv: pair.privateKey, pub, docId: await docIdOf(pub) }
 }
 
+/** The owner's backup file. Whoever has it can settle clashes in this document. */
+export async function exportOwner(owner: Owner): Promise<string> {
+  const priv = toBase64(await crypto.subtle.exportKey('pkcs8', owner.priv))
+  return JSON.stringify({ version: 1, docId: owner.docId, pub: owner.pub, priv }, null, 2)
+}
+
+/** Reads a backup. Null unless it is a working key for this very document. */
+export async function importOwner(backup: string, docId: string): Promise<Owner | null> {
+  try {
+    const { version, pub, priv } = JSON.parse(backup) as Record<string, unknown>
+    if (version !== 1 || typeof pub !== 'string' || typeof priv !== 'string') return null
+    if ((await docIdOf(pub)) !== docId) return null
+    const signing = await crypto.subtle.importKey('pkcs8', fromBase64(priv), KEY, true, ['sign'])
+    const checking = await crypto.subtle.importKey('spki', fromBase64(pub), KEY, false, ['verify'])
+    const sample = new TextEncoder().encode(docId)
+    const signature = await crypto.subtle.sign(SIGNATURE, signing, sample)
+    if (!(await crypto.subtle.verify(SIGNATURE, checking, signature, sample))) return null
+    return { priv: signing, pub, docId }
+  } catch {
+    return null
+  }
+}
+
 /** Every field a pick claims, in a fixed order. Changing this order breaks every existing signature. */
 function payload(docId: string, note: Note, typed: string): Uint8Array<ArrayBuffer> {
   const { author, client, n, seen, from, to, sv, dels, online } = note

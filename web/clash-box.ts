@@ -1,0 +1,118 @@
+// The box shown in the text in place of clashed words, and the lock that keeps those words unchanged.
+import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state'
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
+import { ySyncAnnotation } from 'y-codemirror.next'
+import { choices, type Clash } from '../core/clashes.ts'
+
+export type OnPick = (clash: Clash, text: string) => void
+
+export const setClashes = StateEffect.define<Clash[]>()
+
+/** `onPick` is only given to the owner. Everyone else sees the versions without buttons. */
+export function clashBoxes(onPick: OnPick | null): Extension {
+  const field = StateField.define<{ locked: { from: number; to: number }[]; boxes: DecorationSet }>({
+    create: () => ({ locked: [], boxes: Decoration.none }),
+    update(value, tr) {
+      for (const effect of tr.effects) {
+        if (effect.is(setClashes)) return show(effect.value, onPick)
+      }
+      if (!tr.docChanged) return value
+      const locked = value.locked
+        .map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }))
+        .filter(({ from, to }) => from < to)
+      return { locked, boxes: value.boxes.map(tr.changes) }
+    },
+    provide: (f) => EditorView.decorations.from(f, ({ boxes }) => boxes),
+  })
+  const lock = EditorState.changeFilter.of((tr) => {
+    // Remote changes must always get through, or the editor stops matching the document.
+    if (tr.annotation(ySyncAnnotation)) return true
+    return tr.startState.field(field).locked.flatMap(({ from, to }) => [from, to])
+  })
+  return [field, lock]
+}
+
+function show(clashes: Clash[], onPick: OnPick | null) {
+  const boxes = clashes.map((clash) => {
+    const { from, len } = clash.visible
+    const widget = new ClashBox(clash, onPick)
+    return len ? Decoration.replace({ widget }).range(from, from + len) : Decoration.widget({ widget, side: 1 }).range(from)
+  })
+  const locked = clashes
+    .filter(({ visible }) => visible.len)
+    .map(({ visible }) => ({ from: visible.from, to: visible.from + visible.len }))
+  return { locked, boxes: Decoration.set(boxes, true) }
+}
+
+/** Names and text come from other people, so they are only ever set as plain text. */
+class ClashBox extends WidgetType {
+  private readonly clash: Clash
+  private readonly onPick: OnPick | null
+  private readonly key: string
+
+  constructor(clash: Clash, onPick: OnPick | null) {
+    super()
+    this.clash = clash
+    this.onPick = onPick
+    this.key = JSON.stringify([clash.versions, clash.duplicates])
+  }
+  /** Keeps the box, and anything half typed in it, while the clash is the same. */
+  override eq(other: ClashBox): boolean {
+    return other.key === this.key
+  }
+  override ignoreEvent(): boolean {
+    return true
+  }
+
+  override toDOM(): HTMLElement {
+    const options = choices(this.clash)
+    const names = options.map(({ authors }) => authors.join(', '))
+    if (this.clash.duplicates) {
+      const same = make('span', 'agreed', options[0]!.text)
+      same.title = `${names[0]} made the same change`
+      return same
+    }
+
+    const box = make('span', 'clash')
+    box.setAttribute('role', 'group')
+    box.setAttribute('aria-label', `Different versions from ${names.join(' and ')}`)
+    options.forEach(({ text }, i) => {
+      const version = make(this.onPick ? 'button' : 'span', 'version')
+      version.append(make('span', 'by', `${names[i]}: `), make('span', text ? 'words' : 'words none', text || '(deleted)'))
+      if (this.onPick) {
+        version.setAttribute('type', 'button')
+        version.setAttribute('aria-label', `Use ${names[i]}'s version: ${text || '(deleted)'}`)
+        version.addEventListener('click', () => this.onPick?.(this.clash, text))
+      }
+      box.append(version)
+    })
+    box.append(this.onPick ? this.ownText(this.onPick) : make('span', 'waiting', 'Waiting for the owner'))
+    return box
+  }
+
+  private ownText(onPick: OnPick): HTMLElement {
+    const form = make('span', 'own')
+    const input = document.createElement('input')
+    input.placeholder = 'Or type your own'
+    input.setAttribute('aria-label', 'Your own version')
+    const use = make('button', 'use', 'Use')
+    use.setAttribute('type', 'button')
+    const submit = () => {
+      if (input.value) onPick(this.clash, input.value)
+      else input.focus()
+    }
+    use.addEventListener('click', submit)
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) submit()
+    })
+    form.append(input, use)
+    return form
+  }
+}
+
+function make(tag: string, className: string, text = ''): HTMLElement {
+  const element = document.createElement(tag)
+  element.className = className
+  element.textContent = text
+  return element
+}

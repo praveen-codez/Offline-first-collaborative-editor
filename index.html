@@ -11,7 +11,8 @@
     <form id="join" hidden>
       <label for="name">Your name</label>
       <input id="name" required maxlength="40" autocomplete="name" />
-      <button>Open document</button>
+      <button id="open">Open document</button>
+      <p id="last" hidden><a id="last-link">Continue your last document</a></p>
     </form>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
@@ -21,10 +22,17 @@
     <main id="app" hidden>
       <p id="status" role="status"></p>
       <p>Editing as <strong id="author"></strong> <button id="change-name" type="button">Change name</button></p>
-      <section id="clashes" aria-live="polite" hidden>
-        <h2>People changed the same words</h2>
-        <ul id="clash-list"></ul>
+      <p id="clash-count" role="status"></p>
+      <section id="owner" hidden>
+        <span id="owner-text"></span>
+        <button id="back-up" type="button">Back up owner key</button>
       </section>
+      <details id="claim" hidden>
+        <summary>Is this your document?</summary>
+        <p>Choose your owner key backup file to settle clashes from this device too.</p>
+        <input id="key-file" type="file" accept=".json,application/json" aria-label="Owner key backup file" />
+        <p id="claim-result" role="alert"></p>
+      </details>
       <div id="editor"></div>
     </main>
   </body>

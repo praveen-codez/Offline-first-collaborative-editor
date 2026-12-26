@@ -1,4 +1,5 @@
-// Random edits anywhere in real sentences. Every device must agree, and the owner must be able to clear every clash.
+// Random edits anywhere in real sentences. Every device must agree, the owner must be able to clear every clash,
+// and no text inside a clash may be missing from all of its versions.
 // Usage: node tests/clashes/fuzz.ts [runs] [seed]
 import { textOf } from '../../core/doc.ts'
 import { createOwnerKey } from '../../core/owner.ts'
@@ -8,7 +9,7 @@ const RUNS = Number(process.argv[2] ?? 100)
 const SEED = Number(process.argv[3] ?? 1)
 const TYPED = ['x', 'new ', ' ', '\n', 'two words', 'é']
 const key = await createOwnerKey()
-const count = { clashes: 0, differ: 0, badRange: 0, stuck: 0 }
+const count = { clashes: 0, differ: 0, badRange: 0, stuck: 0, unowned: 0 }
 let slowest = 0
 
 async function clashesOf(person: Person) {
@@ -45,8 +46,10 @@ for (let run = 0; run < RUNS; run++) {
   const views = new Set<string>()
   for (const person of people) views.add(person.text + JSON.stringify(await clashesOf(person)))
   if (views.size > 1) count.differ++
-  for (const { visible, merged } of await clashesOf(owner)) {
+  for (const { visible, merged, versions } of await clashesOf(owner)) {
     count.clashes++
+    // Text in no version would vanish with a pick.
+    if ([...merged].some((ch) => !versions.some((v) => v.text.includes(ch)))) count.unowned++
     if (owner.text.slice(visible.from, visible.from + visible.len) !== merged) count.badRange++
   }
   for (let i = 0; i < 80; i++) {
@@ -57,4 +60,4 @@ for (let run = 0; run < RUNS; run++) {
   if ((await clashesOf(owner)).length) count.stuck++
 }
 console.log(RUNS, 'runs', { ...count, slowestMs: Math.round(slowest) })
-process.exit(count.differ || count.stuck || count.badRange ? 1 : 0)
+process.exit(count.differ || count.stuck || count.badRange || count.unowned ? 1 : 0)

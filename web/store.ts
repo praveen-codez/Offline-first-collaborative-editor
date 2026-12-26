@@ -1,6 +1,7 @@
-// What this device keeps: the document, the unfinished note and the person's name.
+// What this device keeps: the document, the unfinished note, the person's name and any owner keys.
 import { IndexeddbPersistence } from 'y-indexeddb'
 import type * as Y from 'yjs'
+import type { Owner } from '../core/owner.ts'
 import type { NoteStorage } from '../core/recorder.ts'
 
 /** `?device=2` gives a window its own storage and lock, so one browser can act as several devices. */
@@ -36,6 +37,37 @@ export async function keepOnDevice(docId: string, doc: Y.Doc): Promise<boolean> 
   // Asks the browser not to clear the document when space runs low. It may say no, and editing still works.
   void navigator.storage.persist?.().catch(() => false)
   return true
+}
+
+/** The keys of documents this device owns. They are never sent to the server or put in a link. */
+export interface KeptOwner extends Owner {
+  backedUp: boolean
+}
+export const ownerKeys = {
+  get: (docId: string) => keyStore<KeptOwner | undefined>('readonly', (store) => store.get(docId)),
+  put: (owner: KeptOwner) => keyStore('readwrite', (store) => store.put(owner)),
+}
+
+function keyStore<T>(mode: IDBTransactionMode, use: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(`owner-keys${suffix}`, 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore('keys', { keyPath: 'docId' })
+    opening.onerror = () => reject(opening.error)
+    opening.onsuccess = () => {
+      const db = opening.result
+      const work = db.transaction('keys', mode)
+      const request = use(work.objectStore('keys'))
+      // Only when the whole transaction is on disk: a document must not open before its key is safe.
+      work.oncomplete = () => {
+        db.close()
+        resolve(request.result)
+      }
+      work.onabort = work.onerror = () => {
+        db.close()
+        reject(work.error)
+      }
+    }
+  })
 }
 
 /** y-indexeddb waits forever if the database cannot be opened, so try that first. */

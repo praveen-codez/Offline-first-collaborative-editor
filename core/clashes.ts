@@ -9,12 +9,24 @@
 // It works on characters, including deleted ones, in document order. A character's "clock" is its number
 // within the client that typed it. No clock times are used anywhere.
 import * as Y from 'yjs'
-import { noteKey, notesOf, textOf, type Note } from './doc.ts'
+import { noteKey, notesOf, textOf, type DeletedRun, type Note } from './doc.ts'
 
 export interface Clash {
   versions: { author: string; note: string; text: string }[] // text '' means deleted
   merged: string // what the document holds there now
   visible: { from: number; len: number } // range in the current text
+  /**
+   * Set when every version is the same text, such as two people both changing "5" to "6". Nobody has to
+   * choose: deleting these characters leaves that text once.
+   */
+  duplicates: DeletedRun[] | null
+}
+
+/** The different texts on offer, each with everyone who wrote it. */
+export function choices(clash: Clash): { authors: string[]; text: string }[] {
+  const byText = new Map<string, Set<string>>()
+  for (const { author, text } of clash.versions) byText.set(text, (byText.get(text) ?? new Set()).add(author))
+  return [...byText].map(([text, authors]) => ({ authors: [...authors], text }))
 }
 
 /** Says whether a note may close an open clash. Today: a valid owner pick. See policy.ts. */
@@ -157,21 +169,49 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   for (const edit of edits) {
     for (const place of placesChanged(edit)) {
       const { range, replaced } = whatItReplaces(edit, place)
+      const hasDeletions = edit.deleted.some((i) => i >= range.a && i <= range.z)
       // If this was an open clash when the author edited it, only a settling note replaces everyone's
       // version. Anyone else replaces only their own.
-      const wasOpen = !edit.settles && overlapping(replaced).some((group) => isClash(group, (i) => before(edit, i)))
-      for (const piece of replaced) {
-        if (!wasOpen || piece.edit.client === edit.client) piece.version.replacedBy.push({ edit, ...range })
+      const open = edit.settles ? [] : overlapping(replaced).filter((group) => isClash(group, (i) => before(edit, i)))
+      const next = open.length && !hasDeletions ? typedBeside(edit, place, open) : null
+      if (next) {
+        // New text next to an open clash is an edit of its own. Without this it would join the clash.
+        for (const { version } of replaced) {
+          if (next.afterClash && version.a < next.a) version.z = Math.min(version.z, next.a - 1)
+          if (!next.afterClash && version.z > next.z) version.a = Math.max(version.a, next.z + 1)
+        }
+        versions.push({ edit, a: next.a, z: next.z, replacedBy: [], hasDeletions, contested: false })
+        continue
       }
-      const hasDeletions = edit.deleted.some((i) => i >= range.a && i <= range.z)
-      versions.push({ edit, ...range, replacedBy: [], hasDeletions, contested: wasOpen })
+      for (const piece of replaced) {
+        if (!open.length || piece.edit.client === edit.client) piece.version.replacedBy.push({ edit, ...range })
+      }
+      versions.push({ edit, ...range, replacedBy: [], hasDeletions, contested: open.length > 0 })
     }
+  }
+
+  /** Where an edit typed, if all of it is on one side of the clashes the author could see there. */
+  function typedBeside(edit: Edit, place: Range, open: Piece[][]): (Range & { afterClash: boolean }) | null {
+    const within = ({ a, z }: Range, wanted: (i: number) => boolean) => {
+      const found: number[] = []
+      for (let i = Math.max(0, Math.ceil(a)); i <= Math.min(chars.length - 1, Math.floor(z)); i++) if (wanted(i)) found.push(i)
+      return found
+    }
+    const own = within(place, (i) => typed(edit, i) && after(edit, i))
+    const clashed = open.flatMap((pieces) => within(wholeRange(pieces), (i) => before(edit, i)))
+    if (!own.length || !clashed.length) return null
+    const range = { a: own[0]!, z: own.at(-1)! }
+    if (range.a > Math.max(...clashed)) return { ...range, afterClash: true }
+    if (range.z < Math.min(...clashed)) return { ...range, afterClash: false }
+    return null
   }
 
   /** The versions this author could see at a place: received, and not already replaced by others received. */
   function whatItReplaces(edit: Edit, place: Range): { range: Range; replaced: Piece[] } {
     let { a, z } = place
     const hidden = (i: number) => !before(edit, i) && !typed(edit, i)
+    // Removing duplicates deletes only part of a clash, but settles all of it.
+    const settlesAll = edit.settles && edit.from === edit.to
     const received = versions
       .filter((v) => v.edit !== edit && hadReceived(edit, v.edit))
       .flatMap((v) => remaining(v, (other) => hadReceived(edit, other)))
@@ -182,6 +222,7 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
       // Spread over text already deleted for this author, but only as far as the replaced versions reach.
       const lowest = Math.min(a, ...replaced.map((piece) => piece.a))
       const highest = Math.max(z, ...replaced.map((piece) => piece.z))
+      if (settlesAll) [a, z] = [lowest, highest]
       while (Math.ceil(a) - 1 >= lowest && hidden(Math.ceil(a) - 1)) a = Math.ceil(a) - 1
       while (Math.floor(z) + 1 <= highest && hidden(Math.floor(z) + 1)) z = Math.floor(z) + 1
     }
@@ -222,14 +263,50 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   return areas.map((area) => {
     for (; at < area.a; at++) if (isLive(at)) from++
     const merged = textIn(area, isLive)
-    const shown = editsToShow(area.pieces).map((edit) => ({
+    const rivals = withEveryTypist(area, editsToShow(area.pieces))
+    const shown = rivals.map((edit) => ({
       author: edit.author,
       note: noteKey(edit),
       text: textIn(area, (i) => after(edit, i)),
     }))
     shown.sort((x, y) => compare(x.author, y.author) || compare(x.note, y.note))
-    return { versions: shown, merged, visible: { from, len: merged.length } }
+    return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals) }
   })
+
+  /**
+   * A clash can grow over text that nobody disputes. If no version contains that text, a pick would delete it
+   * without anyone seeing, so whoever typed it is listed too.
+   */
+  function withEveryTypist(area: Range, rivals: Edit[]): Edit[] {
+    const all = [...rivals]
+    for (let i = area.a; i <= area.z; i++) {
+      if (!isLive(i) || all.some((edit) => after(edit, i))) continue
+      const typist = edits.find((edit) => typed(edit, i))
+      if (typist) all.push(typist)
+    }
+    return all
+  }
+
+  function findDuplicates(area: Range, rivals: Edit[]): DeletedRun[] | null {
+    const texts = new Set(rivals.map((edit) => textIn(area, (i) => after(edit, i))))
+    if (texts.size !== 1) return null
+    // Keep the first copy that is still whole. Every device chooses the same one.
+    const whole = (edit: Edit) => {
+      for (let i = area.a; i <= area.z; i++) if (after(edit, i) && !isLive(i)) return false
+      return true
+    }
+    const kept = [...rivals].sort((x, y) => x.client - y.client || x.n - y.n).find(whole)
+    if (!kept) return null
+    const runs: DeletedRun[] = []
+    for (let i = area.a; i <= area.z; i++) {
+      if (!isLive(i) || after(kept, i)) continue
+      const { client, clock } = chars[i]!
+      const last = runs.at(-1)
+      if (last && last[0] === client && last[1] + last[2] === clock) last[2]++
+      else runs.push([client, clock, 1])
+    }
+    return runs.length ? runs : null
+  }
 }
 
 /** Every character ever typed, in document order, and where to find each one by client and clock. */
