@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M5 are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Next is M6, polish and the README. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6 are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -28,6 +28,7 @@ From the root:
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Counts can move by one or two for the same seed, because client IDs are random.
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
+- `npm run backup`: the last build on this laptop, with no internet, as a fallback for the finale.
 - `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
 
 The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side.

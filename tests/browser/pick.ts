@@ -175,6 +175,12 @@ try {
   await Promise.all([praveen, ichigo].map((page) => page.waitForSelector('.clash', { state: 'detached' })))
   check('and "(deleted)" can be picked', (await textIn(ichigo)).trim(), 'Bankai Zangetsu')
 
+  // The copied link opens the same document.
+  await praveen.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await praveen.click('#copy-link')
+  await praveen.waitForFunction(() => document.getElementById('copy-link')?.textContent === 'Link copied')
+  check('Copy link copies the full link', await praveen.evaluate(() => navigator.clipboard.readText()), praveen.url())
+
   // Typing with pauses is sent in parts, but is still one version.
   await goOffline()
   await erase(ichigo, 'Zangetsu '.length)

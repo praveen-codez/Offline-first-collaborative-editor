@@ -1,16 +1,134 @@
-body { font: 1rem/1.6 system-ui, sans-serif; max-width: 45rem; margin: 2rem auto; padding: 0 1rem; }
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+
+:root {
+  color-scheme: light;
+  --text: #17233f;
+  --quiet: #4a5872;
+  --desk: #dfe7ed;
+  --sheet: #fff;
+  --line: #b3c0cd;
+  --bar: #17233f;
+  --offline: #f5b81c; /* only ever means "offline" */
+  --good: #0b6b3a;
+  --bad: #b0201f;
+  /* The typeface keeps look-alike letters apart. Other scripts use the device's own fonts. */
+  font: 1.0625rem/1.55 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+}
+*, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-#editor { border: 1px solid #aaa; }
-.cm-content { min-height: 60vh; }
-.clash { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; max-width: 100%; padding: 0.15rem 0.35rem; border: 1px solid #b45309; border-radius: 0.4rem; background: #fef3c7; color: #111; vertical-align: middle; white-space: pre-wrap; }
-.clash .version { font: inherit; text-align: left; overflow-wrap: anywhere; }
-.clash .by, .clash .waiting { font-size: 0.85em; color: #57534e; }
+body { margin: 0; background: var(--desk); color: var(--text); }
+h1, h2 { line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.125rem; }
+p { margin: 0; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid #2f6bff; outline-offset: 2px; }
+
+button, input { font: inherit; color: inherit; }
+button { min-height: 2.75rem; padding: 0.4rem 0.9rem; border: 1px solid var(--text); border-radius: 0.3rem; background: var(--sheet); cursor: pointer; }
+button:hover { background: #eef3f8; }
+button:disabled { opacity: 0.55; cursor: default; }
+.main { background: var(--text); color: #fff; }
+.main:hover { background: #2b3c63; }
+input:not([type]), input[type='text'] { min-height: 2.75rem; padding: 0.4rem 0.7rem; border: 1px solid var(--quiet); border-radius: 0.3rem; background: #fff; }
+summary { cursor: pointer; padding: 0.4rem 0; }
+
+/* Each person writes in one ink everywhere. Names are always shown too. */
+.ink-0 { --ink: #1f3fa8; }
+.ink-1 { --ink: #b0201f; }
+.ink-2 { --ink: #0b6b3a; }
+.ink-3 { --ink: #7325a8; }
+.ink-4 { --ink: #a34700; }
+.ink-5 { --ink: #006a78; }
+.ink-6 { --ink: #a81668; }
+.ink-7 { --ink: #5c5200; }
+.ink-8 { --ink: #3d4f63; }
+.ink-9 { --ink: #7a3b2e; }
+
+/* Opening page */
+#join { max-width: 34rem; margin: 0 auto; padding: 18vh 1.25rem 3rem; display: grid; gap: 1.25rem; }
+#join h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); font-weight: 750; letter-spacing: -0.02em; }
+#join .fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+#join .fields > div { flex: 1 1 14rem; display: grid; gap: 0.25rem; }
+#join input { width: 100%; }
+#starting, #update, #notice { margin: 1rem auto; max-width: 46rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--text); border-radius: 0.3rem; }
+#notice p { margin-bottom: 0.6rem; }
+
+/* The bar says whether the work is saved, so it stays in view. */
+#bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem max(1rem, (100% - 72rem) / 2 + 1rem); background: var(--bar); color: #fff; }
+#bar #status { flex: 1 1 10rem; font-weight: 650; }
+#bar button { background: transparent; border-color: currentColor; }
+#bar button:hover { background: rgb(255 255 255 / 0.15); }
+#bar[data-status='offline'] { background: var(--offline); color: var(--text); }
+
+.desk { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; display: grid; gap: 1.25rem 2rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 58rem) { .desk { grid-template-columns: minmax(0, 1fr) 19rem; } }
+.sheet { min-width: 0; }
+#clash-count:not(:empty) { margin-bottom: 0.75rem; font-weight: 650; }
+#editor { background: var(--sheet); border-radius: 0.2rem; box-shadow: 0 0 0 1px var(--line); }
+.cm-editor.cm-focused { outline: 3px solid #2f6bff; }
+.cm-editor .cm-scroller { font: inherit; line-height: 1.75; }
+.cm-editor .cm-content { padding: 1.25rem clamp(0.75rem, 4vw, 2.5rem); }
+#editor .cm-content { min-height: 65vh; }
+
+#author { color: var(--ink); }
+.side { display: grid; gap: 1.5rem; align-content: start; }
+.side section { display: grid; gap: 0.6rem; justify-items: start; }
+.side input[type='file'] { max-width: 100%; }
+#guest details p { margin-bottom: 0.6rem; }
+
+/* A clash: every version side by side, each on its own slip in its author's ink. */
+.clash { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; align-items: stretch; max-width: 100%; margin: 0.2rem 0; padding: 0.4rem; border: 2px solid var(--text); border-radius: 0.3rem; background: #e8eef6; vertical-align: middle; white-space: pre-wrap; line-height: 1.35; }
+.clash .version { min-height: 0; padding: 0.3rem 0.6rem; text-align: left; overflow-wrap: anywhere; background: #fff; border: 0; border-bottom: 4px solid var(--ink, var(--quiet)); border-radius: 0.15rem; }
+.clash button.version:hover { background: var(--ink); color: #fff; }
+.clash button.version:hover .by { color: #fff; }
+.clash .by { font-size: 0.875em; color: var(--ink, var(--quiet)); }
 .clash .none { font-style: italic; }
-.clash input { font: inherit; width: 10rem; }
-.agreed { white-space: pre-wrap; border-bottom: 1px dotted currentColor; }
-.demo { max-width: 80rem; }
-#people { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
-.person { border: 1px solid #aaa; padding: 0.5rem; min-width: 0; }
-.person.is-offline { border-style: dashed; }
-.person .cm-content { min-height: 8rem; }
-#history ins, #history del { white-space: pre-wrap; overflow-wrap: anywhere; }
+.clash .waiting { align-self: center; padding: 0 0.3rem; font-size: 0.875em; color: var(--quiet); }
+.clash .own { display: inline-flex; gap: 0.3rem; max-width: 100%; }
+.clash .own input { width: 11rem; min-width: 0; min-height: 0; }
+.clash .own button { min-height: 0; }
+.agreed { white-space: pre-wrap; border-bottom: 2px dotted currentColor; }
+
+/* History */
+#history { min-width: 0; }
+#history > summary { font-size: 1.125rem; font-weight: 700; }
+#history-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.9rem; max-height: 60vh; overflow-y: auto; }
+#history li { overflow-wrap: anywhere; }
+#history strong { color: var(--ink); }
+#history .settled { padding: 0.6rem 0.75rem; background: #fff; border: 2px solid var(--text); border-radius: 0.3rem; }
+#history .offline { padding: 0 0.35rem; background: var(--offline); border-radius: 0.2rem; }
+#history ins, #history del { white-space: pre-wrap; background: #fff; padding: 0 0.2rem; }
+#history ins { text-decoration: none; }
+#history del { color: var(--quiet); }
+#history .by { color: var(--quiet); }
+
+/* Demo */
+.demo { padding: 2rem max(1rem, (100vw - 88rem) / 2) 4rem; }
+.demo > header { display: grid; gap: 0.75rem; max-width: 42rem; }
+.demo h1 { font-size: clamp(2rem, 6vw, 3rem); font-weight: 750; letter-spacing: -0.02em; }
+#controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.5rem 0 1rem; padding: 0.75rem 0; background: var(--desk); }
+@media (min-width: 48rem) { #controls { position: sticky; top: 0; z-index: 5; } }
+#controls p { flex-basis: 100%; }
+#clash-count { font-weight: 650; }
+#result { display: grid; gap: 0.4rem; margin-bottom: 1.25rem; padding: 1rem 1.25rem; background: var(--good); color: #fff; border-radius: 0.3rem; }
+#result.failed { background: var(--bad); }
+#result h2 { font-size: 1.6rem; }
+#proof { max-width: 48rem; }
+#problems { margin: 0; }
+#problems:empty { display: none; }
+#people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.person { min-width: 0; display: flex; flex-direction: column; background: var(--sheet); border-radius: 0.2rem; box-shadow: 0 0 0 1px var(--line); }
+.person header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--line); }
+.person h2 { color: var(--ink); }
+.person .role { font-weight: 400; color: var(--quiet); }
+.person label { display: flex; align-items: center; gap: 0.4rem; min-height: 2rem; cursor: pointer; }
+.person input[type='checkbox'] { width: 1.2rem; height: 1.2rem; accent-color: var(--text); }
+.person.is-offline header { background: var(--offline); }
+.person.is-offline .role { color: inherit; }
+.person.is-offline h2 { color: var(--text); }
+.person .page { flex: 1; font-size: 0.95rem; }
+.person .cm-content { min-height: 10rem; padding: 0.75rem; }
+@media (min-width: 72rem) {
+  #people { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .person:first-child { grid-column: span 3; } /* the owner chooses, so needs room */
+}

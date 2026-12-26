@@ -1,6 +1,6 @@
 # Specification: offline-first collaborative editor
 
-For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1. No product code exists yet; `reference/` holds a tested prototype.
+For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1. The product follows it; `reference/` holds a tested prototype.
 
 ## 1. Goal and scope
 
@@ -58,6 +58,8 @@ web/
   main.ts      start-up order (section 7)
 server/
   room.ts      Room Durable Object and the Worker entry
+scripts/
+  backup.ts    runs the last build on a laptop, for the finale
 tests/
 ```
 

@@ -78,9 +78,13 @@ export class Simulation {
     return Array.from({ length: count }, () => left.splice(this.upTo(left.length), 1)[0]!)
   }
 
-  /** One random person makes one edit. Those online send it, and some of the others receive it. */
+  /**
+   * One random person makes one edit. Those online send it, and some of the others receive it. Someone online
+   * catches up before editing: a real delay is under a second, and people rarely type in one word at once.
+   */
   async step(): Promise<void> {
     const person = this.pickOne(this.people)
+    if (person.online) this.receive(person)
     await this.edit(person)
     if (!person.online) return
     this.send(person)

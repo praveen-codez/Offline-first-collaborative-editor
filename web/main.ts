@@ -7,7 +7,7 @@ import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
-import { element, setText, show } from './dom.ts'
+import { element, inkOf, setText, show } from './dom.ts'
 import { createEditor } from './editor.ts'
 import { showHistory } from './history.ts'
 import { backUp, createDocument, restore } from './owner.ts'
@@ -49,6 +49,7 @@ async function start(author: string): Promise<void> {
 
   show('app')
   setText('author', author)
+  element('author').className = inkOf(author)
   const view = createEditor(element('editor'), doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)))
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
@@ -78,11 +79,15 @@ async function start(author: string): Promise<void> {
     saving: 'Saving...',
     saved: 'All changes saved',
   }
-  setText('status', statusText.offline)
+  const showStatus = (status: SyncStatus) => {
+    setText('status', statusText[status])
+    element('bar').dataset.status = status
+  }
+  showStatus('offline')
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, {
     onStatus: (status) => {
-      setText('status', statusText[status])
+      showStatus(status)
       if (status !== 'saved' || loaded) return
       loaded = true
       if (!owner) void describeOwner(doc, docId, loaded)
@@ -161,6 +166,17 @@ element('try-again').addEventListener('click', () => location.reload())
 element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)
   location.reload()
+})
+element('copy-link').addEventListener('click', () => {
+  const link = new URL(location.href)
+  link.searchParams.delete('device') // it only means something in this browser
+  navigator.clipboard.writeText(link.href).then(
+    () => {
+      setText('copy-link', 'Link copied')
+      setTimeout(() => setText('copy-link', 'Copy link'), 2000)
+    },
+    () => prompt('Copy this link:', link.href), // the browser refused
+  )
 })
 element('new-document').addEventListener('click', () => {
   history.pushState(null, '', location.pathname + location.search) // the back button returns to this document

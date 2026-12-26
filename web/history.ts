@@ -2,7 +2,7 @@
 import type * as Y from 'yjs'
 import { historyOf, type HistoryEntry } from '../core/history.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
-import { make } from './dom.ts'
+import { inkOf, make } from './dom.ts'
 
 const DELAY = 400
 const AT_FIRST = 50 // entries
@@ -43,9 +43,9 @@ export function showHistory(panel: HTMLDetailsElement, list: HTMLElement, doc: Y
 function row({ author, online, settled, typed, removed }: HistoryEntry): HTMLElement {
   const item = make('li', settled ? 'edit settled' : 'edit')
   const heading = make('p', 'who')
-  heading.append(make('strong', '', author))
+  heading.append(make('strong', inkOf(author), author))
   if (settled) heading.append(typed.length ? ' settled a clash' : ' settled a clash by removing text')
-  if (!online) heading.append(make('span', 'offline', ' while offline'))
+  if (!online) heading.append(' ', make('span', 'offline', 'while offline'))
   item.append(heading)
   if (typed.length) item.append(line(settled ? 'Chose' : 'Typed', 'ins', typed.map((text) => ({ text }))))
   // The version the owner chose is replaced by the same text, which is not worth saying.

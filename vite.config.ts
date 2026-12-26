@@ -8,6 +8,7 @@ export default defineConfig({
       injectRegister: false,
       manifest: false,
       workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         ignoreURLParametersMatching: [/^device$/],
         navigateFallbackDenylist: [/^\/ws\//],
         cleanupOutdatedCaches: true,

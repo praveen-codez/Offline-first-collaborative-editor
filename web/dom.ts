@@ -17,3 +17,10 @@ export function make(tag: string, className = '', text = ''): HTMLElement {
   created.textContent = text
   return created
 }
+
+/** A class that gives each name one ink colour, the same on every device. Two names can share one. */
+export function inkOf(name: string): string {
+  let hash = 0
+  for (const letter of name) hash = (hash * 3351 + letter.codePointAt(0)!) % 9973 // 3351 keeps the demo's ten names apart
+  return `ink-${hash % 10}`
+}

@@ -3,7 +3,7 @@ import { EditorState, StateEffect, StateField, type Extension } from '@codemirro
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
-import { make } from './dom.ts'
+import { inkOf, make } from './dom.ts'
 
 export type OnPick = (clash: Clash, text: string) => void
 
@@ -77,8 +77,8 @@ class ClashBox extends WidgetType {
     const box = make('span', 'clash')
     box.setAttribute('role', 'group')
     box.setAttribute('aria-label', `Different versions from ${names.join(' and ')}`)
-    options.forEach(({ text }, i) => {
-      const version = make(this.onPick ? 'button' : 'span', 'version')
+    options.forEach(({ text, authors }, i) => {
+      const version = make(this.onPick ? 'button' : 'span', `version ${inkOf(authors[0]!)}`)
       version.append(make('span', 'by', `${names[i]}: `), make('span', text ? 'words' : 'words none', text || '(deleted)'))
       if (this.onPick) {
         version.setAttribute('type', 'button')

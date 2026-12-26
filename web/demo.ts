@@ -2,7 +2,7 @@
 import type { EditorView } from 'codemirror'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
-import { element, make, setText, show } from './dom.ts'
+import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor } from './editor.ts'
 import { showHistory } from './history.ts'
 import { Simulation, type SimPerson } from './simulation.ts'
@@ -21,7 +21,8 @@ showHistory(element<HTMLDetailsElement>('history'), element('history-list'), sim
 function windowOf(person: SimPerson): HTMLElement {
   const box = make('section', 'person')
   box.setAttribute('aria-label', person.name)
-  const heading = make('h2', '', person.name)
+  const top = make('header')
+  const heading = make('h2', inkOf(person.name), person.name)
   if (person.owner) heading.append(make('span', 'role', ' (owner)'))
   const label = make('label', '', 'Online ')
   const toggle = document.createElement('input')
@@ -33,7 +34,8 @@ function windowOf(person: SimPerson): HTMLElement {
   switches.set(person, toggle)
   label.append(toggle)
   const page = make('div', 'page')
-  box.append(heading, label, page)
+  top.append(heading, label)
+  box.append(top, page)
 
   let view: EditorView
   const { doc, recorder, policy, owner } = person
