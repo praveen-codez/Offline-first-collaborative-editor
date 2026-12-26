@@ -86,3 +86,28 @@ test('nobody can close it by editing in or beside it online', async () => {
     }
   }
 })
+test('the owner can choose "deleted" when nothing is left in the text', async () => {
+  const key = await createOwnerKey()
+  const owner = new Person('Owner', key.docId, undefined, true)
+  textOf(owner.doc).insert(0, 'five boats')
+  const [asha, ravi] = ['Asha', 'Ravi'].map((name) => new Person(name, key.docId, owner.send())) as [Person, Person]
+  asha.replace('boats', '')
+  ravi.replace('boats', 'boat')
+  const shorter = new Person('Meera', key.docId, owner.send())
+  shorter.splice('five boat'.length, 1, '') // only deletes, so merging leaves nothing
+  for (const other of [shorter, owner, shorter]) swap(asha, other)
+  const [clash] = await owner.clashes()
+  expect(clash?.merged).toBe('')
+  expect(clash?.versions.map((v) => `${v.author}: ${v.text}`)).toEqual(['Asha: ', 'Meera: boat'])
+
+  expect(await owner.pick('', key)).toBe(true)
+  expect(await owner.clashes()).toEqual([])
+  for (const other of [asha, shorter]) {
+    swap(owner, other)
+    expect(await other.clashes()).toEqual([])
+    expect(other.text).toBe('five ')
+  }
+  // Someone who had not seen the pick still clashes with it.
+  swap(ravi, owner)
+  expect((await owner.clashes())[0]?.versions.map((v) => `${v.author}: ${v.text}`)).toEqual(['Owner: ', 'Ravi: boat'])
+})

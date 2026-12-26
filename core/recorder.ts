@@ -135,7 +135,9 @@ export class Recorder {
 
   /** Settles a clash with a chosen text. `find` looks the clash up again, as it may have changed or gone. */
   pick(find: () => Promise<Clash | undefined>, value: string, owner: Owner): Promise<boolean> {
-    return this.settle(find, owner, value, ({ visible }) => visibleRuns(this.doc, visible.from, visible.len))
+    return this.settle(find, owner, value, ({ visible, emptied }) =>
+      value ? visibleRuns(this.doc, visible.from, visible.len) : (emptied ?? visibleRuns(this.doc, visible.from, visible.len)),
+    )
   }
 
   /**

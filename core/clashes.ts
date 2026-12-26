@@ -20,6 +20,11 @@ export interface Clash {
    * choose: deleting these characters leaves that text once.
    */
   duplicates: DeletedRun[] | null
+  /**
+   * Set when nothing is left in the text here, such as "boats" deleted by one person and shortened by another.
+   * These are the deleted characters. A pick of "deleted" has nothing to change, so it names them instead.
+   */
+  emptied: DeletedRun[] | null
 }
 
 /** The different texts on offer, each with everyone who wrote it. */
@@ -120,7 +125,11 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   function placesChanged(edit: Edit): Range[] {
     const places: Range[] = []
     for (const i of edit.deleted) {
-      if (!before(edit, i)) continue
+      if (!before(edit, i)) {
+        // Already deleted: only a pick names such characters, to say which clash it settles.
+        if (edit.settles) places.push({ a: i, z: i })
+        continue
+      }
       places.push(inWord(i) ? { a: wordEnd(edit, i, -1), z: wordEnd(edit, i, 1) } : { a: i, z: i })
     }
     const own = positions.get(edit.client) ?? []
@@ -263,14 +272,14 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   return areas.map((area) => {
     for (; at < area.a; at++) if (isLive(at)) from++
     const merged = textIn(area, isLive)
-    const rivals = withEveryTypist(area, editsToShow(area.pieces))
+    const rivals = newestOfEach(withEveryTypist(area, editsToShow(area.pieces)))
     const shown = rivals.map((edit) => ({
       author: edit.author,
       note: noteKey(edit),
       text: textIn(area, (i) => after(edit, i)),
     }))
     shown.sort((x, y) => compare(x.author, y.author) || compare(x.note, y.note))
-    return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals) }
+    return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals), emptied: merged ? null : runsIn(area, () => true) }
   })
 
   /**
@@ -297,15 +306,20 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     }
     const kept = [...rivals].sort((x, y) => x.client - y.client || x.n - y.n).find(whole)
     if (!kept) return null
+    const runs = runsIn(area, (i) => isLive(i) && !after(kept, i))
+    return runs.length ? runs : null
+  }
+
+  function runsIn({ a, z }: Range, wanted: (i: number) => boolean): DeletedRun[] {
     const runs: DeletedRun[] = []
-    for (let i = area.a; i <= area.z; i++) {
-      if (!isLive(i) || after(kept, i)) continue
+    for (let i = a; i <= z; i++) {
+      if (!wanted(i)) continue
       const { client, clock } = chars[i]!
       const last = runs.at(-1)
       if (last && last[0] === client && last[1] + last[2] === clock) last[2]++
       else runs.push([client, clock, 1])
     }
-    return runs.length ? runs : null
+    return runs
   }
 }
 
@@ -380,6 +394,19 @@ function editsToShow(pieces: Piece[]): Edit[] {
   const edits = [...new Set(pieces.map((piece) => piece.edit))]
   return edits.filter(
     (edit) => !pieces.some((p) => p.edit === edit && p.version.replacedBy.some((cut) => edits.includes(cut.edit))),
+  )
+}
+
+/**
+ * Typing is sent at every pause, so one phrase can be several edits. The newest contains the earlier ones, so
+ * only it is listed. An earlier one stays if its author has since received someone else's version here: then
+ * the newer text may be a mix, and the earlier one is the only clean copy of what they wrote.
+ */
+function newestOfEach(edits: Edit[]): Edit[] {
+  const sawMore = (newer: Edit, older: Edit) =>
+    edits.some((rival) => rival.client !== older.client && hadReceived(newer, rival) && !hadReceived(older, rival))
+  return edits.filter(
+    (older) => !edits.some((newer) => newer.client === older.client && newer.n > older.n && !sawMore(newer, older)),
   )
 }
 
