@@ -263,7 +263,7 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   return areas.map((area) => {
     for (; at < area.a; at++) if (isLive(at)) from++
     const merged = textIn(area, isLive)
-    const rivals = withEveryTypist(area, editsToShow(area.pieces))
+    const rivals = newestOfEach(withEveryTypist(area, editsToShow(area.pieces)))
     const shown = rivals.map((edit) => ({
       author: edit.author,
       note: noteKey(edit),
@@ -380,6 +380,19 @@ function editsToShow(pieces: Piece[]): Edit[] {
   const edits = [...new Set(pieces.map((piece) => piece.edit))]
   return edits.filter(
     (edit) => !pieces.some((p) => p.edit === edit && p.version.replacedBy.some((cut) => edits.includes(cut.edit))),
+  )
+}
+
+/**
+ * Typing is sent at every pause, so one phrase can be several edits. The newest contains the earlier ones, so
+ * only it is listed. An earlier one stays if its author has since received someone else's version here: then
+ * the newer text may be a mix, and the earlier one is the only clean copy of what they wrote.
+ */
+function newestOfEach(edits: Edit[]): Edit[] {
+  const sawMore = (newer: Edit, older: Edit) =>
+    edits.some((rival) => rival.client !== older.client && hadReceived(newer, rival) && !hadReceived(older, rival))
+  return edits.filter(
+    (older) => !edits.some((newer) => newer.client === older.client && newer.n > older.n && !sawMore(newer, older)),
   )
 }
 
