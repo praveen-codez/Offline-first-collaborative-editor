@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Offline-first collaborative editor
 
-A website where up to 10 people edit one rich-text document, online or offline. Edits that fit together merge silently. When people changed the same words without seeing each other's change, everyone sees each version with its author, and only the document's owner can pick one.
+A website where up to 10 people edit one rich-text document, online or offline. Edits that fit together merge silently. When people changed the same words without seeing each other's change, everyone sees each version with its author, and only the document's owner and co-owners can pick one.
 
 Claude writes all of the code, including `server/` and the clash finder. Build one milestone from `SPEC.md` section 9 at a time, run its checks, show the output, then stop for review.
 
@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6 are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -26,6 +26,8 @@ From the root:
 - `npm run test:clash`: the offline "6 and 7" story in three browsers.
 - `npm run test:pick`: owner picks, locked words, matching edits and key backup.
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
+- `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
+- `npm run test:people`: the same in browsers. A folder as argument saves screenshots.
 - `npm run test:demo`: the demo page, its "nothing lost" check, and opening it offline.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Counts can move by one or two for the same seed, because client IDs are random.
@@ -48,25 +50,29 @@ From `reference/`:
 - `PresenceClient` shares cursors and unsent letters over the same socket. Others see those letters only as a drawing (`web/cursors.ts`) until the real change arrives with its note. The server passes presence on and never stores it.
 - Formatting is `Y.Text` attributes; a line's look (heading, list) sits on its line break and a picture is one U+FFFC character. The finder and history therefore still see plain characters. `web/rich.ts` binds the editor to the text and replaces `ySync`.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
+- `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users and sessions, and the Worker tells a room who is connecting.
+- A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
+- Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
 - `web/ledger.ts` is the demo's independent record of every edit. It must not rely on the notes it checks.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
-- The server and browser share only `core/protocol` and never exchange clash data.
+- The server and browser never exchange clash data.
 
 ## Rules that are easy to break
 1. Text never leaves the browser without its note. Call `closeNote()` before sending, before applying remote changes, and before the online state changes.
 2. Every `Y.Doc` is created with `gc: false`, including on the server.
 3. Never use clock time to order edits or choose a winner.
-4. The server never merges by rule, detects clashes or picks versions. It stores and forwards.
+4. The server never merges by rule, detects clashes or picks versions. It stores, forwards, and refuses what a role does not allow. Never rely on the page for a rule about roles.
 5. The clash list is derived, never stored or sent.
-6. Only a valid owner pick closes a clash, unless every version ends up the same as the text. Keep that decision in `core/policy.ts` alone.
+6. Only a valid pick by the owner or a co-owner closes a clash, unless every version ends up the same as the text. Keep that decision in `core/policy.ts` alone.
 7. `core/` imports nothing from the DOM, the network or Cloudflare.
-8. Text, names and formatting come from other people: use `textContent`, never `innerHTML`, and read attributes only through `core/format.ts`.
+8. Someone who may not read gets no text, presence or names, in any message.
+9. Text, names and formatting come from other people: use `textContent`, never `innerHTML`, and read attributes only through `core/format.ts`.
 
 ## Working here
 - Port the matching tests from `reference/tests/` before porting a module.
 - A clash-finder change needs `cases`, `rounds` and `fuzz` to pass. Never edit an expected result to make a test pass; ask instead.
-- Do not add y-websocket, y-partyserver, a rich-text engine, logins or a database without asking.
+- Do not add y-websocket, y-partyserver, a rich-text engine, other ways to sign in or a database service without asking.
 - Ask before deciding anything listed in `SPEC.md` section 10.
 - When reporting a milestone as done, show the output of its checks.
 

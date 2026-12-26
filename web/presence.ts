@@ -12,6 +12,8 @@ export interface Person extends Presence {
 
 export class PresenceClient {
   readonly others = new Map<number, Person>()
+  /** Names the server knows people by. They win over what someone's page calls itself. */
+  names = new Map<number, string>()
   private readonly doc: Y.Doc
   private readonly name: string
   private readonly watchers: (() => void)[] = []
@@ -73,7 +75,7 @@ export class PresenceClient {
       if (!presence) return
       // Someone who reconnected can be here twice until the server notices that the old connection died.
       for (const [old, { client }] of this.others) if (client === presence.client && old !== id) this.others.delete(old)
-      this.others.set(id, { ...presence, id, change: ++this.changes })
+      this.others.set(id, { ...presence, name: this.names.get(id) || presence.name, id, change: ++this.changes })
       if (isNew) {
         this.lastSent = '' // they do not know us yet
         this.soon()

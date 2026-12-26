@@ -1,5 +1,5 @@
 // The box shown in the text in place of clashed words, and the lock that keeps those words unchanged.
-import { EditorState, Facet, StateEffect, StateField, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Facet, StateEffect, StateField, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
@@ -10,6 +10,12 @@ export type OnPick = (clash: Clash, text: string) => void
 export const setClashes = StateEffect.define<Clash[]>()
 
 const pickHandler = Facet.define<OnPick | null, OnPick | null>({ combine: ([first]) => first ?? null })
+
+const pickSlot = new Compartment()
+
+/** Starts or stops offering choices. The boxes change the next time clashes are set. */
+export const setPicker = (view: EditorView, onPick: OnPick | null): void =>
+  view.dispatch({ effects: pickSlot.reconfigure(pickHandler.of(onPick)) })
 
 interface Shown {
   locked: { from: number; to: number }[]
@@ -33,8 +39,8 @@ const lock = EditorState.changeFilter.of((tr) => {
   return tr.startState.field(shown).locked.flatMap(({ from, to }) => [from, to])
 })
 
-/** `onPick` is only given to the owner. Everyone else sees the versions without buttons. */
-export const clashBoxes = (onPick: OnPick | null): Extension => [pickHandler.of(onPick), shown, lock]
+/** `onPick` is only given to people who may settle clashes. Everyone else sees the versions without buttons. */
+export const clashBoxes = (onPick: OnPick | null): Extension => [pickSlot.of(pickHandler.of(onPick)), shown, lock]
 
 /** A range without the parts that are locked by an open clash. */
 export function unlockedParts(state: EditorState, from: number, to: number): { from: number; to: number }[] {
@@ -71,7 +77,7 @@ class ClashBox extends WidgetType {
     super()
     this.clash = clash
     this.onPick = onPick
-    this.key = JSON.stringify([clash.versions, clash.duplicates])
+    this.key = JSON.stringify([clash.versions, clash.duplicates, !!onPick])
   }
   /** Keeps the box, and anything half typed in it, while the clash is the same. */
   override eq(other: ClashBox): boolean {

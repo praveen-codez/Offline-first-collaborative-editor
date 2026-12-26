@@ -40,7 +40,7 @@ try {
   await disagree('6', '7')
   await allClash()
   check('the owner sees both versions', await clashesOn(owner), 'Asha: 6 | Ravi: 7')
-  check('everyone is told who the owner is', await asha.locator('#guest-text').innerText(), 'Owner: Owner. Only the owner can settle clashes.')
+  check('everyone is told who the owner is', await asha.locator('#guest-text').innerText(), 'Owner: Owner. Only the owner and co-owners can settle clashes.')
   check('buttons for the owner only', String(await Promise.all(everyone.map((p) => p.locator('.clash button').count()))), '3,0,0')
   check('others are told to wait', await asha.locator('.clash .waiting').innerText(), 'Waiting for the owner')
 

@@ -1,0 +1,115 @@
+// The messages above the text: why someone cannot type, what became of their offline changes, and for the owner,
+// offline changes that wait for a decision.
+import type * as Y from 'yjs'
+import { textOf } from '../core/doc.ts'
+import { PICTURE } from '../core/format.ts'
+import { readProposal } from '../core/proposal.ts'
+import type { Ask } from '../core/roles.ts'
+import type { Access } from './access.ts'
+import { element, inkOf, make, show } from './dom.ts'
+import { describeEdit } from './history.ts'
+
+export interface MessageOptions {
+  doc: Y.Doc
+  access: Access
+  ask: (ask: Ask) => void
+  /** Deletes this device's copy, and opens the document again as the server has it. */
+  startAgain: () => Promise<void>
+  /** The sign-in address, if people can sign in and this person has not. */
+  signInLink: () => string | null
+}
+
+export function messages({ doc, access, ask, startAgain, signInLink }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
+  let shown = ''
+  let looking: { id: string; size: number } | null = null
+
+  const button = (label: string, act: () => void, look = '') => {
+    const made = make('button', look, label)
+    made.setAttribute('type', 'button')
+    made.addEventListener('click', act)
+    return made
+  }
+  const copyText = () => {
+    const made = button('Copy my text', () => {
+      navigator.clipboard.writeText(textOf(doc).toString().replaceAll(PICTURE, '')).then(
+        () => (made.textContent = 'Copied'),
+        () => (made.textContent = 'The browser refused. Select the text and copy it.'),
+      )
+    })
+    return made
+  }
+
+  const update = () => {
+    const { state, role } = access
+    const owner = access.ownerName ?? 'The owner'
+    const review = state?.you.review ?? null
+    const link = signInLink()
+    // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
+    const now = JSON.stringify([role, owner, review, link])
+    if (now !== shown) {
+      shown = now
+      const [text, ...actions] = describe()
+      element('banner').replaceChildren(...(text ? [make('p', '', text), ...actions] : []))
+      show('banner', !!text)
+    }
+    showProposals()
+
+    function describe(): [string, ...HTMLElement[]] {
+      const leave = button(access.mayRead ? 'Go back to the shared version' : 'Remove this copy', () => void startAgain())
+      if (review === 'pending') return [`You changed this document after your access to it changed. ${owner} has been sent those changes, and will accept or reject them. Until then you can read and copy, but not type.`, copyText()]
+      if (review === 'rejected') return [`${owner} did not accept the changes you made after your access changed. They are only on this device now. Copy what you want to keep.`, copyText(), leave]
+      if (review === 'too-big') return ['The changes you made after your access changed are too big to send to the owner. They are only on this device. Copy what you want to keep.', copyText(), leave]
+      if (review === 'accepted') return [`${owner} accepted the changes you made offline.`, button('OK', () => ask({ ask: 'seen' }))]
+      const signIn = document.createElement('a')
+      signIn.className = 'button'
+      signIn.textContent = 'Sign in with Google'
+      if (link) signIn.href = link
+      const maybeSignIn = link ? [signIn] : []
+      if (role === 'viewer') return [`You can read this document, but not change it. ${owner} can give you access to edit.`]
+      if (role === 'waiting') return [`${owner} has to let you in. This page opens by itself when that happens.`]
+      if (role === 'uninvited') return [`Only people invited by ${owner} can open this document.${link ? ' If you were invited, sign in with that email address.' : ''}`, ...maybeSignIn]
+      if (role === 'guest-refused') return [`${owner} asks everyone to sign in before opening this document.`, ...maybeSignIn]
+      if (role === 'blocked') return [`${owner} has removed your access to this document. Text that was on this device already stays here.`]
+      return ['']
+    }
+  }
+
+  /** For the owner and co-owners: one line for each person whose changes wait. */
+  function showProposals(): void {
+    const box = element('proposals')
+    const waiting = access.state?.proposals ?? []
+    const now = JSON.stringify(waiting)
+    if (box.dataset.shown === now) return
+    box.dataset.shown = now
+    looking = null
+    box.replaceChildren(
+      ...waiting.map(({ id, name, size }) => {
+        const item = make('section')
+        const line = make('p')
+        line.append(make('strong', inkOf(name), name), ' changed this document after losing the right to edit it, probably while offline.')
+        const look = button('Look at the changes', () => {
+          box.querySelectorAll('.preview').forEach((preview) => preview.remove())
+          item.append(make('div', 'preview', 'Loading...'))
+          looking = { id, size }
+          ask({ ask: 'look', id })
+        })
+        item.append(line, look)
+        return item
+      }),
+    )
+    show('proposals', waiting.length > 0)
+  }
+
+  function preview(change: Uint8Array): void {
+    const box = element('proposals').querySelector('.preview')
+    if (!box || !looking) return
+    const { id, size } = looking
+    const { edits, unexplained } = readProposal(doc, change)
+    const list = make('ul')
+    list.append(...edits.map((edit) => describeEdit(edit)))
+    const answer = (decision: 'accept' | 'reject') => () => ask({ ask: decision, id, size })
+    box.replaceChildren(list, button('Accept', answer('accept'), 'main'), button('Reject', answer('reject')))
+    if (unexplained) box.prepend(make('p', '', 'This changes text without saying what it changed, which this app never does. Reject it unless you expected it.'))
+  }
+  return { update, preview }
+}

@@ -1,7 +1,7 @@
 // CodeMirror wired to the shared text, with formatting, other people's cursors, and clashed words boxed and locked.
 import { defaultKeymap } from '@codemirror/commands'
 import { search, searchKeymap } from '@codemirror/search'
-import { EditorState, Prec, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view'
 import { yCollab, ySync, yUndoManagerKeymap } from 'y-codemirror.next'
 import * as Y from 'yjs'
@@ -13,6 +13,15 @@ import { cursors } from './cursors.ts'
 import type { PresenceClient } from './presence.ts'
 import { backspace, enter, lookAt, quickStarts, richState, richText, tab, toggleBlock, toggleText, useUndo } from './rich.ts'
 import { createToolbar } from './toolbar.ts'
+
+const editing = new Compartment()
+const editable = (on: boolean): Extension =>
+  on ? [] : [EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0', 'aria-readonly': 'true' })]
+
+/** Lets the person type, or only read, select and copy. */
+export const setEditable = (view: EditorView, on: boolean): void => {
+  if (view.state.readOnly === on) view.dispatch({ effects: editing.reconfigure(editable(on)) })
+}
 
 export interface EditorOptions {
   onPick: OnPick | null
@@ -33,7 +42,7 @@ export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence
     { key: 'Mod-i', run: (view) => toggleText(view, 'italic') },
     { key: 'Mod-u', run: (view) => toggleText(view, 'underline') },
     { key: 'Mod-Shift-x', run: (view) => toggleText(view, 'strike') },
-    { key: 'Mod-k', run: () => (tools?.editLink(), !!tools) },
+    { key: 'Mod-k', run: ({ state }) => (state.readOnly || tools?.editLink(), !!tools) },
     { key: 'Mod-Alt-1', run: style('h1') },
     { key: 'Mod-Alt-2', run: style('h2') },
     { key: 'Mod-Alt-3', run: style('h3') },
@@ -46,7 +55,10 @@ export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence
     state: EditorState.create({
       doc: runsOf(text).map((run) => run.text).join(''),
       extensions: [
-        keymap.of(yUndoManagerKeymap), // first, so undo only affects this person's own edits
+        // First, so undo only affects this person's own edits. It writes to the document itself, so it has to be
+        // stopped here for people who may only read.
+        keymap.of(yUndoManagerKeymap.map((key) => ({ ...key, run: (view) => view.state.readOnly || key.run!(view) }))),
+        editing.of([]),
         Prec.high(keys),
         quickStarts,
         keymap.of([...searchKeymap, ...defaultKeymap]),

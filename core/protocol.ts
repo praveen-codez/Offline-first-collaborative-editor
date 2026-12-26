@@ -1,5 +1,5 @@
 // Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
-export const MessageType = { hello: 1, missing: 2, change: 3, saved: 4, presence: 5 } as const
+export const MessageType = { hello: 1, missing: 2, change: 3, saved: 4, presence: 5, control: 6, refused: 7, proposal: 8 } as const
 
 const HEADER = 5
 

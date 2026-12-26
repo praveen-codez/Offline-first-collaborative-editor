@@ -2,9 +2,11 @@
 import * as Y from 'yjs'
 import { MessageType, pack, unpack, type Message } from '../core/protocol.ts'
 import { isTidying, type Recorder } from '../core/recorder.ts'
+import { packJson, type Ask, type FromServer } from '../core/roles.ts'
 import type { PresenceClient } from './presence.ts'
 
-export type SyncStatus = 'offline' | 'saving' | 'saved'
+/** `held`: connected, but this person may not read the document. */
+export type SyncStatus = 'offline' | 'saving' | 'saved' | 'held'
 
 /** Origin of changes that came from the server. */
 export const REMOTE = 'remote'
@@ -19,6 +21,9 @@ export interface SyncOptions {
   maxWait?: number // or this often while typing continues
   onStatus?: (status: SyncStatus) => void
   presence?: PresenceClient // cursors and unsent letters
+  prepare?: () => Promise<unknown> // runs before each connection; if it fails, that counts as offline
+  onServer?: (message: FromServer) => void // roles, people and grants
+  onProposal?: (change: Uint8Array) => void // the answer to asking to look at someone's changes
   Socket?: new (url: string) => WebSocket
 }
 
@@ -33,11 +38,16 @@ export class SyncClient {
   private readonly onStatus: (status: SyncStatus) => void
   private readonly presence: PresenceClient | undefined
   private readonly Socket: new (url: string) => WebSocket
+  private readonly prepare: SyncOptions['prepare']
+  private readonly onServer: (message: FromServer) => void
+  private readonly onProposal: (change: Uint8Array) => void
 
   private socket: WebSocket | null = null
   private ready = false // the handshake is finished
   private caughtUp = false // this connection has delivered what this device lacked
   private stopped = true
+  private held = false
+  private attempt = 0 // goes up with each connection, so that an earlier one cannot carry on
   private queue: Uint8Array[] = []
   private readonly unconfirmed = new Set<number>()
   private lastId = 0
@@ -51,7 +61,7 @@ export class SyncClient {
     doc: Y.Doc,
     recorder: Recorder,
     url: string,
-    { pause = 400, maxWait = 2000, onStatus = () => {}, presence, Socket = WebSocket }: SyncOptions = {},
+    { pause = 400, maxWait = 2000, onStatus = () => {}, presence, prepare, onServer = () => {}, onProposal = () => {}, Socket = WebSocket }: SyncOptions = {},
   ) {
     this.doc = doc
     this.recorder = recorder
@@ -61,6 +71,9 @@ export class SyncClient {
     this.onStatus = onStatus
     this.presence = presence
     this.Socket = Socket
+    this.prepare = prepare
+    this.onServer = onServer
+    this.onProposal = onProposal
     recorder.isOnline = () => this.ready
     doc.on('update', (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
       if (origin === REMOTE || isTidying(tr)) return
@@ -74,12 +87,22 @@ export class SyncClient {
 
   connect(): void {
     this.stopped = false
+    const attempt = ++this.attempt
+    if (!this.prepare) return this.open()
+    this.prepare().then(
+      () => attempt === this.attempt && this.open(),
+      () => attempt === this.attempt && this.lose(),
+    )
+  }
+
+  private open(): void {
+    this.held = false // until the server says otherwise
     const socket = new this.Socket(this.url)
     this.socket = socket
     this.caughtUp = false
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
-      if (socket === this.socket) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+      if (socket === this.socket) this.sayHello()
     }
     socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
       if (socket !== this.socket) return
@@ -90,6 +113,26 @@ export class SyncClient {
       if (socket === this.socket) this.lose()
     }
     this.expectReply()
+  }
+
+  private sayHello(): void {
+    this.socket?.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+  }
+
+  /** Asks the server for something about people or rules. Lost if offline, as rules are only changed online. */
+  ask(ask: Ask): void {
+    if (this.socket?.readyState === 1) this.socket.send(pack(MessageType.control, 0, packJson(ask)))
+  }
+
+  /** Whether the server lets this person read. When it starts to, this fetches the document. */
+  setHeld(held: boolean): void {
+    if (held === this.held) return
+    this.held = held
+    if (held) this.goOffline()
+    this.caughtUp = false
+    if (!held) this.sayHello()
+    this.expectReply()
+    this.report()
   }
 
   /** The browser says the network has gone. Its connections may not notice for a while. */
@@ -108,12 +151,14 @@ export class SyncClient {
 
   disconnect(): void {
     this.stopped = true
+    this.held = false
     clearTimeout(this.retryTimer)
     this.goOffline()
     this.dropSocket()
   }
 
   private lose(): void {
+    this.held = false
     this.goOffline()
     this.dropSocket()
     clearTimeout(this.retryTimer)
@@ -122,6 +167,7 @@ export class SyncClient {
 
   /** Forgets the socket before closing it, so that its close event is ignored. */
   private dropSocket(): void {
+    this.attempt++
     clearTimeout(this.replyTimer)
     const socket = this.socket
     this.socket = null
@@ -131,7 +177,7 @@ export class SyncClient {
   /** Starts the wait again while an answer is due, and stops it when none is. */
   private expectReply(): void {
     clearTimeout(this.replyTimer)
-    if (this.socket && (!this.ready || this.unconfirmed.size)) {
+    if (this.socket && ((!this.ready && !this.held) || this.unconfirmed.size)) {
       this.replyTimer = setTimeout(() => this.lose(), REPLY_LIMIT)
     }
   }
@@ -141,8 +187,10 @@ export class SyncClient {
       this.presence?.receive(id, data)
       return // it changes nothing in the document, so the open note can stay open
     }
-    if (type === MessageType.saved) {
-      this.unconfirmed.delete(id)
+    if (type === MessageType.control) return this.onServer(JSON.parse(new TextDecoder().decode(data)) as FromServer)
+    if (type === MessageType.proposal) return this.onProposal(data)
+    if (type === MessageType.saved || type === MessageType.refused) {
+      this.unconfirmed.delete(id) // refused: the server says separately what becomes of the change
       this.tries = 0 // only now: a server that answers but cannot save should be retried less and less often
       this.report()
       return
@@ -155,6 +203,7 @@ export class SyncClient {
     if (type === MessageType.missing || type === MessageType.change) Y.applyUpdate(this.doc, data, REMOTE)
     if (type === MessageType.hello) {
       this.send(MessageType.missing, Y.encodeStateAsUpdate(this.doc, data))
+      if (this.held) return // it only asked for what this person typed before they lost access
       this.ready = true
       this.report()
       this.presence?.connected((presence) => this.socket?.send(pack(MessageType.presence, 0, presence)))
@@ -212,7 +261,8 @@ export class SyncClient {
   }
 
   private report(): void {
-    if (!this.ready) this.onStatus('offline')
+    if (this.held) this.onStatus('held')
+    else if (!this.ready) this.onStatus('offline')
     else this.onStatus(this.unconfirmed.size || this.queue.length ? 'saving' : 'saved')
   }
 }

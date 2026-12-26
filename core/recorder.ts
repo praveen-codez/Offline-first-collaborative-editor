@@ -3,14 +3,18 @@ import * as Y from 'yjs'
 import type { Clash } from './clashes.ts'
 import { noteKey, notesOf, textOf, type DeletedRun, type Note } from './doc.ts'
 import { attributesAt, runsOf } from './format.ts'
-import { signPick, type Owner } from './owner.ts'
+import { signPick, type Signer } from './owner.ts'
 
 /** Transaction origins the recorder writes itself, and so must not record. */
 export const NOTE = 'note'
 export const PICK = 'pick'
 
 /** Must be synchronous, like localStorage, so a crash cannot lose the unfinished note. */
-export type NoteStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+export interface NoteStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+}
 
 type OpenNote = Omit<Note, 'to'>
 
@@ -138,8 +142,8 @@ export class Recorder {
   }
 
   /** Settles a clash with a chosen text. `find` looks the clash up again, as it may have changed or gone. */
-  pick(find: () => Promise<Clash | undefined>, value: string, owner: Owner): Promise<boolean> {
-    return this.settle(find, owner, value, ({ visible, emptied }) =>
+  pick(find: () => Promise<Clash | undefined>, value: string, signer: Signer): Promise<boolean> {
+    return this.settle(find, signer, value, ({ visible, emptied }) =>
       value ? visibleRuns(this.doc, visible.from, visible.len) : (emptied ?? visibleRuns(this.doc, visible.from, visible.len)),
     )
   }
@@ -148,14 +152,14 @@ export class Recorder {
    * Settles a clash whose versions are all the same, by deleting the extra copies. It types nothing, so two of
    * the owner's devices can do it at the same moment without writing the text twice.
    */
-  removeDuplicates(find: () => Promise<Clash | undefined>, owner: Owner): Promise<boolean> {
-    return this.settle(find, owner, '', ({ duplicates }) => duplicates)
+  removeDuplicates(find: () => Promise<Clash | undefined>, signer: Signer): Promise<boolean> {
+    return this.settle(find, signer, '', ({ duplicates }) => duplicates)
   }
 
   /** Signs first, then writes the text and its note in one transaction. */
   private async settle(
     find: () => Promise<Clash | undefined>,
-    owner: Owner,
+    signer: Signer,
     value: string,
     toDelete: (clash: Clash) => DeletedRun[] | null,
   ): Promise<boolean> {
@@ -166,9 +170,10 @@ export class Recorder {
       if (this.open) continue
       const dels = toDelete(clash)
       if (!dels) return false
-      const note: Note = { ...this.blank(), to: this.clock() + value.length, dels, pub: owner.pub }
+      const note: Note = { ...this.blank(), to: this.clock() + value.length, dels, pub: signer.pub }
+      if (signer.grant) note.grant = signer.grant
       const before = fingerprint(this.doc)
-      note.sig = await signPick(owner, note, value)
+      note.sig = await signPick(signer, note, value)
       if (this.open || fingerprint(this.doc) !== before) continue // something changed while signing
       this.nextNumber++
       this.doc.transact(() => {

@@ -43,7 +43,7 @@ function windowOf(person: SimPerson): HTMLElement {
     doc,
     recorder,
     policy,
-    owner,
+    signer: () => owner,
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
       if (owner) setText('clash-count', countText(found.filter((clash) => !clash.duplicates).length))

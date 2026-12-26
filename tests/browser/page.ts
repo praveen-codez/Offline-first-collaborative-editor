@@ -19,7 +19,7 @@ export async function join(page: Page, name: string, url: string, check: Check):
   watch(page, name, check)
   await page.goto(url)
   await page.fill('#name', name)
-  await page.click('#join button')
+  await page.click('#open')
   await hasStatus(page, SAVED)
   return page
 }
