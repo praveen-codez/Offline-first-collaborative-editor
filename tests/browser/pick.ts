@@ -2,6 +2,7 @@
 // Usage: node tests/browser/pick.ts [address of a deployed site]. Without one it starts a local server.
 import { readFile } from 'node:fs/promises'
 import type { Page } from 'playwright-core'
+import { printNotes } from '../server/device.ts'
 import { Checks, LocalServer } from '../server/local.ts'
 import { clashesOn, hasStatus, hasText, join, launch, OFFLINE, replaceLast, SAVED, textIn, typeAtEnd } from './page.ts'
 
@@ -57,9 +58,10 @@ try {
 
   await owner.click('.clash .version:has-text("7")')
   await noClash()
+  await Promise.all(everyone.map((page) => page.waitForFunction(() => /^My B[^]*here$/.test((document.querySelector('.cm-content') as HTMLElement).innerText.trim()))))
   const before = await textIn(asha)
   check('the pick closes it everywhere', String(await Promise.all(everyone.map(textIn))), [before, before, before].join())
-  check('with the picked version', /7/.test(before) && !/6/.test(before), true)
+  check('with the picked version', /7 here$/.test(before) && !/6/.test(before), true)
   console.log('      text is now', JSON.stringify(before))
 
   await disagree('X', 'Y')
@@ -106,12 +108,29 @@ try {
   check('the restored key can pick on another device', (await textIn(ravi)).endsWith('wordsA'), true)
 
   // Two owner devices are online now: matching edits must still end as one copy.
-  await disagree('same', 'same')
-  await ravi.waitForFunction(() => (document.querySelector('.cm-content') as HTMLElement).innerText.endsWith('wordssame'))
-  await Promise.all(everyone.map((page) => page.waitForSelector('.agreed', { state: 'detached' })))
-  await ravi.waitForTimeout(1500)
   await allSaved()
-  check('two owner devices still leave one copy', String(new Set((await Promise.all(everyone.map(textIn))).map((t) => t.split('same').length - 1)).size) + (await textIn(phone)).split('same').length, '12')
+  const once = `${(await textIn(ravi)).slice(0, -1)}same`
+  await disagree('same', 'same')
+  const settled = async () => {
+    const texts = await Promise.all(everyone.map(textIn))
+    const open = await Promise.all(everyone.map((page) => page.locator('.agreed, .clash').count()))
+    return texts.every((text) => text === once) && open.every((n) => n === 0)
+  }
+  // Over the internet this takes a few seconds. It must then stay that way.
+  const began = Date.now()
+  while (Date.now() - began < 30_000 && !(await settled())) await ravi.waitForTimeout(250)
+  console.log('      settled after', Date.now() - began, 'ms')
+  await ravi.waitForTimeout(1500)
+  const fine = await settled()
+  check('two owner devices still leave one copy', fine, true)
+  if (!fine) {
+    console.log('      wanted', JSON.stringify(once))
+    for (const page of everyone) {
+      const state = await page.evaluate(() => [document.getElementById('status')?.textContent, document.querySelectorAll('.agreed').length, document.querySelectorAll('.clash').length])
+      console.log('     ', JSON.stringify(await textIn(page)), JSON.stringify(state))
+    }
+    await printNotes(deployed ? `${deployed.replace(/^http/, 'ws')}ws/${link.split('#')[1]}` : server.socketUrl(link.split('#')[1]!))
+  }
   await owner.reload()
   await owner.waitForSelector('#owner:not([hidden])')
   check('the owner is still the owner after a reload', await owner.locator('#owner-text').innerText(), 'You own this document.')

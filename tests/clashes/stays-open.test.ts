@@ -1,6 +1,7 @@
 // Only a valid owner pick closes a clash, even when some people are online. The prototype never tested that mix.
 import { expect, test } from 'vitest'
-import { textOf } from '../../core/doc.ts'
+import { notesOf, textOf, typedText } from '../../core/doc.ts'
+import { createOwnerKey } from '../../core/owner.ts'
 import { Person, randomFrom, swap } from './person.ts'
 
 function openClash() {
@@ -41,6 +42,33 @@ test('new text beside an open clash stays out of it', async () => {
     }
   }
 })
+test('a pick keeps its place while others type on both sides', async () => {
+  const key = await createOwnerKey()
+  // Yjs orders simultaneous edits by random client IDs, so one run proves little.
+  for (let run = 0; run < 60; run++) {
+    const owner = new Person('Owner', key.docId, undefined, true)
+    textOf(owner.doc).insert(0, 'Boats: 5')
+    const [asha, ravi] = ['Asha', 'Ravi'].map((name) => new Person(name, key.docId, owner.send())) as [Person, Person]
+    // Emoji are two characters to JavaScript, and must not be cut in half.
+    const [first, second] = run % 2 ? ['6', '7'] : ['⛵🚤', '🚢']
+    asha.replace('5', first)
+    ravi.replace('5', second)
+    for (const other of [ravi, owner, ravi]) swap(asha, other)
+    asha.online = true
+    asha.splice('Boats: '.length, 0, 'about ')
+    asha.splice(asha.text.length, 0, ' here')
+    expect(await owner.pick('seven', key)).toBe(true)
+    swap(asha, owner)
+    expect(owner.text, `run ${run}`).toBe('Boats: about seven here')
+    expect(asha.text).toBe(owner.text)
+    expect(await owner.clashes()).toEqual([])
+    expect(allText(owner)).not.toContain('\ufffd') // what Yjs leaves when an emoji is cut in half
+  }
+})
+/** Everything ever typed, including deleted text. */
+function allText(person: Person): string {
+  return [...notesOf(person.doc).values()].map((note) => typedText(person.doc, note)).join('')
+}
 test('nobody can close it by editing in or beside it online', async () => {
   for (let run = 0; run < 200; run++) {
     const random = randomFrom(run)

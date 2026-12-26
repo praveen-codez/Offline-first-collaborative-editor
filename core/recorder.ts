@@ -167,8 +167,18 @@ export class Recorder {
       this.nextNumber++
       this.doc.transact(() => {
         const text = textOf(this.doc)
-        for (const [at, length] of placesOf(this.doc, dels).reverse()) text.delete(at, length)
-        if (value) text.insert(clash.visible.from, value)
+        const places = placesOf(this.doc, dels) // read before the text moves
+        if (value) {
+          // Insert inside the old text, then delete around it. That holds the new text in place if someone is
+          // typing right beside the clash at this moment.
+          const inside = clash.visible.from + middleOf(clash.merged)
+          text.insert(inside, value)
+          for (const [at, length] of places.reverse()) {
+            const before = Math.max(0, Math.min(length, inside - at))
+            if (before < length) text.delete(at + before + value.length, length - before)
+            if (before) text.delete(at, before)
+          }
+        } else for (const [at, length] of places.reverse()) text.delete(at, length)
         notesOf(this.doc).set(noteKey(note), note)
       }, PICK)
       return true
@@ -214,6 +224,12 @@ export class Recorder {
     if (Y.getState(this.doc.store, client) <= clock) return false
     return Y.getItem(this.doc.store, Y.createID(client, clock)).deleted
   }
+}
+
+/** A place inside a text, or 0 if it is a single character. Never between the two halves of an emoji. */
+function middleOf(text: string): number {
+  for (let i = 1; i < text.length; i++) if (!/[\udc00-\udfff]/.test(text[i]!)) return i
+  return 0
 }
 
 /** Changes whenever the document does. */
