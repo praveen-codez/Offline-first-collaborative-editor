@@ -1,8 +1,10 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
+import type * as Y from 'yjs'
 import type { Clash } from '../core/clashes.ts'
-import { createDoc } from '../core/doc.ts'
+import { createDoc, metaOf } from '../core/doc.ts'
+import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
-import { Recorder } from '../core/recorder.ts'
+import { NOTE, Recorder } from '../core/recorder.ts'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { createEditor } from './editor.ts'
@@ -68,7 +70,16 @@ async function start(author: string): Promise<void> {
       setText('clash-count', countText(found, !!owner))
     },
   })
-  showOwnership(docId, owner)
+  let loaded = false // true once the server's copy has arrived
+  if (owner) {
+    announceOwner(doc, owner, author, NOTE)
+    showOwner(owner)
+  } else {
+    offerKeyFile(docId)
+    const describe = () => void describeOwner(doc, docId, loaded)
+    metaOf(doc).observe(describe)
+    describe()
+  }
 
   const statusText: Record<SyncStatus, string> = {
     offline: stored ? 'Offline, saved on this device' : 'Offline, not saved',
@@ -78,7 +89,12 @@ async function start(author: string): Promise<void> {
   setText('status', statusText.offline)
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, {
-    onStatus: (status) => setText('status', statusText[status]),
+    onStatus: (status) => {
+      setText('status', statusText[status])
+      if (status !== 'saved' || loaded) return
+      loaded = true
+      if (!owner) void describeOwner(doc, docId, loaded)
+    },
   })
   addEventListener('offline', () => sync.networkLost())
   addEventListener('online', () => sync.networkBack())
@@ -93,29 +109,34 @@ function countText(clashes: Clash[], isOwner: boolean): string {
   return `${places} where people wrote different things. ${isOwner ? 'Choose a version.' : 'The owner will choose.'}`
 }
 
-function showOwnership(docId: string, owner: KeptOwner | null): void {
-  show('owner', !!owner)
-  show('claim', !owner)
-  if (owner) {
-    const describe = (backedUp: boolean) =>
-      backedUp
-        ? 'You own this document.'
-        : 'You own this document. Back up your key: if this browser loses it, nobody can settle clashes. Keep the file private.'
-    setText('owner-text', describe(owner.backedUp))
-    element('back-up').addEventListener('click', () => {
-      backUp(owner).then(
-        () => setText('owner-text', describe(true)),
-        () => setText('owner-text', 'The backup did not work. Please try again.'),
-      )
-    })
-    return
+function showOwner(owner: KeptOwner): void {
+  show('owner')
+  show('spare', !owner.backedUp)
+  element('back-up').addEventListener('click', () => {
+    backUp(owner).then(
+      () => show('spare', false),
+      () => setText('owner-text', 'The key file could not be saved. Please try again.'),
+    )
+  })
+}
+
+/** Tells everyone else who can settle clashes, or that nobody can. */
+async function describeOwner(doc: Y.Doc, docId: string, loaded: boolean): Promise<void> {
+  const name = await ownerName(doc, docId)
+  if (name !== null) setText('guest-text', `Owner: ${name}. Only the owner can settle clashes.`)
+  else if (loaded) {
+    setText('guest-text', 'No owner found yet. If you made this document, open it on the device you made it on. If that device shows this message too, the document has no owner and its clashes cannot be settled. Choose "New document" to start one that you own.')
   }
+}
+
+function offerKeyFile(docId: string): void {
+  show('guest')
   const input = element<HTMLInputElement>('key-file')
   input.addEventListener('change', async () => {
     const file = input.files?.[0]
     if (!file) return
     if (await restore(file, docId).catch(() => false)) location.reload()
-    else setText('claim-result', 'That file is not the owner key of this document.')
+    else setText('claim-result', 'That is not the owner key of this document.')
     input.value = ''
   })
 }
@@ -147,6 +168,10 @@ element('join').addEventListener('submit', (event) => {
 element('try-again').addEventListener('click', () => location.reload())
 element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)
+  location.reload()
+})
+element('new-document').addEventListener('click', () => {
+  history.pushState(null, '', location.pathname + location.search) // the back button returns to this document
   location.reload()
 })
 element('reload').addEventListener('click', () => location.reload())

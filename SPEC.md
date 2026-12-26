@@ -83,6 +83,7 @@ CodeMirror <-> Y.Doc {text, notes} <-> IndexedDB
 One `Y.Doc` per document:
 - `getText('text')`: the document.
 - `getMap('notes')`: key `"<client>:<n>"`, value `Note`. Notes are added and never changed or deleted.
+- `getMap('meta')`: key `owner`, value `{pub, name}`, written by the owner's page. It counts only if `pub` hashes to the document ID. It tells others who can settle clashes; it grants nothing.
 
 ```ts
 interface Note {

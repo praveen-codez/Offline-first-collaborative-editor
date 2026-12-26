@@ -40,6 +40,7 @@ try {
   await disagree('6', '7')
   await allClash()
   check('the owner sees both versions', await clashesOn(owner), 'Asha: 6 | Ravi: 7')
+  check('everyone is told who the owner is', await asha.locator('#guest-text').innerText(), 'Owner: Owner. Only the owner can settle clashes.')
   check('buttons for the owner only', String(await Promise.all(everyone.map((p) => p.locator('.clash button').count()))), '3,0,0')
   check('others are told to wait', await asha.locator('.clash .waiting').innerText(), 'Waiting for the owner')
 
@@ -88,7 +89,7 @@ try {
   // A backup, a wrong file, then the right one on another device.
   const [download] = await Promise.all([owner.waitForEvent('download'), owner.click('#back-up')])
   const backup = await readFile((await download.path())!)
-  await owner.waitForFunction(() => document.getElementById('owner-text')?.textContent === 'You own this document.')
+  await owner.waitForFunction(() => document.getElementById('spare')?.hidden)
   const upload = async (page: Page, body: Buffer) => {
     await page.click('#claim summary')
     await page.setInputFiles('#key-file', { name: 'key.json', mimeType: 'application/json', buffer: body })
@@ -137,7 +138,17 @@ try {
   }
   await owner.reload()
   await owner.waitForSelector('#owner:not([hidden])')
-  check('the owner is still the owner after a reload', await owner.locator('#owner-text').innerText(), 'You own this document.')
+  check('the owner is still the owner after a reload', await owner.locator('#owner').isVisible(), true)
+
+  // An old document has no owner. Opening it must say so, and offer a way out.
+  const oldLink = `${deployed ?? server.site}#${'0123456789abcdef'.repeat(2).split('').sort(() => Math.random() - 0.5).join('')}`
+  const old = await join(await newPage(), 'Praveen', oldLink, check)
+  await old.waitForFunction(() => document.getElementById('guest-text')?.textContent?.startsWith('No owner found'))
+  check('a document without an owner says so', await old.locator('#owner').isVisible(), false)
+  await old.click('#new-document')
+  await old.click('#open')
+  await old.waitForSelector('#owner:not([hidden])')
+  check('New document leads to one you own', old.url() !== oldLink && (await textIn(old)).trim() === '', true)
 
   async function disagreeWithoutOwner(first: string, second: string) {
     for (const page of [asha, ravi]) await page.context().setOffline(true)

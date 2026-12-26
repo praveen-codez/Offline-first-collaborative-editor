@@ -1,5 +1,6 @@
 // Owner key: create, sign, check. Uses only Web Crypto, so it runs in browsers, Workers and Node.
-import type { Note } from './doc.ts'
+import type * as Y from 'yjs'
+import { metaOf, type Note } from './doc.ts'
 
 export interface Owner {
   priv: CryptoKey
@@ -23,6 +24,23 @@ export async function createOwnerKey(): Promise<Owner> {
   const pair = await crypto.subtle.generateKey(KEY, true, ['sign', 'verify'])
   const pub = toBase64(await crypto.subtle.exportKey('spki', pair.publicKey))
   return { priv: pair.privateKey, pub, docId: await docIdOf(pub) }
+}
+
+/** Tells everyone who the owner is. `origin` must be one the recorder ignores, as this is not an edit. */
+export function announceOwner(doc: Y.Doc, owner: Owner, name: string, origin: unknown): void {
+  const now = metaOf(doc).get('owner')
+  if (now?.pub === owner.pub && now.name === name) return
+  doc.transact(() => metaOf(doc).set('owner', { pub: owner.pub, name }), origin)
+}
+
+/** The owner's name, or null if no valid owner is known for this document. */
+export async function ownerName(doc: Y.Doc, docId: string): Promise<string | null> {
+  const record = metaOf(doc).get('owner')
+  try {
+    return record && (await docIdOf(record.pub)) === docId ? String(record.name) : null
+  } catch {
+    return null
+  }
 }
 
 /** The owner's backup file. Whoever has it can settle clashes in this document. */
