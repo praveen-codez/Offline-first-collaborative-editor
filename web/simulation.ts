@@ -7,6 +7,7 @@ import { announceOwner, createOwnerKey, type Owner } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { Ledger, type Result } from './ledger.ts'
+import { PresenceClient } from './presence.ts'
 
 const NAMES = ['Asha', 'Ravi', 'Meera', 'Kabir', 'Diya', 'Arjun', 'Zoya', 'Dev', 'Nila', 'Omar']
 const START = 'The boat race starts at 5 on Sunday.\nBring 3 flags and 8 bottles of water.\nMeet near the old bridge.'
@@ -18,6 +19,7 @@ export interface SimPerson {
   name: string
   doc: Y.Doc
   recorder: Recorder
+  presence: PresenceClient
   policy: OwnerPolicy
   owner: Owner | null
   online: boolean
@@ -38,7 +40,7 @@ export class Simulation {
     this.people = NAMES.map((name, i) => {
       const doc = createDoc()
       const recorder = new Recorder(doc, { author: name, docId: owner.docId })
-      const person = { name, doc, recorder, policy: new OwnerPolicy(doc, owner.docId), owner: i ? null : owner, online: true }
+      const person = { name, doc, recorder, presence: new PresenceClient(doc, name), policy: new OwnerPolicy(doc, owner.docId), owner: i ? null : owner, online: true }
       recorder.isOnline = () => person.online
       this.ledger.follow(doc)
       return person
@@ -47,12 +49,27 @@ export class Simulation {
     announceOwner(first!.doc, owner, first!.name, NOTE)
     textOf(first!.doc).insert(0, START)
     this.syncAll()
+    for (const person of this.people) this.arrive(person)
+  }
+
+  /** Shows a person to everyone else who is online, as the server does when someone connects. */
+  private arrive(person: SimPerson): void {
+    const id = this.people.indexOf(person)
+    person.presence.connected((data) => {
+      for (const other of this.people) if (other !== person && other.online) other.presence.receive(id, data)
+    })
+  }
+  private leave(person: SimPerson): void {
+    person.presence.disconnected()
+    const id = this.people.indexOf(person)
+    for (const other of this.people) if (other !== person) other.presence.receive(id, new Uint8Array())
   }
 
   /** Sends what a person has, with its notes. */
   private send(person: SimPerson): void {
     person.recorder.closeNote()
     Y.applyUpdate(this.server, Y.encodeStateAsUpdate(person.doc, Y.encodeStateVector(this.server)), 'remote')
+    person.presence.sent()
   }
   private receive(person: SimPerson): void {
     person.recorder.closeNote()
@@ -69,7 +86,10 @@ export class Simulation {
   setOnline(person: SimPerson, online: boolean): void {
     person.recorder.closeNote() // while isOnline() still gives the old answer
     person.online = online
-    if (online) this.syncAll()
+    if (online) {
+      this.syncAll()
+      this.arrive(person)
+    } else this.leave(person)
   }
 
   /** A few people, at random, for going offline. */
@@ -107,6 +127,7 @@ export class Simulation {
     const target = this.pickOne(chance < 0.4 && numbers.length ? numbers : words)
     const [word] = target
     const isNumber = /^\d+$/.test(word)
+    person.presence.select({ anchor: target.index, head: target.index })
     person.doc.transact(() => {
       if (words.length > LONGEST || (chance > 0.9 && words.length > 8)) text.delete(target.index, word.length)
       else if (chance > 0.7) text.insert(target.index + word.length, ` ${this.pickOne(WORDS)}`)

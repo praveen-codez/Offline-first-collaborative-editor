@@ -1,5 +1,5 @@
 // The server on its own: forwarding, refusing bad messages, surviving restarts and failed writes.
-import { MessageType, pack } from '../../core/protocol.ts'
+import { MessageType, pack, unpack } from '../../core/protocol.ts'
 import { device, newDocId } from './device.ts'
 import { Checks, LocalServer, until } from './local.ts'
 
@@ -27,6 +27,27 @@ try {
   await until('Ravi to receive it', () => ravi.text.toString() === 'hello')
   await new Promise((r) => setTimeout(r, 300))
   checks.check('another document hears nothing', stranger.text.toString(), '')
+
+  // Where people are is passed on with a number for each connection, and never stored.
+  const told: string[] = []
+  const listen = (name: string) =>
+    new Promise<WebSocket>((resolve) => {
+      const socket = new WebSocket(url)
+      socket.binaryType = 'arraybuffer'
+      socket.onopen = () => resolve(socket)
+      socket.onmessage = ({ data }) => {
+        const { type, id, data: about } = unpack(data as ArrayBuffer)
+        if (type === MessageType.presence) told.push(`${name} ${id > 0} ${new TextDecoder().decode(about)}`)
+      }
+    })
+  const [one, two] = [await listen('one'), await listen('two')]
+  one.send(pack(MessageType.presence, 0, new TextEncoder().encode('here')))
+  one.send(pack(MessageType.presence, 0, new Uint8Array(32_001)))
+  await until('presence to arrive', () => told.length > 0)
+  one.close()
+  await until('the goodbye to arrive', () => told.length > 1)
+  checks.check('presence reaches only the others, and ends with the connection', told.join('; '), 'two true here; two true ')
+  two.close()
 
   const damaged = pack(MessageType.change, 1, new Uint8Array([9, 9, 9]))
   const codes = await Promise.all([

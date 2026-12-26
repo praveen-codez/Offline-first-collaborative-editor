@@ -38,7 +38,7 @@ function windowOf(person: SimPerson): HTMLElement {
   box.append(top, page)
 
   let view: EditorView
-  const { doc, recorder, policy, owner } = person
+  const { doc, recorder, presence, policy, owner } = person
   const clashes = watchClashes({
     doc,
     recorder,
@@ -49,7 +49,7 @@ function windowOf(person: SimPerson): HTMLElement {
       if (owner) setText('clash-count', countText(found.filter((clash) => !clash.duplicates).length))
     },
   })
-  view = createEditor(page, doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)))
+  view = createEditor(page, doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)), presence)
   view.contentDOM.setAttribute('aria-label', `${person.name}'s copy`)
   // Like the real app, send a moment after typing stops.
   doc.on('update', (_update: Uint8Array, origin: unknown) => {

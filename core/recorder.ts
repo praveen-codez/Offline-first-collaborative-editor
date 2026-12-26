@@ -258,7 +258,7 @@ function visibleRuns(doc: Y.Doc, from: number, length: number): DeletedRun[] {
 }
 
 /** Where the visible characters among these runs are in the current text, as [position, length]. */
-function placesOf(doc: Y.Doc, runs: DeletedRun[]): [number, number][] {
+export function placesOf(doc: Y.Doc, runs: DeletedRun[]): [number, number][] {
   const places: [number, number][] = []
   let at = 0
   for (let item = textOf(doc)._start; item; item = item.right) {
