@@ -244,13 +244,17 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     return { range: { a, z }, replaced }
   }
 
-  /** Never cut through a replacement: if part of "5 boats" -> "6 ships" clashes, show all of it. */
-  function coverReplacements(range: Range): Range {
+  /**
+   * Never cut through a replacement: if part of "5 boats" -> "6 ships" clashes, show all of it. One that every
+   * rival had seen before is not part of the disagreement, or clearing a page once would widen every later clash.
+   */
+  function coverReplacements(range: Range, rivals: Edit[]): Range {
     let { a, z } = range
     for (let grew = true; grew; ) {
       grew = false
       for (const version of versions) {
         if (!version.hasDeletions || version.a > z || a > version.z) continue
+        if (rivals.every((edit) => hadReceived(edit, version.edit))) continue
         const wider = { a: Math.min(a, Math.ceil(version.a)), z: Math.max(z, Math.floor(version.z)) }
         if (wider.a < a || wider.z > z) {
           ;({ a, z } = wider)
@@ -265,7 +269,7 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   const areas: (Range & { pieces: Piece[] })[] = []
   for (const pieces of overlapping(versions.flatMap((v) => remaining(v, () => true)))) {
     if (!isClash(pieces, isLive)) continue
-    const area = { ...coverReplacements(wholeRange(pieces)), pieces }
+    const area = { ...coverReplacements(wholeRange(pieces), editsToShow(pieces)), pieces }
     const last = areas.at(-1)
     if (last && area.a <= last.z) {
       last.z = Math.max(last.z, area.z)

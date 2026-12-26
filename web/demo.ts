@@ -1,5 +1,5 @@
 // The demo page: ten simulated people in ten small editors, and a check that nothing was lost.
-import type { EditorView } from 'codemirror'
+import type { EditorView } from '@codemirror/view'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
@@ -49,7 +49,7 @@ function windowOf(person: SimPerson): HTMLElement {
       if (owner) setText('clash-count', countText(found.filter((clash) => !clash.duplicates).length))
     },
   })
-  view = createEditor(page, doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)), presence)
+  view = createEditor(page, doc, { onPick: owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)), presence })
   view.contentDOM.setAttribute('aria-label', `${person.name}'s copy`)
   // Like the real app, send a moment after typing stops.
   doc.on('update', (_update: Uint8Array, origin: unknown) => {

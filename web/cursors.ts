@@ -3,6 +3,7 @@
 import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import type * as Y from 'yjs'
+import { PICTURE } from '../core/format.ts'
 import { drawPresence } from '../core/presence.ts'
 import { inkOf, make } from './dom.ts'
 import type { PresenceClient } from './presence.ts'
@@ -61,7 +62,7 @@ function drawAll(doc: Y.Doc, presence: PresenceClient, length: number): Decorati
     for (const { from, to } of removed) found.push(Decoration.mark({ class: `leaving ${ink}` }).range(from, to))
     const inLetters = added.some(({ caret }) => caret !== null)
     for (const { at, text, caret } of added) {
-      const widget = new Letters(person.name, person.change, text, caret)
+      const widget = new Letters(person.name, person.change, text.replaceAll(PICTURE, '▢'), caret)
       found.push(Decoration.widget({ widget, side: 1 }).range(at))
     }
     if (head !== null && !inLetters) {

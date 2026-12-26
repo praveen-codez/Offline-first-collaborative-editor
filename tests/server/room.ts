@@ -53,7 +53,7 @@ try {
   const codes = await Promise.all([
     closeCode('text'),
     closeCode(new Uint8Array(4)),
-    closeCode(new Uint8Array(1_000_001)),
+    closeCode(new Uint8Array(16_000_001)),
     closeCode(damaged),
     closeCode(pack(MessageType.hello, 0, new Uint8Array([200]))),
   ])

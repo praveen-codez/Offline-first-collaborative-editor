@@ -1,5 +1,6 @@
 // The history view: every edit, newest first, including text that was deleted or not picked.
 import type * as Y from 'yjs'
+import { PICTURE } from '../core/format.ts'
 import { historyOf, type HistoryEntry } from '../core/history.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
 import { inkOf, make } from './dom.ts'
@@ -40,7 +41,7 @@ export function showHistory(panel: HTMLDetailsElement, list: HTMLElement, doc: Y
   doc.on('update', soon)
 }
 
-function row({ author, online, settled, typed, removed }: HistoryEntry): HTMLElement {
+function row({ author, online, settled, formatted, typed, removed }: HistoryEntry): HTMLElement {
   const item = make('li', settled ? 'edit settled' : 'edit')
   const heading = make('p', 'who')
   heading.append(make('strong', inkOf(author), author))
@@ -51,6 +52,7 @@ function row({ author, online, settled, typed, removed }: HistoryEntry): HTMLEle
   // The version the owner chose is replaced by the same text, which is not worth saying.
   const gone = settled ? removed.filter(({ text }) => text !== typed.join('')) : removed
   if (gone.length) item.append(line(settled ? 'Replaced' : 'Removed', 'del', gone))
+  if (formatted) item.append(make('p', '', 'Changed formatting'))
   return item
 }
 
@@ -59,7 +61,7 @@ function line(label: string, tag: string, pieces: { text: string; author?: strin
   const paragraph = make('p', '', `${label} `)
   pieces.forEach(({ text, author }, i) => {
     if (i) paragraph.append(', ')
-    paragraph.append(make(tag, '', /\S/.test(text) ? text : nameOfSpace(text)))
+    paragraph.append(make(tag, '', /\S/.test(text) ? text.replaceAll(PICTURE, '(picture)') : nameOfSpace(text)))
     if (author) paragraph.append(make('span', 'by', ` (${author})`))
   })
   return paragraph

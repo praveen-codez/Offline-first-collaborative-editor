@@ -1,29 +1,85 @@
-// CodeMirror wired to the shared text, with clashed words boxed and locked.
-import { EditorState } from '@codemirror/state'
-import { keymap } from '@codemirror/view'
-import { EditorView, minimalSetup } from 'codemirror'
-import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
-import type * as Y from 'yjs'
+// CodeMirror wired to the shared text, with formatting, other people's cursors, and clashed words boxed and locked.
+import { defaultKeymap } from '@codemirror/commands'
+import { search, searchKeymap } from '@codemirror/search'
+import { EditorState, Prec, type Extension } from '@codemirror/state'
+import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view'
+import { yCollab, ySync, yUndoManagerKeymap } from 'y-codemirror.next'
+import * as Y from 'yjs'
 import { textOf } from '../core/doc.ts'
+import { runsOf } from '../core/format.ts'
 import { clashBoxes, type OnPick } from './clash-box.ts'
+import { clipboard } from './clipboard.ts'
 import { cursors } from './cursors.ts'
 import type { PresenceClient } from './presence.ts'
+import { backspace, enter, lookAt, quickStarts, richState, richText, tab, toggleBlock, toggleText, useUndo } from './rich.ts'
+import { createToolbar } from './toolbar.ts'
 
-export function createEditor(parent: HTMLElement, doc: Y.Doc, onPick: OnPick | null, presence: PresenceClient): EditorView {
+export interface EditorOptions {
+  onPick: OnPick | null
+  presence: PresenceClient
+  toolbar?: boolean
+}
+
+export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence, toolbar = false }: EditorOptions): EditorView {
   const text = textOf(doc)
-  return new EditorView({
+  const undo = new Y.UndoManager(text)
+  let tools: ReturnType<typeof createToolbar> | undefined
+  const style = (block: Parameters<typeof toggleBlock>[1]) => (view: EditorView) => toggleBlock(view, block)
+  const keys = keymap.of([
+    { key: 'Enter', run: enter },
+    { key: 'Backspace', run: backspace },
+    { key: 'Tab', run: tab(1), shift: tab(-1) },
+    { key: 'Mod-b', run: (view) => toggleText(view, 'bold') },
+    { key: 'Mod-i', run: (view) => toggleText(view, 'italic') },
+    { key: 'Mod-u', run: (view) => toggleText(view, 'underline') },
+    { key: 'Mod-Shift-x', run: (view) => toggleText(view, 'strike') },
+    { key: 'Mod-k', run: () => (tools?.editLink(), !!tools) },
+    { key: 'Mod-Alt-1', run: style('h1') },
+    { key: 'Mod-Alt-2', run: style('h2') },
+    { key: 'Mod-Alt-3', run: style('h3') },
+    { key: 'Mod-Shift-7', run: style('number') },
+    { key: 'Mod-Shift-8', run: style('bullet') },
+    { key: 'Mod-Shift-9', run: style('check') },
+  ])
+  const view = new EditorView({
     parent,
     state: EditorState.create({
-      doc: text.toString(),
+      doc: runsOf(text).map((run) => run.text).join(''),
       extensions: [
         keymap.of(yUndoManagerKeymap), // first, so undo only affects this person's own edits
-        minimalSetup,
+        Prec.high(keys),
+        quickStarts,
+        keymap.of([...searchKeymap, ...defaultKeymap]),
+        search({ top: true }),
+        // The usual list, without the character that stands for a picture.
+        highlightSpecialChars({ specialChars: /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u2028\u2029\u202d\u202e\u2066\u2067\u2069\ufeff]/g }),
+        drawSelection(),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': 'Document text' }),
+        EditorView.contentAttributes.of({ 'aria-label': 'Document text', spellcheck: 'true' }),
         clashBoxes(onPick),
-        yCollab(text, null),
-        cursors(doc, presence), // after yCollab, so the shared text is up to date first
+        richState,
+        // Our own binding takes the place of ySync, as it also has to carry formatting.
+        (yCollab(text, null, { undoManager: undo }) as Extension[]).map((part) => (part === ySync ? richText : part)),
+        cursors(doc, presence), // after the binding, so the shared text is up to date first
+        clipboard(doc, (problem) => tools?.onProblem(problem)),
+        EditorView.domEventHandlers({ click: openLink }),
+        EditorView.updateListener.of(() => tools?.update()),
       ],
     }),
   })
+  useUndo(view, undo)
+  if (toolbar) {
+    tools = createToolbar(view, doc, undo)
+    tools.update()
+  }
+  return view
+}
+
+/** Ctrl or Cmd and a click opens a link. An ordinary click has to place the cursor. */
+function openLink(event: MouseEvent, view: EditorView): boolean {
+  if (!(event.ctrlKey || event.metaKey) && !view.state.readOnly) return false
+  const link = (event.target as HTMLElement).closest?.('.f-link') && lookAt(view).text.link
+  if (!link) return false
+  window.open(link, '_blank', 'noopener,noreferrer')
+  return true
 }
