@@ -83,6 +83,7 @@ CodeMirror <-> Y.Doc {text, notes} <-> IndexedDB
 One `Y.Doc` per document:
 - `getText('text')`: the document.
 - `getMap('notes')`: key `"<client>:<n>"`, value `Note`. Notes are added and never changed or deleted.
+- `getMap('meta')`: key `owner`, value `{pub, name}`, written by the owner's page. It counts only if `pub` hashes to the document ID. It tells others who can settle clashes; it grants nothing.
 
 ```ts
 interface Note {
@@ -103,6 +104,7 @@ interface Clash {
   versions: { author: string; note: string; text: string }[]  // text '' means deleted
   merged: string                               // what the document holds there now
   visible: { from: number; len: number }       // range in the current text
+  duplicates: DeletedRun[] | null              // set when every version is the same
 }
 ```
 
@@ -141,6 +143,9 @@ Two versions clash when all of these are true:
 Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
 - If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
+- Versions with the same text are one choice, listing everyone who wrote it. Capitals and spaces count as differences.
+- If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked.
+- Every visible character inside a clash belongs to at least one listed version. If needed, whoever typed it is listed too. (In the prototype, about 1% of random clashes hid such text, and a pick would have deleted it.)
 - A clash covers a whole replacement, never part of one: "6 ships" against "7 boats", not "6" against "7 boats".
 
 | Case | Result |
@@ -154,6 +159,8 @@ Then:
 | Owner picks differently on two offline devices | New clash between the picks |
 | Fake or altered pick | Counts as one more version; the clash stays open |
 | Everyone online | No clash box |
+| Two people make exactly the same change | Shown once, with no choice to make. The owner's page removes the extra copy |
+| New text typed right beside an open clash | Stays out of the clash |
 
 ### 6.3 Editor
 - An open clash is a CodeMirror replace decoration over `visible`, or a widget when `len` is 0.

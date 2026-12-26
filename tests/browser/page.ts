@@ -39,5 +39,17 @@ export async function typeAtEnd(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Control+End')
   await page.keyboard.type(text)
 }
+/** Every open clash on the page, as "Asha: 6 | Ravi: 7". */
+export const clashesOn = async (page: Page): Promise<string> => {
+  const boxes = await page.locator('.clash').all()
+  const read = boxes.map(async (box) => (await box.locator('.version').allInnerTexts()).join(' | '))
+  return (await Promise.all(read)).join(' ; ')
+}
+/** Goes to the end of the text, deletes one character and types. */
+export async function replaceLast(page: Page, text: string): Promise<void> {
+  await typeAtEnd(page, '')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type(text)
+}
 /** Waits until the app itself is stored, so that it can open with no internet. */
 export const appIsStored = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready))

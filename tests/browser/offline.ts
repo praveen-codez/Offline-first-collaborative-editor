@@ -68,7 +68,7 @@ try {
   reader.sync.disconnect()
 
   await reopened.waitForTimeout(400)
-  check('no false clash appears', await reopened.locator('#clash-list li').count(), 0)
+  check('no false clash appears', await reopened.locator('.clash').count(), 0)
 
   // Tabs.
   const second = await ashaDevice.newPage()

@@ -4,14 +4,24 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Offline editor</title>
+    <script>
+      // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
+      addEventListener('error', (event) => {
+        if (!(event.target instanceof HTMLScriptElement)) return
+        document.getElementById('starting').hidden = false
+        setTimeout(() => location.reload(), 2000)
+      }, true)
+    </script>
     <link rel="stylesheet" href="/web/style.css" />
     <script type="module" src="/web/main.ts"></script>
   </head>
   <body>
+    <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <form id="join" hidden>
       <label for="name">Your name</label>
       <input id="name" required maxlength="40" autocomplete="name" />
-      <button>Open document</button>
+      <button id="open">Open document</button>
+      <p id="last" hidden><a id="last-link">Continue your last document</a></p>
     </form>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
@@ -20,10 +30,22 @@
     </section>
     <main id="app" hidden>
       <p id="status" role="status"></p>
-      <p>Editing as <strong id="author"></strong> <button id="change-name" type="button">Change name</button></p>
-      <section id="clashes" aria-live="polite" hidden>
-        <h2>People changed the same words</h2>
-        <ul id="clash-list"></ul>
+      <p>Editing as <strong id="author"></strong> <button id="change-name" type="button">Change name</button>
+        <button id="new-document" type="button">New document</button></p>
+      <p id="clash-count" role="status"></p>
+      <section id="owner" hidden>
+        <p id="owner-text">You are the owner: this device can settle clashes.</p>
+        <p id="spare" hidden>If this browser's data is ever cleared, that ability is lost. Save a spare key file, and keep it private.</p>
+        <button id="back-up" type="button">Save spare owner key</button>
+      </section>
+      <section id="guest" hidden>
+        <p id="guest-text" role="status"></p>
+        <details id="claim">
+          <summary>I am the owner, on another device</summary>
+          <p>On the device where you made this document, choose "Save spare owner key". Then open that file here.</p>
+          <input id="key-file" type="file" accept=".json,application/json" aria-label="Spare owner key file" />
+          <p id="claim-result" role="alert"></p>
+        </details>
       </section>
       <div id="editor"></div>
     </main>

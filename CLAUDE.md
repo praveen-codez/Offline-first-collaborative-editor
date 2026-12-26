@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M3 are done and deployed to https://offline-editor.praveencodez.workers.dev. Next is M4, the owner pick. `core/owner`, `core/policy` and `recorder.pick()` are already ported, because the clash tests need them; M4 adds the page parts. Until then, document IDs are random, so nobody can settle a clash, and clashes show as a plain list above the text.
+M1 to M4 are done and deployed to https://offline-editor.praveencodez.workers.dev. Next is M5, the history view and the demo page. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -23,6 +23,7 @@ From the root:
 - `npm run test:bots`: 10 messy people on a local server. After a build, `node tests/server/bots.ts <seconds> <seed>` changes the run. Never point it at Cloudflare: it would use up the free daily limits.
 - `npm run test:browser`: two windows and a server restart in a real browser. `npm run test:offline`: offline use, reloads, tabs and `?device=`. Set `CHROME` to use one other than Edge (Windows) or Chrome.
 - `npm run test:clash`: the offline "6 and 7" story in three browsers.
+- `npm run test:pick`: owner picks, locked words, matching edits and key backup.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Counts can move by one or two for the same seed, because client IDs are random.
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
@@ -51,7 +52,7 @@ From `reference/`:
 3. Never use clock time to order edits or choose a winner.
 4. The server never merges by rule, detects clashes or picks versions. It stores and forwards.
 5. The clash list is derived, never stored or sent.
-6. Only a valid owner pick closes a clash. Keep that decision in `core/policy.ts` alone.
+6. Only a valid owner pick closes a clash, unless every version ends up the same as the text. Keep that decision in `core/policy.ts` alone.
 7. `core/` imports nothing from the DOM, the network or Cloudflare.
 8. Text and names come from other people: use `textContent`, never `innerHTML`.
 

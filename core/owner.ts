@@ -1,5 +1,6 @@
 // Owner key: create, sign, check. Uses only Web Crypto, so it runs in browsers, Workers and Node.
-import type { Note } from './doc.ts'
+import type * as Y from 'yjs'
+import { metaOf, type Note } from './doc.ts'
 
 export interface Owner {
   priv: CryptoKey
@@ -23,6 +24,46 @@ export async function createOwnerKey(): Promise<Owner> {
   const pair = await crypto.subtle.generateKey(KEY, true, ['sign', 'verify'])
   const pub = toBase64(await crypto.subtle.exportKey('spki', pair.publicKey))
   return { priv: pair.privateKey, pub, docId: await docIdOf(pub) }
+}
+
+/** Tells everyone who the owner is. `origin` must be one the recorder ignores, as this is not an edit. */
+export function announceOwner(doc: Y.Doc, owner: Owner, name: string, origin: unknown): void {
+  const now = metaOf(doc).get('owner')
+  if (now?.pub === owner.pub && now.name === name) return
+  doc.transact(() => metaOf(doc).set('owner', { pub: owner.pub, name }), origin)
+}
+
+/** The owner's name, or null if no valid owner is known for this document. */
+export async function ownerName(doc: Y.Doc, docId: string): Promise<string | null> {
+  const record = metaOf(doc).get('owner')
+  try {
+    return record && (await docIdOf(record.pub)) === docId ? String(record.name) : null
+  } catch {
+    return null
+  }
+}
+
+/** The owner's backup file. Whoever has it can settle clashes in this document. */
+export async function exportOwner(owner: Owner): Promise<string> {
+  const priv = toBase64(await crypto.subtle.exportKey('pkcs8', owner.priv))
+  return JSON.stringify({ version: 1, docId: owner.docId, pub: owner.pub, priv }, null, 2)
+}
+
+/** Reads a backup. Null unless it is a working key for this very document. */
+export async function importOwner(backup: string, docId: string): Promise<Owner | null> {
+  try {
+    const { version, pub, priv } = JSON.parse(backup) as Record<string, unknown>
+    if (version !== 1 || typeof pub !== 'string' || typeof priv !== 'string') return null
+    if ((await docIdOf(pub)) !== docId) return null
+    const signing = await crypto.subtle.importKey('pkcs8', fromBase64(priv), KEY, true, ['sign'])
+    const checking = await crypto.subtle.importKey('spki', fromBase64(pub), KEY, false, ['verify'])
+    const sample = new TextEncoder().encode(docId)
+    const signature = await crypto.subtle.sign(SIGNATURE, signing, sample)
+    if (!(await crypto.subtle.verify(SIGNATURE, checking, signature, sample))) return null
+    return { priv: signing, pub, docId }
+  } catch {
+    return null
+  }
 }
 
 /** Every field a pick claims, in a fixed order. Changing this order breaks every existing signature. */

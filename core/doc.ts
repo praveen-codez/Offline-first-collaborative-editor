@@ -22,6 +22,12 @@ export interface Note {
 export const createDoc = (): Y.Doc => new Y.Doc({ gc: false })
 export const textOf = (doc: Y.Doc): Y.Text => doc.getText('text')
 export const notesOf = (doc: Y.Doc): Y.Map<Note> => doc.getMap<Note>('notes')
+/** Facts about the document itself. Today only `owner`, written by the owner's page. */
+export interface OwnerRecord {
+  pub: string // base64 SPKI; it must hash to the document ID, so nobody can claim someone else's document
+  name: string // display name, not verified
+}
+export const metaOf = (doc: Y.Doc): Y.Map<OwnerRecord> => doc.getMap<OwnerRecord>('meta')
 export const noteKey = (note: Pick<Note, 'client' | 'n'>): string => `${note.client}:${note.n}`
 
 /** The characters a note typed, including any deleted since. */
