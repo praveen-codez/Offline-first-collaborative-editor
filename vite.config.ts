@@ -24,5 +24,6 @@ export default defineConfig({
   server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true } } },
   // Two copies of yjs in one page break it.
   resolve: { dedupe: ['yjs'] },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Some tests run hundreds of random stories, which takes a slow computer more than the usual 5 seconds.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
 })

@@ -21,12 +21,17 @@ export class OwnerPolicy {
 
   /** Checks every pick, then says which notes are valid ones. */
   async validPicks(): Promise<CanSettle> {
-    for (const note of [...notesOf(this.doc).values()]) {
-      if (!note.sig) continue
-      const typed = typedText(this.doc, note)
-      const content = JSON.stringify([note, typed])
-      if (this.checked.get(noteKey(note))?.content === content) continue
-      this.checked.set(noteKey(note), { content, valid: await checkPick(this.docId, note, typed) })
+    // More picks can arrive during a check, so go on until none is left. An unchecked one would look fake.
+    for (let found = true; found; ) {
+      found = false
+      for (const note of [...notesOf(this.doc).values()]) {
+        if (!note.sig) continue
+        const typed = typedText(this.doc, note)
+        const content = JSON.stringify([note, typed])
+        if (this.checked.get(noteKey(note))?.content === content) continue
+        found = true
+        this.checked.set(noteKey(note), { content, valid: await checkPick(this.docId, note, typed) })
+      }
     }
     return (note) => !!note.sig && this.checked.get(noteKey(note))?.valid === true
   }

@@ -31,6 +31,8 @@ export class Recorder {
   readonly doc: Y.Doc
   readonly author: string
   isOnline: () => boolean
+  /** False while changes from others are applied but the clashes they cause are not on screen yet. */
+  isAware: () => boolean = () => true
   open: OpenNote | null = null
 
   private readonly storage: NoteStorage | null
@@ -63,6 +65,7 @@ export class Recorder {
     doc.on('beforeTransaction', (tr: Y.Transaction) => {
       if (!isOwnEdit(tr) || this.open) return
       this.open = this.blank()
+      if (!this.isAware()) this.open.unaware = true
       this.justOpened = true
     })
     doc.on('afterTransaction', (tr: Y.Transaction) => {

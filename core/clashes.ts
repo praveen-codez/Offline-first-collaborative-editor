@@ -67,6 +67,12 @@ interface Version extends Range {
   contested: boolean // made inside an open clash, without settling it
 }
 
+/** The text one person stands for in a clash, as the characters it holds. */
+interface OwnVersion {
+  edit: Edit
+  has: (i: number) => boolean
+}
+
 /** What is left of a version after later edits took over parts of it. */
 interface Piece extends Range {
   edit: Edit
@@ -143,12 +149,12 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
         z: joins(right) ? wordEnd(edit, right, 1) : right - 0.5,
       })
     }
-    // Join places that overlap or sit side by side.
+    // Join places that overlap, or that have no character between them.
     places.sort((x, y) => x.a - y.a)
     const joined: Range[] = []
     for (const place of places) {
       const last = joined.at(-1)
-      if (last && place.a <= last.z + 1) last.z = Math.max(last.z, place.z)
+      if (last && Math.ceil(place.a) <= Math.floor(last.z) + 1) last.z = Math.max(last.z, place.z)
       else joined.push({ ...place })
     }
     return joined
@@ -181,7 +187,8 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
       // If this was an open clash when the author edited it, only a settling note replaces everyone's
       // version. Anyone else replaces only their own.
       const open = edit.settles ? [] : overlapping(replaced).filter((group) => isClash(group, (i) => before(edit, i)))
-      const next = open.length && !hasDeletions ? typedBeside(edit, place, open) : null
+      // Someone who could not see the box yet was still typing their own version.
+      const next = open.length && !hasDeletions && !edit.unaware ? typedBeside(edit, place, open) : null
       if (next) {
         // New text next to an open clash is an edit of its own. Without this it would join the clash.
         for (const { version } of replaced) {
@@ -271,12 +278,8 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   return areas.map((area) => {
     for (; at < area.a; at++) if (isLive(at)) from++
     const merged = textIn(area, isLive)
-    const rivals = newestOfEach(withEveryTypist(area, editsToShow(area.pieces)))
-    const shown = rivals.map((edit) => ({
-      author: edit.author,
-      note: noteKey(edit),
-      text: textIn(area, (i) => after(edit, i)),
-    }))
+    const rivals = ownVersions(area, withEveryTypist(area, editsToShow(area.pieces)))
+    const shown = rivals.map(({ edit, has }) => ({ author: edit.author, note: noteKey(edit), text: textIn(area, has) }))
     shown.sort((x, y) => compare(x.author, y.author) || compare(x.note, y.note))
     return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals), emptied: merged ? null : runsIn(area, () => true) }
   })
@@ -295,17 +298,78 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     return all
   }
 
-  function findDuplicates(area: Range, rivals: Edit[]): DeletedRun[] | null {
-    const texts = new Set(rivals.map((edit) => textIn(area, (i) => after(edit, i))))
+  /**
+   * One version for each person: their newest, as typing is sent at every pause. If they had received someone
+   * else's version by then, their screen showed a mix of both. Their own version is what they had before
+   * that, with their later typing and deleting added.
+   */
+  function ownVersions(area: Range, rivals: Edit[]): OwnVersion[] {
+    const newest = rivals.filter((edit) => !rivals.some((other) => other.client === edit.client && other.n > edit.n))
+    const found = newest.map((edit) => {
+      return { edit, has: ownText(area, edit) ?? ((i: number) => after(edit, i)) }
+    })
+    // Every visible character must be in some version, or a pick would delete it without anyone seeing.
+    for (let i = area.a; i <= area.z; i++) {
+      if (!isLive(i) || found.some(({ has }) => has(i))) continue
+      for (const version of found) if (after(version.edit, i)) version.has = (j) => after(version.edit, j)
+    }
+    return found
+  }
+
+  /** What a person's version holds without the others' text, or null if their screen never showed a mix. */
+  function ownText(area: Range, edit: Edit): ((i: number) => boolean) | null {
+    const mixed = (own: Edit) => versions.some((v) => v.edit === own && v.contested && v.a <= area.z && area.a <= v.z)
+    if (!mixed(edit)) return null
+    // Their versions here, newest first, that lead up to this one. Only what they knew then counts.
+    const line = [edit]
+    const earlier = versions
+      .filter((v) => v.edit.client === edit.client && v.edit.n < edit.n && v.a <= area.z && area.a <= v.z)
+      .sort((x, y) => y.edit.n - x.edit.n)
+    for (const { edit: own, replacedBy } of earlier) {
+      if (!mixed(line.at(-1)!)) break
+      const known = replacedBy.filter((by) => by.edit === edit || hadReceived(edit, by.edit))
+      if (known.some((by) => by.edit.client !== edit.client)) continue
+      if (known.length && !known.some((by) => line.includes(by.edit))) continue
+      if (!line.includes(own)) line.push(own)
+    }
+    const base = line.at(-1)!
+    if (base === edit) return null
+
+    const later = edits.filter((other) => other.client === edit.client && other.n > base.n && other.n <= edit.n)
+    const rewrites = later.filter((step) => rewrote(area, step))
+    // Text that others deleted is still theirs if they typed on, but not if they then wrote the place anew.
+    const dropped = (i: number) =>
+      chars[i]!.deletedBy.some((by) => by.client !== edit.client && rewrites.some((step) => hadReceived(step, by) && !typed(step, i)))
+    const held = new Set<number>()
+    for (let i = area.a; i <= area.z; i++) {
+      let there = after(base, i)
+      for (const step of later) there = (there || (line.includes(step) && typed(step, i))) && !chars[i]!.deletedBy.includes(step)
+      if (there && !dropped(i)) held.add(i)
+    }
+    return (i) => held.has(i)
+  }
+
+  /** Whether an edit started a place afresh: it deleted someone else's text there, or found nothing there. */
+  function rewrote(area: Range, step: Edit): boolean {
+    let empty = true
+    for (let i = area.a; i <= area.z; i++) {
+      if (chars[i]!.client !== step.client && chars[i]!.deletedBy.includes(step) && before(step, i)) return true
+      if (before(step, i)) empty = false
+    }
+    return empty
+  }
+
+  function findDuplicates(area: Range, rivals: OwnVersion[]): DeletedRun[] | null {
+    const texts = new Set(rivals.map(({ has }) => textIn(area, has)))
     if (texts.size !== 1) return null
     // Keep the first copy that is still whole. Every device chooses the same one.
-    const whole = (edit: Edit) => {
-      for (let i = area.a; i <= area.z; i++) if (after(edit, i) && !isLive(i)) return false
+    const whole = ({ has }: OwnVersion) => {
+      for (let i = area.a; i <= area.z; i++) if (has(i) && !isLive(i)) return false
       return true
     }
-    const kept = [...rivals].sort((x, y) => x.client - y.client || x.n - y.n).find(whole)
+    const kept = [...rivals].sort((x, y) => x.edit.client - y.edit.client || x.edit.n - y.edit.n).find(whole)
     if (!kept) return null
-    const runs = runsIn(area, (i) => isLive(i) && !after(kept, i))
+    const runs = runsIn(area, (i) => isLive(i) && !kept.has(i))
     return runs.length ? runs : null
   }
 
@@ -385,19 +449,6 @@ function editsToShow(pieces: Piece[]): Edit[] {
   const edits = [...new Set(pieces.map((piece) => piece.edit))]
   return edits.filter(
     (edit) => !pieces.some((p) => p.edit === edit && p.version.replacedBy.some((cut) => edits.includes(cut.edit))),
-  )
-}
-
-/**
- * Typing is sent at every pause, so one phrase can be several edits. The newest contains the earlier ones, so
- * only it is listed. An earlier one stays if its author has since received someone else's version here: then
- * the newer text may be a mix, and the earlier one is the only clean copy of what they wrote.
- */
-function newestOfEach(edits: Edit[]): Edit[] {
-  const sawMore = (newer: Edit, older: Edit) =>
-    edits.some((rival) => rival.client !== older.client && hadReceived(newer, rival) && !hadReceived(older, rival))
-  return edits.filter(
-    (older) => !edits.some((newer) => newer.client === older.client && newer.n > older.n && !sawMore(newer, older)),
   )
 }
 
