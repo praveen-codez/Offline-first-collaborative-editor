@@ -4,10 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Offline editor</title>
+    <script>
+      // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
+      addEventListener('error', (event) => {
+        if (!(event.target instanceof HTMLScriptElement)) return
+        document.getElementById('starting').hidden = false
+        setTimeout(() => location.reload(), 2000)
+      }, true)
+    </script>
     <link rel="stylesheet" href="/web/style.css" />
     <script type="module" src="/web/main.ts"></script>
   </head>
   <body>
+    <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <form id="join" hidden>
       <label for="name">Your name</label>
       <input id="name" required maxlength="40" autocomplete="name" />

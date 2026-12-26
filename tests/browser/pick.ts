@@ -116,12 +116,16 @@ try {
     const open = await Promise.all(everyone.map((page) => page.locator('.agreed, .clash').count()))
     return texts.every((text) => text === once) && open.every((n) => n === 0)
   }
-  // Over the internet this takes a few seconds. It must then stay that way.
+  // Each device looks right for a moment before the other edit reaches it, so it must stay right for 3 seconds.
   const began = Date.now()
-  while (Date.now() - began < 30_000 && !(await settled())) await ravi.waitForTimeout(250)
-  console.log('      settled after', Date.now() - began, 'ms')
-  await ravi.waitForTimeout(1500)
-  const fine = await settled()
+  let since = 0
+  while (Date.now() - began < 40_000 && !(since && Date.now() - since > 3000)) {
+    if (!(await settled())) since = 0
+    else since ||= Date.now()
+    await ravi.waitForTimeout(100)
+  }
+  console.log('      settled after', since - began, 'ms')
+  const fine = !!since && (await settled())
   check('two owner devices still leave one copy', fine, true)
   if (!fine) {
     console.log('      wanted', JSON.stringify(once))

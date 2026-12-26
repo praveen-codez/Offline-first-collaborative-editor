@@ -9,9 +9,14 @@ const checks = new Checks()
 const check = checks.check.bind(checks)
 const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css', html: 'text/html' }
 let release = 1
+let missingScripts = 0 // how many requests for the page's script to answer with 404
 // Serves dist/, with the release number in the page title and in the service worker's list of files.
 const site = http.createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://x').pathname.replace(/\/$/, '/index.html')
+  if (path.startsWith('/assets/') && path.endsWith('.js') && missingScripts-- > 0) {
+    response.writeHead(404).end()
+    return
+  }
   try {
     let body: string | Buffer = await readFile('dist' + path)
     if (path === '/index.html') body = body.toString().replace('<title>', `<title>v${release} `)
@@ -51,6 +56,14 @@ try {
   await page.waitForFunction(() => document.title.startsWith('v3'))
   await page.waitForSelector('.cm-content')
   check('the button moves it on and keeps the text', await page.locator('.cm-content').innerText(), 'my text')
+
+  missingScripts = 2
+  const visitor = await (await browser.newContext()).newPage()
+  visitor.setDefaultTimeout(15_000)
+  await visitor.goto('http://127.0.0.1:8806/')
+  check('a page whose script is missing says so', await visitor.locator('#starting').isVisible(), true)
+  await visitor.waitForSelector('#join:not([hidden])')
+  check('and starts by itself once it is there', await visitor.locator('#starting').isVisible(), false)
 } catch (error) {
   check('no errors', error, 'none')
 } finally {
