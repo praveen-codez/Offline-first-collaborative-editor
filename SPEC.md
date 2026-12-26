@@ -1,6 +1,6 @@
 # Specification: offline-first collaborative editor
 
-For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1. No product code exists yet; `reference/` holds a tested prototype.
+For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1. The product follows it; `reference/` holds a tested prototype.
 
 ## 1. Goal and scope
 
@@ -41,6 +41,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 core/        pure logic, shared by the app, demo and tests
   doc.ts       createDoc, textOf, notesOf, noteKey, typedText
   recorder.ts  Recorder: closeNote, recover, pick
+  history.ts   historyOf: every edit, in order, with typed and removed text
   clashes.ts   findClashes(doc, canSettle)
   policy.ts    OwnerPolicy: who may close a clash
   owner.ts     createOwnerKey, signPick, checkPick, docIdOf
@@ -50,10 +51,15 @@ web/
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
   history.ts   history view
-  demo.ts      10 simulated people
+  demo.ts      demo page: 10 windows, one per simulated person
+  simulation.ts  the 10 people and the simulated network, without a page, so tests can run it
+  ledger.ts    the demo's separate record of every edit, and the "nothing lost" check
+  dom.ts       small page helpers
   main.ts      start-up order (section 7)
 server/
   room.ts      Room Durable Object and the Worker entry
+scripts/
+  backup.ts    runs the last build on a laptop, for the finale
 tests/
 ```
 
@@ -197,6 +203,11 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - Refuse text frames, frames over 1 MB, and changes that cannot be decoded.
 - Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
 - Declare the class under `new_sqlite_classes` in the Wrangler migration.
+
+### 6.6 History
+- Entries follow the notes' `seen` order, so it is the same on every device. No times are shown, because devices' clocks can be wrong.
+- Notes one person made in a row are one entry, as typing is sent at every pause. An entry shows text as its author had it, even if someone typed inside it later.
+- A signed pick is shown as settling a clash, with the versions it replaced. A fake pick is shown as an ordinary edit.
 
 ## 7. Start-up order
 

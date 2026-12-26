@@ -18,10 +18,17 @@
   <body>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <form id="join" hidden>
-      <label for="name">Your name</label>
-      <input id="name" required maxlength="40" autocomplete="name" />
-      <button id="open">Open document</button>
+      <h1>Write together, with or without internet</h1>
+      <p>Up to 10 people can edit one document. When two of you change the same words offline, everyone sees both versions, and the document's owner chooses.</p>
+      <div class="fields">
+        <div>
+          <label for="name">Your name</label>
+          <input id="name" required maxlength="40" autocomplete="name" />
+        </div>
+        <button id="open" class="main">Open document</button>
+      </div>
       <p id="last" hidden><a id="last-link">Continue your last document</a></p>
+      <p><a href="/demo">Watch ten people use it in the demo</a></p>
     </form>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
@@ -29,25 +36,41 @@
       <button id="try-again" type="button">Try again</button>
     </section>
     <main id="app" hidden>
-      <p id="status" role="status"></p>
-      <p>Editing as <strong id="author"></strong> <button id="change-name" type="button">Change name</button>
-        <button id="new-document" type="button">New document</button></p>
-      <p id="clash-count" role="status"></p>
-      <section id="owner" hidden>
-        <p id="owner-text">You are the owner: this device can settle clashes.</p>
-        <p id="spare" hidden>If this browser's data is ever cleared, that ability is lost. Save a spare key file, and keep it private.</p>
-        <button id="back-up" type="button">Save spare owner key</button>
-      </section>
-      <section id="guest" hidden>
-        <p id="guest-text" role="status"></p>
-        <details id="claim">
-          <summary>I am the owner, on another device</summary>
-          <p>On the device where you made this document, choose "Save spare owner key". Then open that file here.</p>
-          <input id="key-file" type="file" accept=".json,application/json" aria-label="Spare owner key file" />
-          <p id="claim-result" role="alert"></p>
-        </details>
-      </section>
-      <div id="editor"></div>
+      <header id="bar">
+        <p id="status" role="status"></p>
+        <button id="copy-link" type="button">Copy link</button>
+      </header>
+      <div class="desk">
+        <div class="sheet">
+          <p id="clash-count" role="status"></p>
+          <div id="editor"></div>
+        </div>
+        <aside class="side" aria-label="About this document">
+          <section>
+            <p>Editing as <strong id="author"></strong></p>
+            <button id="change-name" type="button">Change name</button>
+            <button id="new-document" type="button">New document</button>
+          </section>
+          <section id="owner" hidden>
+            <p id="owner-text">You are the owner: this device can settle clashes.</p>
+            <p id="spare" hidden>If this browser's data is ever cleared, that ability is lost. Save a spare key file, and keep it private.</p>
+            <button id="back-up" type="button">Save spare owner key</button>
+          </section>
+          <section id="guest" hidden>
+            <p id="guest-text" role="status"></p>
+            <details id="claim">
+              <summary>I am the owner, on another device</summary>
+              <p>On the device where you made this document, choose "Save spare owner key". Then open that file here.</p>
+              <input id="key-file" type="file" accept=".json,application/json" aria-label="Spare owner key file" />
+              <p id="claim-result" role="alert"></p>
+            </details>
+          </section>
+          <details id="history">
+            <summary>History of every edit</summary>
+            <ol id="history-list" reversed></ol>
+          </details>
+        </aside>
+      </div>
     </main>
   </body>
 </html>

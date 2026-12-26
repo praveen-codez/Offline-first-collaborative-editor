@@ -25,6 +25,7 @@
     "core",
     "web",
     "tests",
+    "scripts",
     "vite.config.ts"
   ],
   "exclude": [

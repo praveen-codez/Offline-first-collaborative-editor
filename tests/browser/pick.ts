@@ -65,6 +65,17 @@ try {
   check('with the picked version', /7 here$/.test(before) && !/6/.test(before), true)
   console.log('      text is now', JSON.stringify(before))
 
+  // The version that was not picked stays in everyone's history.
+  const newest = async (page: Page) => {
+    await page.click('#history > summary')
+    await page.waitForSelector('#history .settled')
+    return (await page.locator('#history .settled').first().innerText()).replace(/\s+/g, ' ')
+  }
+  const story = await newest(asha)
+  check('history names the owner and the choice', /^Owner settled a clash Chose 7 Replaced /.test(story), true)
+  check('and keeps the version not picked', story.includes('6 (Asha)'), true)
+  check('and is the same for everyone', await newest(ravi), story)
+
   await disagree('X', 'Y')
   await allClash()
   await owner.fill('.clash input', 'their own words')
@@ -163,6 +174,12 @@ try {
   await praveen.click('.clash .version:has-text("(deleted)")')
   await Promise.all([praveen, ichigo].map((page) => page.waitForSelector('.clash', { state: 'detached' })))
   check('and "(deleted)" can be picked', (await textIn(ichigo)).trim(), 'Bankai Zangetsu')
+
+  // The copied link opens the same document.
+  await praveen.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await praveen.click('#copy-link')
+  await praveen.waitForFunction(() => document.getElementById('copy-link')?.textContent === 'Link copied')
+  check('Copy link copies the full link', await praveen.evaluate(() => navigator.clipboard.readText()), praveen.url())
 
   // Typing with pauses is sent in parts, but is still one version.
   await goOffline()

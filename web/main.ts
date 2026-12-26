@@ -7,7 +7,9 @@ import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
+import { element, inkOf, setText, show } from './dom.ts'
 import { createEditor } from './editor.ts'
+import { showHistory } from './history.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -16,18 +18,6 @@ import { keepAppUpToDate } from './update.ts'
 const NAME = 'name'
 const LAST = 'last-document'
 
-const element = <T extends HTMLElement>(id: string): T => {
-  const found = document.getElementById(id)
-  if (!found) throw new Error(`Missing #${id}`)
-  return found as T
-}
-const show = (id: string, visible = true): void => {
-  element(id).hidden = !visible
-}
-/** Screen readers announce every change to these lines, so leave them alone when nothing changed. */
-function setText(id: string, text: string): void {
-  if (element(id).textContent !== text) element(id).textContent = text
-}
 function notice(text: string): void {
   setText('notice-text', text)
   show('notice')
@@ -59,17 +49,20 @@ async function start(author: string): Promise<void> {
 
   show('app')
   setText('author', author)
+  element('author').className = inkOf(author)
   const view = createEditor(element('editor'), doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)))
+  const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
     recorder,
-    policy: new OwnerPolicy(doc, docId),
+    policy,
     owner,
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
       setText('clash-count', countText(found, !!owner))
     },
   })
+  showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
   let loaded = false // true once the server's copy has arrived
   if (owner) {
     announceOwner(doc, owner, author, NOTE)
@@ -86,11 +79,15 @@ async function start(author: string): Promise<void> {
     saving: 'Saving...',
     saved: 'All changes saved',
   }
-  setText('status', statusText.offline)
+  const showStatus = (status: SyncStatus) => {
+    setText('status', statusText[status])
+    element('bar').dataset.status = status
+  }
+  showStatus('offline')
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, {
     onStatus: (status) => {
-      setText('status', statusText[status])
+      showStatus(status)
       if (status !== 'saved' || loaded) return
       loaded = true
       if (!owner) void describeOwner(doc, docId, loaded)
@@ -169,6 +166,17 @@ element('try-again').addEventListener('click', () => location.reload())
 element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)
   location.reload()
+})
+element('copy-link').addEventListener('click', () => {
+  const link = new URL(location.href)
+  link.searchParams.delete('device') // it only means something in this browser
+  navigator.clipboard.writeText(link.href).then(
+    () => {
+      setText('copy-link', 'Link copied')
+      setTimeout(() => setText('copy-link', 'Copy link'), 2000)
+    },
+    () => prompt('Copy this link:', link.href), // the browser refused
+  )
 })
 element('new-document').addEventListener('click', () => {
   history.pushState(null, '', location.pathname + location.search) // the back button returns to this document

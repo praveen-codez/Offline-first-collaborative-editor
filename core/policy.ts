@@ -1,6 +1,6 @@
 // Who may close a clash: today, only the owner. This is the one place that decides it.
 import type * as Y from 'yjs'
-import { findClashes, type Clash } from './clashes.ts'
+import { findClashes, type CanSettle, type Clash } from './clashes.ts'
 import { noteKey, notesOf, typedText } from './doc.ts'
 import { checkPick } from './owner.ts'
 
@@ -16,6 +16,11 @@ export class OwnerPolicy {
   }
 
   async clashes(): Promise<Clash[]> {
+    return findClashes(this.doc, await this.validPicks())
+  }
+
+  /** Checks every pick, then says which notes are valid ones. */
+  async validPicks(): Promise<CanSettle> {
     for (const note of [...notesOf(this.doc).values()]) {
       if (!note.sig) continue
       const typed = typedText(this.doc, note)
@@ -23,6 +28,6 @@ export class OwnerPolicy {
       if (this.checked.get(noteKey(note))?.content === content) continue
       this.checked.set(noteKey(note), { content, valid: await checkPick(this.docId, note, typed) })
     }
-    return findClashes(this.doc, (note) => !!note.sig && this.checked.get(noteKey(note))?.valid === true)
+    return (note) => !!note.sig && this.checked.get(noteKey(note))?.valid === true
   }
 }
