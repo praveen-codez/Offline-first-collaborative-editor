@@ -7,7 +7,9 @@ import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
+import { element, setText, show } from './dom.ts'
 import { createEditor } from './editor.ts'
+import { showHistory } from './history.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -16,18 +18,6 @@ import { keepAppUpToDate } from './update.ts'
 const NAME = 'name'
 const LAST = 'last-document'
 
-const element = <T extends HTMLElement>(id: string): T => {
-  const found = document.getElementById(id)
-  if (!found) throw new Error(`Missing #${id}`)
-  return found as T
-}
-const show = (id: string, visible = true): void => {
-  element(id).hidden = !visible
-}
-/** Screen readers announce every change to these lines, so leave them alone when nothing changed. */
-function setText(id: string, text: string): void {
-  if (element(id).textContent !== text) element(id).textContent = text
-}
 function notice(text: string): void {
   setText('notice-text', text)
   show('notice')
@@ -60,16 +50,18 @@ async function start(author: string): Promise<void> {
   show('app')
   setText('author', author)
   const view = createEditor(element('editor'), doc, owner && ((clash, text) => void clashes.pick(clash, text).catch(console.error)))
+  const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
     recorder,
-    policy: new OwnerPolicy(doc, docId),
+    policy,
     owner,
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
       setText('clash-count', countText(found, !!owner))
     },
   })
+  showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
   let loaded = false // true once the server's copy has arrived
   if (owner) {
     announceOwner(doc, owner, author, NOTE)

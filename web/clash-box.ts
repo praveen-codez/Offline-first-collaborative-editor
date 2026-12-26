@@ -3,6 +3,7 @@ import { EditorState, StateEffect, StateField, type Extension } from '@codemirro
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
+import { make } from './dom.ts'
 
 export type OnPick = (clash: Clash, text: string) => void
 
@@ -108,11 +109,4 @@ class ClashBox extends WidgetType {
     form.append(input, use)
     return form
   }
-}
-
-function make(tag: string, className: string, text = ''): HTMLElement {
-  const element = document.createElement(tag)
-  element.className = className
-  element.textContent = text
-  return element
 }

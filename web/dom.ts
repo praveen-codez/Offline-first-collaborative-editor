@@ -1,0 +1,19 @@
+// Small helpers for building pages. Text only ever goes in as plain text, as names and words come from others.
+export const element = <T extends HTMLElement>(id: string): T => {
+  const found = document.getElementById(id)
+  if (!found) throw new Error(`Missing #${id}`)
+  return found as T
+}
+export const show = (id: string, visible = true): void => {
+  element(id).hidden = !visible
+}
+/** Screen readers announce every change to some lines, so leave them alone when nothing changed. */
+export function setText(id: string, text: string): void {
+  if (element(id).textContent !== text) element(id).textContent = text
+}
+export function make(tag: string, className = '', text = ''): HTMLElement {
+  const created = document.createElement(tag)
+  if (className) created.className = className
+  created.textContent = text
+  return created
+}

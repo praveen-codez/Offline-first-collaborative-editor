@@ -12,12 +12,13 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/ws\//],
         cleanupOutdatedCaches: true,
         // Take over at once: waiting for every tab to close left people on old versions through any number
-        // of reloads. Safe because each page is a single script, so an open page needs nothing more.
+        // of reloads. Safe because a page loads all of its scripts at the start, so an open page needs nothing more.
         skipWaiting: true,
         clientsClaim: true,
       },
     }),
   ],
+  build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html'] } },
   // While developing, run the server with `wrangler dev` on 8787; Vite passes sync traffic to it.
   server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true } } },
   // Two copies of yjs in one page break it.

@@ -22,6 +22,7 @@
       <input id="name" required maxlength="40" autocomplete="name" />
       <button id="open">Open document</button>
       <p id="last" hidden><a id="last-link">Continue your last document</a></p>
+      <p><a href="/demo">See a demo with ten people</a></p>
     </form>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
@@ -48,6 +49,10 @@
         </details>
       </section>
       <div id="editor"></div>
+      <details id="history">
+        <summary>History of every edit</summary>
+        <ol id="history-list" reversed></ol>
+      </details>
     </main>
   </body>
 </html>

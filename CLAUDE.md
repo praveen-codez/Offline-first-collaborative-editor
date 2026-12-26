@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M4 are done and deployed to https://offline-editor.praveencodez.workers.dev. Next is M5, the history view and the demo page. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M5 are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Next is M6, polish and the README. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -24,6 +24,7 @@ From the root:
 - `npm run test:browser`: two windows and a server restart in a real browser. `npm run test:offline`: offline use, reloads, tabs and `?device=`. Set `CHROME` to use one other than Edge (Windows) or Chrome.
 - `npm run test:clash`: the offline "6 and 7" story in three browsers.
 - `npm run test:pick`: owner picks, locked words, matching edits and key backup.
+- `npm run test:demo`: the demo page, its "nothing lost" check, and opening it offline.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Counts can move by one or two for the same seed, because client IDs are random.
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
@@ -43,6 +44,7 @@ From `reference/`:
 - `Recorder` watches local changes and writes the notes. `SyncClient` calls `closeNote()` before it sends or applies anything.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
+- `web/ledger.ts` is the demo's independent record of every edit. It must not rely on the notes it checks.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
 - The server and browser share only `core/protocol` and never exchange clash data.
 

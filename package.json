@@ -20,6 +20,7 @@
     "test:clashes": "node tests/clashes/rounds.ts 40 1 && node tests/clashes/fuzz.ts 60 1 && node tests/clashes/speed.ts",
     "test:clash": "vite build && node tests/browser/clash.ts",
     "test:update": "vite build && node tests/browser/update.ts",
+    "test:demo": "vite build && node tests/browser/demo.ts",
     "test:pick": "vite build && node tests/browser/pick.ts"
   },
   "dependencies": {

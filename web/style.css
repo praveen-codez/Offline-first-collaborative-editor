@@ -8,3 +8,9 @@ body { font: 1rem/1.6 system-ui, sans-serif; max-width: 45rem; margin: 2rem auto
 .clash .none { font-style: italic; }
 .clash input { font: inherit; width: 10rem; }
 .agreed { white-space: pre-wrap; border-bottom: 1px dotted currentColor; }
+.demo { max-width: 80rem; }
+#people { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+.person { border: 1px solid #aaa; padding: 0.5rem; min-width: 0; }
+.person.is-offline { border-style: dashed; }
+.person .cm-content { min-height: 8rem; }
+#history ins, #history del { white-space: pre-wrap; overflow-wrap: anywhere; }
