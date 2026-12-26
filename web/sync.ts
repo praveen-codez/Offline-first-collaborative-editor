@@ -33,6 +33,7 @@ export class SyncClient {
 
   private socket: WebSocket | null = null
   private ready = false // the handshake is finished
+  private caughtUp = false // this connection has delivered what this device lacked
   private stopped = true
   private queue: Uint8Array[] = []
   private readonly unconfirmed = new Set<number>()
@@ -71,6 +72,7 @@ export class SyncClient {
     this.stopped = false
     const socket = new this.Socket(this.url)
     this.socket = socket
+    this.caughtUp = false
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
       if (socket === this.socket) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
@@ -137,6 +139,10 @@ export class SyncClient {
       this.report()
       return
     }
+    // The server can forward a change before it answers our hello. Its answer will include that change. Applied
+    // now, it could delete text while its note still waits for something we lack.
+    if (type === MessageType.change && !this.caughtUp) return
+    if (type === MessageType.missing) this.caughtUp = true
     this.recorder.closeNote() // before applying anything
     if (type === MessageType.missing || type === MessageType.change) Y.applyUpdate(this.doc, data, REMOTE)
     if (type === MessageType.hello) {
