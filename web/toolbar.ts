@@ -71,6 +71,12 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
     box.append(...parts)
     return box
   }
+  /** These stay for people who may only read. */
+  const readingTools = (...parts: HTMLElement[]) => {
+    const box = group(...parts)
+    box.classList.add('reading')
+    return box
+  }
   const letter = (text: string, look: string) => make('span', look, text)
   const toggles = ([['bold', 'B', 'Bold (Ctrl+B)'], ['italic', 'I', 'Italic (Ctrl+I)'], ['underline', 'U', 'Underline (Ctrl+U)'], ['strike', 'S', 'Strikethrough (Ctrl+Shift+X)']] as const).map(
     ([key, face, name]) => button(name, () => toggleText(view, key), letter(face, `f-${key}`), ({ text }) => !!text[key]),
@@ -213,9 +219,9 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
     group(
       choice('Line up text', Object.entries(ALIGNS), (value) => formatLines(view, { align: (value as Align) === 'left' ? null : value }), ({ line }) => line.align ?? 'left'),
       button('Dividing line', () => toggleBlock(view, 'divider'), icon('divider'), ({ line }) => line.block === 'divider'),
-      button('Add a picture', () => chooser.click(), icon('picture'))),
-    group(
-      button('Clear formatting', () => clearFormatting(view), icon('clear')),
+      button('Add a picture', () => chooser.click(), icon('picture')),
+      button('Clear formatting', () => clearFormatting(view), icon('clear'))),
+    readingTools(
       button('Find and replace (Ctrl+F)', () => void openSearchPanel(view), icon('find')),
       button('Save a copy', saveCopy, icon('save'))),
     chooser,
@@ -244,10 +250,10 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
     update: () => {
       const look = lookAt(view)
       for (const state of states) state(look)
-      const chosen = look.picture ? `${look.picture.at} ${look.picture.picture.width} ${look.picture.picture.alt}` : ''
+      const chosen = look.picture && !view.state.readOnly ? `${look.picture.at} ${look.picture.picture.width} ${look.picture.picture.alt}` : ''
       if (chosen !== picture) {
         picture = chosen
-        if (look.picture) {
+        if (chosen && look.picture) {
           const { at, picture: { alt, width } } = look.picture
           const focused = document.activeElement as HTMLElement | null
           open('picture', picturePanel(at, alt, width), true)

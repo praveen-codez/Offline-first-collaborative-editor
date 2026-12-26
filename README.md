@@ -7,13 +7,15 @@ Up to 10 people edit one document with rich text, with or without internet. Made
 
 ## What it does
 
-- Open a link, enter a name and type. There are no accounts.
+- Open a link, enter a name and type, or sign in with Google. Making a document needs sign-in once that is set up.
+- The owner decides who may edit, only read, or not open a document at all, and can appoint co-owners. The server enforces it, and changes show on open pages at once.
+- If someone loses the right to edit while offline, their changes are not lost: the owner sees them and accepts or rejects them.
 - See who is here, their cursors, and their words as they type them.
 - Headings, fonts, sizes, colours, highlighting, lists, checklists, quotes, code, links, pictures, alignment, find and replace, and saving as a web page, Markdown or PDF.
 - Everything works offline, including closing the page and opening it again.
 - After reconnecting, edits that fit together merge by themselves.
 - If people changed the same words without seeing each other's change, and at least one of them was offline, everyone sees each version with its author's name. Nobody's version is silently dropped.
-- Only the document's owner can choose a version, or type a new one. The owner is the browser that made the document.
+- Only the document's owner and co-owners can choose a version, or type a new one.
 - The history lists every edit, including deleted text and versions that were not chosen.
 
 ## Try it in two minutes
@@ -32,8 +34,8 @@ With real devices:
 
 - **Merging** uses Yjs, a CRDT library: every copy that has received the same edits has the same text, in whatever order they arrived.
 - **Clashes** are our own work. Yjs alone would turn "6" and "7" into "67". Each batch of edits carries a note of what its author had seen, so every browser can work out which edits were made without knowledge of each other. No clock times are used.
-- **Ownership** needs no server. A document's ID is a hash of its owner's public key, and each choice is signed with the private key, so any device can check it offline.
-- **The server** only stores changes and passes them on. It never merges by rule or picks a version.
+- **Ownership** can be checked by any device, even offline. A document's ID is a hash of its owner's public key, and each choice is signed. Co-owners sign with their own device's key, which the server vouches for and the owner key vouches for the server.
+- **The server** stores changes, passes them on to those who may read them, and refuses the rest. It never merges by rule or picks a version.
 
 `SPEC.md` describes the design in full.
 
@@ -52,15 +54,26 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 |---|---|
 | `npm test` | Unit tests, then random runs of the clash finder |
 | `npm run check` | Type check |
+| `npm run test:access` | Sign-in and roles, against the server itself |
 | `npm run test:demo` | The demo page in a real browser |
 | `npm run backup` | Runs the last build on a laptop with no internet |
 
 The browser tests use an installed Edge on Windows, or Chrome elsewhere. `CLAUDE.md` lists the other tests.
 
+### Google sign-in
+
+Without these two secrets the site works, but only with guests:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), make an OAuth client of type "Web application" with the redirect address `https://<your site>/auth/callback`.
+2. Run `npx wrangler secret put GOOGLE_CLIENT_ID`, then `npx wrangler secret put GOOGLE_CLIENT_SECRET`, and paste each value when asked.
+
 ## Known limits
 
-- Anyone with the link can read and edit the document, and names are not verified.
-- If the owner's browser data is cleared and no spare key was saved, clashes in that document can no longer be settled.
+- At first anyone with the link can edit. While that is so, someone the owner removed can come back as a new guest.
+- Someone who loses access keeps the text that was already on their device, and a viewer can copy what they read.
+- Names in the history come from each person's page and are not verified.
+- Invitations are not emailed. The owner sends the link.
+- A guest who owns a document should save the spare key. If their browser data is cleared without it, its clashes can no longer be settled.
 - Two people who are both online and type in the same word within the same second can still get mixed text. They see it at once and can fix it.
 - If two people format the same words differently while offline, one format wins without asking. Words are never lost this way.
 - There are no tables. Pictures are shrunk to about 200 KB each, and a document stops taking them at 8 MB.

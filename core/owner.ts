@@ -1,12 +1,18 @@
 // Owner key: create, sign, check. Uses only Web Crypto, so it runs in browsers, Workers and Node.
 import type * as Y from 'yjs'
-import { metaOf, type Note } from './doc.ts'
+import { metaOf, type Grant, type Note } from './doc.ts'
 
-export interface Owner {
+export interface KeyPair {
   priv: CryptoKey
   pub: string // base64 SPKI
-  docId: string
 }
+/** What it takes to settle clashes in a document: the owner key, or a device's own key with a grant. */
+export interface Signer extends KeyPair {
+  docId: string
+  grant?: Grant
+}
+/** The holder of the owner key. */
+export type Owner = Signer
 
 const KEY = { name: 'ECDSA', namedCurve: 'P-256' }
 const SIGNATURE = { name: 'ECDSA', hash: 'SHA-256' }
@@ -20,10 +26,52 @@ export async function docIdOf(pub: string): Promise<string> {
   return [...hash.slice(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+export async function createKey(): Promise<KeyPair> {
+  // The casts are for Cloudflare's types, which do not work out the result from the arguments.
+  const pair = (await crypto.subtle.generateKey(KEY, true, ['sign', 'verify'])) as CryptoKeyPair
+  return { priv: pair.privateKey, pub: toBase64((await crypto.subtle.exportKey('spki', pair.publicKey)) as ArrayBuffer) }
+}
 export async function createOwnerKey(): Promise<Owner> {
-  const pair = await crypto.subtle.generateKey(KEY, true, ['sign', 'verify'])
-  const pub = toBase64(await crypto.subtle.exportKey('spki', pair.publicKey))
-  return { priv: pair.privateKey, pub, docId: await docIdOf(pub) }
+  const key = await createKey()
+  return { ...key, docId: await docIdOf(key.pub) }
+}
+export const exportPrivate = async (key: CryptoKey): Promise<string> => toBase64((await crypto.subtle.exportKey('pkcs8', key)) as ArrayBuffer)
+export const importPrivate = (text: string): Promise<CryptoKey> => crypto.subtle.importKey('pkcs8', fromBase64(text), KEY, true, ['sign'])
+
+const bytesOf = (fields: unknown[]) => new TextEncoder().encode(JSON.stringify(fields))
+async function sign(key: CryptoKey, fields: unknown[]): Promise<string> {
+  return toBase64(await crypto.subtle.sign(SIGNATURE, key, bytesOf(fields)))
+}
+/** False if anything is wrong, including a damaged key. */
+async function verify(pub: string, signature: string, fields: unknown[]): Promise<boolean> {
+  try {
+    const key = await crypto.subtle.importKey('spki', fromBase64(pub), KEY, false, ['verify'])
+    return await crypto.subtle.verify(SIGNATURE, key, fromBase64(signature), bytesOf(fields))
+  } catch {
+    return false
+  }
+}
+const isOwnerKey = async (pub: string, docId: string): Promise<boolean> => (await docIdOf(pub).catch(() => '')) === docId
+
+/* Proof for the server that an account holds the owner key, and the owner key's permission for the room. */
+const claimOf = (docId: string, user: string) => ['own-v1', docId, user]
+const roomOf = (docId: string, room: string) => ['room-v1', docId, room]
+const deviceOf = (docId: string, pub: string, user: string) => ['grant-v1', docId, pub, user]
+
+export async function signClaim({ priv, docId }: Owner, user: string, room: string): Promise<{ sig: string; roomSig: string }> {
+  return { sig: await sign(priv, claimOf(docId, user)), roomSig: await sign(priv, roomOf(docId, room)) }
+}
+export async function checkClaim(docId: string, user: string, room: string, claim: { pub: string; sig: string; roomSig: string }): Promise<boolean> {
+  if (!(await isOwnerKey(claim.pub, docId))) return false
+  return (await verify(claim.pub, claim.sig, claimOf(docId, user))) && (await verify(claim.pub, claim.roomSig, roomOf(docId, room)))
+}
+
+/** The room lets one of a person's devices settle clashes. */
+export async function signGrant(room: KeyPair, owner: string, roomSig: string, docId: string, device: string, user: string): Promise<Grant> {
+  return { owner, room: room.pub, roomSig, user, sig: await sign(room.priv, deviceOf(docId, device, user)) }
+}
+export async function checkGrant(docId: string, device: string, { owner, room, roomSig, user, sig }: Grant): Promise<boolean> {
+  return (await isOwnerKey(owner, docId)) && (await verify(owner, roomSig, roomOf(docId, room))) && (await verify(room, sig, deviceOf(docId, device, user)))
 }
 
 /** Tells everyone who the owner is. `origin` must be one the recorder ignores, as this is not an edit. */
@@ -45,7 +93,7 @@ export async function ownerName(doc: Y.Doc, docId: string): Promise<string | nul
 
 /** The owner's backup file. Whoever has it can settle clashes in this document. */
 export async function exportOwner(owner: Owner): Promise<string> {
-  const priv = toBase64(await crypto.subtle.exportKey('pkcs8', owner.priv))
+  const priv = await exportPrivate(owner.priv)
   return JSON.stringify({ version: 1, docId: owner.docId, pub: owner.pub, priv }, null, 2)
 }
 
@@ -55,11 +103,8 @@ export async function importOwner(backup: string, docId: string): Promise<Owner 
     const { version, pub, priv } = JSON.parse(backup) as Record<string, unknown>
     if (version !== 1 || typeof pub !== 'string' || typeof priv !== 'string') return null
     if ((await docIdOf(pub)) !== docId) return null
-    const signing = await crypto.subtle.importKey('pkcs8', fromBase64(priv), KEY, true, ['sign'])
-    const checking = await crypto.subtle.importKey('spki', fromBase64(pub), KEY, false, ['verify'])
-    const sample = new TextEncoder().encode(docId)
-    const signature = await crypto.subtle.sign(SIGNATURE, signing, sample)
-    if (!(await crypto.subtle.verify(SIGNATURE, checking, signature, sample))) return null
+    const signing = await importPrivate(priv)
+    if (!(await verify(pub, await sign(signing, [docId]), [docId]))) return null // someone else's private key
     return { priv: signing, pub, docId }
   } catch {
     return null
@@ -67,26 +112,20 @@ export async function importOwner(backup: string, docId: string): Promise<Owner 
 }
 
 /** Every field a pick claims, in a fixed order. Changing this order breaks every existing signature. */
-function payload(docId: string, note: Note, typed: string): Uint8Array<ArrayBuffer> {
+function payload(docId: string, note: Note, typed: string): unknown[] {
   const { author, client, n, seen, from, to, sv, dels, online } = note
-  const fields = ['pick-v1', docId, author, client, n, pairs(seen), from, to, pairs(sv), dels, online, typed]
-  return new TextEncoder().encode(JSON.stringify(fields))
+  return ['pick-v1', docId, author, client, n, pairs(seen), from, to, pairs(sv), dels, online, typed]
 }
 const pairs = (counts: Record<string, number>) =>
   Object.keys(counts)
     .sort()
     .map((key) => [key, counts[key]])
 
-export async function signPick(owner: Owner, note: Note, typed: string): Promise<string> {
-  return toBase64(await crypto.subtle.sign(SIGNATURE, owner.priv, payload(owner.docId, note, typed)))
-}
+export const signPick = (signer: Signer, note: Note, typed: string): Promise<string> => sign(signer.priv, payload(signer.docId, note, typed))
 
 export async function checkPick(docId: string, note: Note, typed: string): Promise<boolean> {
-  try {
-    if (!note.sig || !note.pub || (await docIdOf(note.pub)) !== docId) return false
-    const key = await crypto.subtle.importKey('spki', fromBase64(note.pub), KEY, false, ['verify'])
-    return await crypto.subtle.verify(SIGNATURE, key, fromBase64(note.sig), payload(docId, note, typed))
-  } catch {
-    return false // damaged key or signature
-  }
+  const { sig, pub, grant } = note
+  if (!sig || !pub) return false
+  if (!(await isOwnerKey(pub, docId)) && !(grant && (await checkGrant(docId, pub, grant).catch(() => false)))) return false
+  return verify(pub, sig, payload(docId, note, typed))
 }

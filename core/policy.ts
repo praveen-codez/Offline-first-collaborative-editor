@@ -1,4 +1,5 @@
-// Who may close a clash: today, only the owner. This is the one place that decides it.
+// Who may close a clash: the owner, and people the server has vouched for on the owner's behalf. This is the one
+// place that decides it.
 import type * as Y from 'yjs'
 import { findClashes, type CanSettle, type Clash } from './clashes.ts'
 import { noteKey, notesOf, typedText } from './doc.ts'

@@ -140,7 +140,7 @@ class Bot {
     })
     this.policy = new OwnerPolicy(doc, key.docId)
     this.shown = []
-    this.watch = watchClashes({ doc, recorder: this.recorder, policy: this.policy, owner: this.owner, onChange: (found) => alive.value && (this.shown = found) })
+    this.watch = watchClashes({ doc, recorder: this.recorder, policy: this.policy, signer: () => this.owner, onChange: (found) => alive.value && (this.shown = found) })
     const bot = this
     this.sync = new SyncClient(doc, this.recorder, url, {
       Socket: class extends BadSocket { constructor(address: string) { super(address); bot.socket = this; bot.cutOff = false } } as unknown as new (url: string) => WebSocket,

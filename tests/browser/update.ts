@@ -45,7 +45,7 @@ try {
   check('an untouched page moves to the new version', await version(page), 'v2')
 
   await page.fill('#name', 'Asha')
-  await page.click('#join button')
+  await page.click('#open')
   await page.locator('.cm-content').click()
   await page.keyboard.type('my text')
   release = 3

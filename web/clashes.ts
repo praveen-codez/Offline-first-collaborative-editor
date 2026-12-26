@@ -1,7 +1,7 @@
-// Keeps the list of clashes up to date, and lets the owner's page tidy up versions that are the same.
+// Keeps the list of clashes up to date, and lets a page that may settle clashes tidy up versions that are the same.
 import type * as Y from 'yjs'
 import type { Clash } from '../core/clashes.ts'
-import type { Owner } from '../core/owner.ts'
+import type { Signer } from '../core/owner.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder } from '../core/recorder.ts'
 import { REMOTE } from './sync.ts'
@@ -12,13 +12,14 @@ export interface ClashWatchOptions {
   doc: Y.Doc
   recorder: Recorder
   policy: OwnerPolicy
-  owner: Owner | null
+  signer: () => Signer | null // null: this person may not settle clashes
   onChange: (clashes: Clash[]) => void
 }
 
 /** Looks again shortly after a note closes or a remote change arrives, and never in the middle of an edit. */
-export function watchClashes({ doc, recorder, policy, owner, onChange }: ClashWatchOptions): {
+export function watchClashes({ doc, recorder, policy, signer, onChange }: ClashWatchOptions): {
   pick: (clash: Clash, text: string) => Promise<boolean>
+  look: () => void
 } {
   let timer: ReturnType<typeof setTimeout> | undefined
   let latest = 0
@@ -31,8 +32,9 @@ export function watchClashes({ doc, recorder, policy, owner, onChange }: ClashWa
     if (turn !== latest || recorder.open) return
     onChange(clashes)
     aware = true
-    const same = owner && clashes.find((clash) => clash.duplicates)
-    if (same) await recorder.removeDuplicates(() => find(same), owner)
+    const key = signer()
+    const same = key && clashes.find((clash) => clash.duplicates)
+    if (same) await recorder.removeDuplicates(() => find(same), key)
   }
   /** The same clash as it is now, or nothing if it has changed since it was shown. */
   const find = async (shown: Clash) => (await policy.clashes()).find((clash) => idOf(clash) === idOf(shown))
@@ -47,10 +49,12 @@ export function watchClashes({ doc, recorder, policy, owner, onChange }: ClashWa
   soon()
   return {
     pick: async (clash, text) => {
-      const done = !!owner && (await recorder.pick(() => find(clash), text, owner))
+      const key = signer()
+      const done = !!key && (await recorder.pick(() => find(clash), text, key))
       soon()
       return done
     },
+    look: soon,
   }
 }
 

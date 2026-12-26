@@ -24,12 +24,14 @@ a { color: inherit; text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid #2f6bff; outline-offset: 2px; }
 
 button, input { font: inherit; color: inherit; }
-button { min-height: 2.75rem; padding: 0.4rem 0.9rem; border: 1px solid var(--text); border-radius: 0.3rem; background: var(--sheet); cursor: pointer; }
-button:hover { background: #eef3f8; }
+button, .button { min-height: 2.75rem; padding: 0.4rem 0.9rem; border: 1px solid var(--text); border-radius: 0.3rem; background: var(--sheet); cursor: pointer; }
+button:hover, .button:hover { background: #eef3f8; }
+.button { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+.button svg { width: 1.25rem; height: 1.25rem; }
 button:disabled { opacity: 0.55; cursor: default; }
 .main { background: var(--text); color: #fff; }
 .main:hover { background: #2b3c63; }
-input:not([type]), input[type='text'] { min-height: 2.75rem; padding: 0.4rem 0.7rem; border: 1px solid var(--quiet); border-radius: 0.3rem; background: #fff; }
+input:not([type]), input[type='text'], input[type='email'] { min-height: 2.75rem; padding: 0.4rem 0.7rem; border: 1px solid var(--quiet); border-radius: 0.3rem; background: #fff; }
 summary { cursor: pointer; padding: 0.4rem 0; }
 
 /* Each person writes in one ink everywhere. Names are always shown too. */
@@ -50,6 +52,8 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 #join .fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
 #join .fields > div { flex: 1 1 14rem; display: grid; gap: 0.25rem; }
 #join input { width: 100%; }
+#sign-in { display: grid; gap: 0.75rem; justify-items: start; }
+#signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
 #starting, #update, #notice { margin: 1rem auto; max-width: 46rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--text); border-radius: 0.3rem; }
 #notice p { margin-bottom: 0.6rem; }
 
@@ -106,6 +110,42 @@ summary { cursor: pointer; padding: 0.4rem 0; }
   #tools button { min-width: 2.75rem; min-height: 2.75rem; }
   #tools select { min-height: 2.75rem; }
 }
+/* What this person may do, and offline changes waiting for the owner */
+#banner, #proposals section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: #e8eef6; border-left: 4px solid var(--text); border-radius: 0.2rem; }
+#banner p, #proposals section > p { flex: 1 1 22rem; }
+#proposals strong { color: var(--ink); }
+.preview { flex-basis: 100%; }
+.preview ul { margin: 0 0 0.75rem; padding: 0; list-style: none; display: grid; gap: 0.5rem; max-height: 40vh; overflow-y: auto; }
+.preview li { overflow-wrap: anywhere; }
+.preview ins, .preview del { white-space: pre-wrap; background: #fff; padding: 0 0.2rem; }
+.preview ins { text-decoration: none; }
+.preview .offline { padding: 0 0.35rem; background: var(--offline); border-radius: 0.2rem; }
+.preview button + button { margin-left: 0.5rem; }
+
+/* People and roles */
+#people-window { width: min(38rem, 100vw - 1.5rem); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid var(--text); border-radius: 0.3rem; color: var(--text); }
+#people-window::backdrop { background: rgb(23 35 63 / 0.55); }
+#people-window header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: var(--sheet); border-bottom: 1px solid var(--line); }
+#people-window h3 { margin: 0; font-size: 1rem; }
+#people-offline { padding: 1.25rem; }
+#people-online { display: grid; }
+#people-online > * { display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem; justify-items: start; }
+#people-online > * + * { border-top: 1px solid var(--line); }
+.owner-card { background: #e8eef6; }
+#owner-name, #everyone strong { color: var(--ink, inherit); }
+#owner-email, #everyone .details, #rules-note, #invite-result { color: var(--quiet); }
+#rules-note:empty, #invite-result:empty, #your-role:empty { display: none; }
+#people-window select { min-height: 2.75rem; max-width: 100%; padding: 0.3rem 0.5rem; border: 1px solid var(--quiet); border-radius: 0.3rem; background: #fff; font: inherit; color: inherit; }
+#guests-row { display: flex; gap: 0.5rem; align-items: center; }
+#guests-row input { width: 1.25rem; height: 1.25rem; accent-color: var(--text); }
+#invite .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
+#invite input { flex: 1 1 14rem; min-width: 0; }
+#everyone { width: 100%; margin: 0; padding: 0; list-style: none; }
+#everyone li { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: center; padding: 0.55rem 0; }
+#everyone li + li { border-top: 1px solid var(--line); }
+#everyone .about { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
+#everyone .details { font-size: 0.9rem; }
+
 #count { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--quiet); }
 .print-frame { position: fixed; width: 0; height: 0; border: 0; }
 
@@ -149,6 +189,10 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 .side { display: grid; gap: 1.5rem; align-content: start; }
 .side section { display: grid; gap: 0.6rem; justify-items: start; }
 .side input[type='file'] { max-width: 100%; }
+#backup-part { display: grid; gap: 0.6rem; justify-items: start; }
+#account:empty { display: none; }
+#tools.view-only .group:not(.reading) { display: none; }
+#tools.view-only .reading { border: 0; padding: 0; }
 #guest details p { margin-bottom: 0.6rem; }
 
 /* A clash: every version side by side, each on its own slip in its author's ink. */
@@ -191,7 +235,7 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 #proof { max-width: 48rem; }
 #problems { margin: 0; }
 #problems:empty { display: none; }
-#people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.demo #people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-bottom: 2rem; }
 .person { min-width: 0; display: flex; flex-direction: column; background: var(--sheet); border-radius: 0.2rem; box-shadow: 0 0 0 1px var(--line); }
 .person header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--line); }
 .person h2 { color: var(--ink); }
@@ -204,6 +248,6 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 .person .page { flex: 1; font-size: 0.95rem; }
 .person .cm-content { min-height: 10rem; padding: 0.75rem; }
 @media (min-width: 72rem) {
-  #people { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .demo #people { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .person:first-child { grid-column: span 3; } /* the owner chooses, so needs room */
 }

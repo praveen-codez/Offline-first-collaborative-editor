@@ -8,12 +8,14 @@ export class LocalServer {
   readonly port: number
   output = ''
   private readonly entry: string | undefined
+  private readonly settings: Record<string, string>
   private readonly state = mkdtempSync(join(tmpdir(), 'editor-test-'))
   private process: ChildProcess | undefined
 
-  constructor(port: number, entry?: string) {
+  constructor(port: number, entry?: string, settings: Record<string, string> = {}) {
     this.port = port
     this.entry = entry
+    this.settings = settings
     process.on('exit', () => this.stop())
   }
   get site(): string {
@@ -27,6 +29,7 @@ export class LocalServer {
     const args = ['node_modules/wrangler/bin/wrangler.js', 'dev', ...(this.entry ? [this.entry] : [])]
     args.push('--config', 'wrangler.jsonc', '--local', '--persist-to', this.state)
     args.push('--port', String(this.port), '--inspector-port', String(this.port + 1000)) // so tests can run side by side
+    for (const [name, value] of Object.entries(this.settings)) args.push('--var', `${name}:${value}`)
     const server = spawn(process.execPath, args, {
       env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' },
       detached: process.platform !== 'win32',

@@ -1,23 +1,29 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
 import type * as Y from 'yjs'
 import type { Clash } from '../core/clashes.ts'
-import { createDoc, metaOf } from '../core/doc.ts'
+import { createDoc, metaOf, textOf } from '../core/doc.ts'
 import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
-import { setClashes } from './clash-box.ts'
+import { canRead, canSettle } from '../core/roles.ts'
+import { Access } from './access.ts'
+import { setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
-import { createEditor } from './editor.ts'
-import { PresenceClient } from './presence.ts'
+import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
+import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
+import { peoplePanel } from './people.ts'
+import { PresenceClient } from './presence.ts'
+import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
 const LAST = 'last-document'
+const session = new Session()
 
 function notice(text: string): void {
   setText('notice-text', text)
@@ -53,55 +59,128 @@ async function start(author: string): Promise<void> {
   element('author').className = inkOf(author)
   const presence = new PresenceClient(doc, author)
   presence.watch(() => showPeople(presence))
-  const onPick = owner && ((clash: Clash, text: string) => void clashes.pick(clash, text).catch(console.error))
-  const view = createEditor(element('editor'), doc, { onPick, presence, toolbar: true })
+  const access = new Access({
+    docId,
+    ownerKey: owner,
+    opened: textOf(doc).length > 0,
+    ask: (ask) => sync.ask(ask),
+    mayClaim: () => !(session.account.google && session.account.user?.guest !== false),
+    onChange: () => applyAccess(),
+  })
+  await access.load()
+
+  const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).catch(console.error)
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, toolbar: true })
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
     recorder,
     policy,
-    owner,
+    signer: () => access.signer,
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
-      setText('clash-count', countText(found, !!owner))
+      setText('clash-count', countText(found, !!access.signer))
     },
   })
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
-  let loaded = false // true once the server's copy has arrived
   if (owner) {
     announceOwner(doc, owner, author, NOTE)
-    showOwner(owner)
-  } else {
-    offerKeyFile(docId)
-    const describe = () => void describeOwner(doc, docId, loaded)
-    metaOf(doc).observe(describe)
-    describe()
-  }
+    offerBackup(owner)
+  } else offerKeyFile(docId)
+  let loaded = false // true once the server's copy has arrived
+  const describe = () => void describeOwner(doc, docId, access, !!owner, loaded).catch(console.error)
+  metaOf(doc).observe(describe)
 
-  const statusText: Record<SyncStatus, string> = {
-    offline: stored ? 'Offline, saved on this device' : 'Offline, not saved',
-    saving: 'Saving...',
-    saved: 'All changes saved',
-  }
-  const showStatus = (status: SyncStatus) => {
-    setText('status', statusText[status])
-    element('bar').dataset.status = status
-  }
-  showStatus('offline')
-  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}`, {
-    presence,
-    onStatus: (status) => {
-      showStatus(status)
-      if (status !== 'saved' || loaded) return
-      loaded = true
-      if (!owner) void describeOwner(doc, docId, loaded)
+  const panel = peoplePanel(access, (ask) => sync.ask(ask), () => session.account.google)
+  const notes = messages({
+    doc,
+    access,
+    ask: (ask) => sync.ask(ask),
+    signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.signInLink(docId) : null),
+    startAgain: async () => {
+      await stored?.forget() // first: a copy that stayed would be sent again
+      sync.ask({ ask: 'seen' })
+      location.reload()
     },
   })
+  let picking = false
+  /** Makes the whole page match what this person may do. */
+  function applyAccess(): void {
+    setEditable(view, access.mayWrite)
+    element('tools').classList.toggle('view-only', !access.mayWrite)
+    if (picking !== !!access.signer) {
+      picking = !!access.signer
+      setPicker(view, picking ? onPick : null)
+      clashes.look()
+    }
+    if (access.state) {
+      presence.names = new Map(access.state.here.map(({ connection, name }) => [connection, name]))
+      sync.setHeld(!canRead(access.state.you.role))
+      void renewSession(access.state.you.id)
+    }
+    // Text already on this device stays readable, but an empty page would look like an empty document.
+    const readable = access.mayRead || textOf(doc).length > 0
+    for (const id of ['editor', 'tools', 'count']) show(id, readable)
+    describe()
+    panel.update()
+    notes.update()
+    showStatus(status)
+  }
+
+  const statusText = (now: SyncStatus): string => {
+    if (now === 'held') return 'No access'
+    if (now === 'offline') return stored ? 'Offline, saved on this device' : 'Offline, not saved'
+    if (!access.mayWrite) return 'View only'
+    return now === 'saving' ? 'Saving...' : 'All changes saved'
+  }
+  let status: SyncStatus = 'offline'
+  function showStatus(now: SyncStatus): void {
+    status = now
+    setText('status', statusText(now))
+    element('bar').dataset.status = now
+  }
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+  const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}${location.search}`, {
+    presence,
+    prepare: () => session.ensure(author),
+    onServer: (message) => access.receive(message),
+    onProposal: (change) => notes.preview(change),
+    onStatus: (now) => {
+      showStatus(now)
+      if (now !== 'saved' || loaded) return
+      loaded = true
+      describe()
+    },
+  })
+  /** The server did not recognise this browser, for example because its cookies were cleared. */
+  let renewed = false
+  async function renewSession(known: string | null): Promise<void> {
+    const { user } = session.account
+    if (known || !user || renewed) return
+    renewed = true // once is enough: a browser that refuses cookies must not go round in circles
+    session.forget()
+    if (user.guest) {
+      sync.disconnect()
+      sync.connect() // as a new guest
+    } else notice('You have been signed out. Sign in again to use your own access to this document.')
+    showAccount(docId)
+  }
+  applyAccess()
+  showAccount(docId)
   addEventListener('offline', () => sync.networkLost())
   addEventListener('online', () => sync.networkBack())
   sync.connect()
   view.focus()
+}
+
+/** Who this person is to the server, beside the text. */
+function showAccount(docId: string | null): void {
+  const { user, google } = session.account
+  const signedIn = !!user && !user.guest
+  setText('account', signedIn ? `Signed in as ${user.email}` : google ? 'You are a guest.' : '')
+  show('sign-out', signedIn)
+  show('account-sign-in', google && !signedIn)
+  element<HTMLAnchorElement>('account-sign-in').href = session.signInLink(docId)
 }
 
 /** Who else has the document open now. */
@@ -112,15 +191,15 @@ function showPeople(presence: PresenceClient): void {
   element('people').replaceChildren(...names.map((name) => make('li', inkOf(name), name)))
 }
 
-function countText(clashes: Clash[], isOwner: boolean): string {
+function countText(clashes: Clash[], maySettle: boolean): string {
   const count = clashes.filter((clash) => !clash.duplicates).length
   if (!count) return ''
   const places = count === 1 ? '1 place' : `${count} places`
-  return `${places} where people wrote different things. ${isOwner ? 'Choose a version.' : 'The owner will choose.'}`
+  return `${places} where people wrote different things. ${maySettle ? 'Choose a version.' : 'The owner will choose.'}`
 }
 
-function showOwner(owner: KeptOwner): void {
-  show('owner')
+/** Without an account, the owner key in this browser is the only thing that makes someone the owner. */
+function offerBackup(owner: KeptOwner): void {
   show('spare', !owner.backedUp)
   element('back-up').addEventListener('click', () => {
     backUp(owner).then(
@@ -130,17 +209,24 @@ function showOwner(owner: KeptOwner): void {
   })
 }
 
-/** Tells everyone else who can settle clashes, or that nobody can. */
-async function describeOwner(doc: Y.Doc, docId: string, loaded: boolean): Promise<void> {
-  const name = await ownerName(doc, docId)
-  if (name !== null) setText('guest-text', `Owner: ${name}. Only the owner can settle clashes.`)
+/** Says who can settle clashes, or that nobody can. */
+async function describeOwner(doc: Y.Doc, docId: string, access: Access, hasKey: boolean, loaded: boolean): Promise<void> {
+  const name = access.ownerName ?? (await ownerName(doc, docId))
+  const { role } = access
+  const settles = hasKey || (!!role && canSettle(role))
+  const hasAccount = session.account.user?.guest === false
+  show('owner', settles)
+  show('guest', !settles)
+  show('backup-part', hasKey && !hasAccount)
+  show('claim', !session.account.google)
+  setText('owner-text', role === 'coowner' ? `You are a co-owner. The owner is ${name}.` : hasAccount ? 'You are the owner, on every device where you sign in.' : 'You are the owner: this device can settle clashes.')
+  if (name !== null) setText('guest-text', `Owner: ${name}. Only the owner and co-owners can settle clashes.`)
   else if (loaded) {
     setText('guest-text', 'No owner found yet. If you made this document, open it on the device you made it on. If that device shows this message too, the document has no owner and its clashes cannot be settled. Choose "New document" to start one that you own.')
   }
 }
 
 function offerKeyFile(docId: string): void {
-  show('guest')
   const input = element<HTMLInputElement>('key-file')
   input.addEventListener('change', async () => {
     const file = input.files?.[0]
@@ -157,9 +243,19 @@ const run = (author: string) =>
     notice('The document could not be opened.')
   })
 
-function askName(): void {
-  element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? ''
-  if (!linkedDocument()) {
+async function askName(): Promise<void> {
+  const { user, google } = await session.refresh(3000)
+  const linked = linkedDocument()
+  const signedIn = !!user && !user.guest
+  element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
+  show('signed-in', signedIn)
+  setText('signed-in-email', user?.email ?? '')
+  show('sign-in', google && !signedIn)
+  element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked)
+  // A document has to belong to someone who can be found again, so guests can open one but not make one.
+  setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
+  show('name-fields', !!linked || !google || signedIn)
+  if (!linked) {
     setText('open', 'New document')
     const last = localStore.getItem(LAST)
     element<HTMLAnchorElement>('last-link').href = `#${last}`
@@ -180,6 +276,12 @@ element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)
   location.reload()
 })
+for (const id of ['sign-out', 'sign-out-first']) {
+  element(id).addEventListener('click', () => {
+    localStore.removeItem(NAME)
+    session.signOut().then(() => location.reload(), () => notice('You can only sign out while you are online.'))
+  })
+}
 element('copy-link').addEventListener('click', () => {
   const link = new URL(location.href)
   link.searchParams.delete('device') // it only means something in this browser
@@ -201,7 +303,22 @@ addEventListener('hashchange', () => location.reload())
 
 if (import.meta.env.PROD) keepAppUpToDate(() => show('update'))
 
-const known = localStore.getItem(NAME)
-if (!window.isSecureContext) notice('This page needs https:// or localhost to work.')
-else if (known && linkedDocument()) void run(known)
-else askName()
+async function open(): Promise<void> {
+  if (!window.isSecureContext) return notice('This page needs https:// or localhost to work.')
+  // Coming back from Google.
+  const address = new URL(location.href)
+  const signIn = address.searchParams.get('sign-in')
+  if (signIn) {
+    address.searchParams.delete('sign-in')
+    history.replaceState(null, '', address)
+    if (signIn !== 'done') notice('You could not be signed in. Please try again.')
+    else {
+      const { user } = await session.refresh()
+      if (user) localStore.setItem(NAME, user.name)
+    }
+  }
+  const known = localStore.getItem(NAME)
+  if (known && linkedDocument()) return run(known)
+  await askName()
+}
+void open()

@@ -19,7 +19,7 @@ export function showHistory(panel: HTMLDetailsElement, list: HTMLElement, doc: Y
     const settles = await policy.validPicks()
     if (turn !== latest) return
     const entries = historyOf(doc, settles).reverse()
-    const rows = entries.slice(0, limit).map(row)
+    const rows = entries.slice(0, limit).map(describeEdit)
     if (!entries.length) rows.push(make('li', '', 'Nothing has been typed yet.'))
     if (entries.length > limit) {
       const more = make('button', '', `Show all ${entries.length} edits`)
@@ -41,7 +41,7 @@ export function showHistory(panel: HTMLDetailsElement, list: HTMLElement, doc: Y
   doc.on('update', soon)
 }
 
-function row({ author, online, settled, formatted, typed, removed }: HistoryEntry): HTMLElement {
+export function describeEdit({ author, online, settled, formatted, typed, removed }: HistoryEntry): HTMLElement {
   const item = make('li', settled ? 'edit settled' : 'edit')
   const heading = make('p', 'who')
   heading.append(make('strong', inkOf(author), author))

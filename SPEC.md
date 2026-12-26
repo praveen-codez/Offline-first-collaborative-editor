@@ -5,18 +5,19 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 ## 1. Goal and scope
 
 **Must do**
-- Open a document from a link, enter a name, and type. No account.
+- Open a document from a link, enter a name, and type. Guests need no account.
 - Keep working with no internet, including closing and reopening the page.
 - Merge automatically after reconnecting. Every device ends with the same text.
 - Show a clash as every version side by side with its author's name.
-- Let only the owner pick a version or type a new one. Others see "Waiting for the owner".
+- Let only the owner, and co-owners they appoint, pick a version or type a new one. Others see "Waiting for the owner".
 - Keep unpicked versions in a history view.
 - Include a demo page that simulates 10 people and proves that no text was lost.
 
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
+- Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
 
-**Leave out:** logins, comments, direct device-to-device sync, desktop app, majority voting.
+**Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
 **Limits to design for:** 10 people per document, 10,000 words, 1,000 notes.
 
@@ -25,14 +26,17 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Decision | Status | Reason |
 |---|---|---|
 | Use existing engines, not our own | Decided | Merging and text input are solved problems |
-| Only the owner settles a clash; majority vote may come later | Decided | The project owner's choice; automatic tie-breaking was rejected |
+| Only the owner and co-owners settle a clash; majority vote may come later | Decided | The project owner's choice; automatic tie-breaking was rejected |
 | Website first | Default | The hackathon requires a public live link |
 | Rich text on CodeMirror 6, not a rich-text engine | Decided | The words stay ordinary characters, so clashes, locks and history keep working. The Yjs binding of a rich-text engine lost words in earlier tests |
 | Yjs 13, not 14 | Default | The CodeMirror binding and all tests use 13 |
 | Clash detection in the browser | Default | It must work offline |
 | Own sync client | Default | y-websocket sends each change at once, which breaks rule 1 in section 4 |
 | Cloudflare Durable Object per document | Default | Lasting storage on the free plan; one place per document |
-| No logins; owner proven by a signing key | Default | Works offline and needs no accounts |
+| Google sign-in and guests; no passwords or emails | Decided | Nothing secret to store, and no mail server |
+| Ownership proven by a signing key, linked to an account | Default | Any device can still check a pick offline, and the owner's other devices need no key file |
+| Accounts in one Durable Object | Default | No extra database service |
+| Text from someone who lost access goes to the owner | Decided | Nothing disappears silently, and nothing gets in without permission |
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
 
@@ -47,8 +51,11 @@ core/        pure logic, shared by the app, demo and tests
   history.ts   historyOf: every edit, in order, with typed and removed text
   clashes.ts   findClashes(doc, canSettle)
   policy.ts    OwnerPolicy: who may close a clash
-  owner.ts     createOwnerKey, signPick, checkPick, docIdOf
+  owner.ts     owner key, picks, claims and grants: signing and checking
   protocol.ts  message types, pack, unpack
+  roles.ts     who may do what, and the messages about it
+  changes.ts   looks inside a change: does it add anything, does it hold a co-owner's pick
+  proposal.ts  what someone's refused change would do
   presence.ts  where a person is and what they have typed but not sent
   format.ts    kinds of formatting, and reading them safely
   export.ts    the document as a web page or Markdown
@@ -61,13 +68,19 @@ web/
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
   history.ts   history view
+  session.ts   who this browser is to the server; access.ts what they may do in this document
+  people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   demo.ts      demo page: 10 windows, one per simulated person
   simulation.ts  the 10 people and the simulated network, without a page, so tests can run it
   ledger.ts    the demo's separate record of every edit, and the "nothing lost" check
   dom.ts       small page helpers
   main.ts      start-up order (section 7)
 server/
-  room.ts      Room Durable Object and the Worker entry
+  worker.ts    the Worker entry
+  room.ts      Room Durable Object: one document
+  access.ts    that document's people, roles and rules
+  accounts.ts  Accounts Durable Object: users and sessions
+  sign-in.ts   Google sign-in, guests, cookies
 scripts/
   backup.ts    runs the last build on a laptop, for the finale
 tests/
@@ -114,8 +127,17 @@ interface Note {
   dels: [client: number, clock: number, length: number][]
   online: boolean                   // connected when the note opened
   unaware?: true                    // others' changes had arrived, but the page had not shown their clashes yet
-  pub?: string                      // picks only: owner public key, base64 SPKI
+  pub?: string                      // picks only: public key of the owner, or of a device with a grant, base64 SPKI
   sig?: string                      // picks only: base64 signature
+  grant?: Grant                     // picks made without the owner key: why this device may pick
+}
+
+interface Grant {
+  owner: string                     // owner public key; it hashes to the document ID
+  room: string                      // public key of the document's room
+  roomSig: string                   // owner key's signature for the room
+  user: string                      // account whose device it is
+  sig: string                       // room's signature for the device key
 }
 
 interface Clash {
@@ -134,13 +156,17 @@ interface Clash {
 
 **Owner key:** ECDSA P-256 through Web Crypto. The document ID is the first 16 bytes of SHA-256 of the public key, as 32 hex characters. The signature covers every note field and the picked text, in the fixed order in `reference/core/owner.mjs`.
 
+**Chain for co-owners, and for the owner's other devices:** document ID → owner key → room key → device key → pick. Each arrow is a hash or a signature inside the note, so every device can check it offline.
+
 **Browser storage**
 
 | Where | What |
 |---|---|
 | IndexedDB `doc:<docId>` | Yjs changes, written by y-indexeddb |
 | localStorage `open-note:<docId>` | The unfinished note and the last 5 closed ones. It must be a synchronous store, so a crash cannot lose it |
-| IndexedDB `owner-keys` | The owner's private key. Never sent to the server or put in a share link |
+| IndexedDB `owner-keys` | The private keys of owned documents, and this device's own key. Never sent to the server or put in a share link |
+| localStorage `access:<docId>`, `account` | Last known role, grant and account, so the page knows them offline. The server does not trust them |
+| Cookie `__Host-session` | Random session token, `HttpOnly`, so pages cannot read it. Plain `session` on local http |
 
 **Backup file for the owner key:** JSON with `version`, `docId`, `pub` and the private key as PKCS8. On import, check that `docIdOf(pub) === docId` and that a test signature verifies.
 
@@ -206,9 +232,12 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 | 2 | `missing` | Yjs update the other side lacks |
 | 3 | `change` | Yjs update with text and note |
 | 4 | `saved` | Empty; the ID matches the stored message |
+| 6 | `control` | JSON. From the server: this person's view of people and rules, or a grant. From the browser: a request (`Ask` in `core/roles.ts`) |
+| 7 | `refused` | Empty; the change with this ID was not accepted |
+| 8 | `proposal` | The Yjs update of one person whose changes wait for the owner |
 | 5 | `presence` | JSON: name, cursor, selection, unsent letters. Forwarded with the sender's connection number as the ID; empty when they leave. Never stored |
 
-1. The browser connects to `/ws/<docId>` and sends `hello`.
+1. The browser connects to `/ws/<docId>` and sends `hello`. The server first answers with `control`: what this person may do.
 2. The server replies with `missing`, then its own `hello`.
    A `change` that arrives before `missing` is ignored, as `missing` includes it. Applied early, it could delete text while its note still waits for something the browser lacks.
 3. The browser applies `missing`, replies with its own `missing`, and is now online.
@@ -227,10 +256,35 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
 - Declare the class under `new_sqlite_classes` in the Wrangler migration.
 
+- A `missing` that adds nothing is confirmed but not stored, as most reconnections send one.
+
 ### 6.6 History
 - Entries follow the notes' `seen` order, so it is the same on every device. No times are shown, because devices' clocks can be wrong.
 - Notes one person made in a row are one entry, as typing is sent at every pause. An entry shows text as its author had it, even if someone typed inside it later.
 - A signed pick is shown as settling a clash, with the versions it replaced. A fake pick is shown as an ordinary edit.
+
+### 6.7 People and roles
+
+| | Read | Edit | Settle clashes | Decide on offline changes | Manage people |
+|---|---|---|---|---|---|
+| Owner | yes | yes | yes | yes | yes |
+| Co-owner | yes | yes | yes | yes | no |
+| Editor | yes | yes | no | no | no |
+| Viewer | yes | no | no | no | no |
+| Blocked | no | no | no | no | no |
+
+- The room enforces this for every message, whatever the page shows. People who may not read get no text, no presence and no list of who is here.
+- People without a given role get what the document's rule says: edit (at first), view, ask to be let in, or nothing. The owner can also refuse guests.
+- **Claiming:** the page that holds the owner key signs the account's ID and the room's key. Every account that proves this is an owner. Where Google sign-in is set up, guests may not claim, as a guest exists in one browser only.
+- **Without the Google secrets** there is no sign-in and guests may make documents. This keeps local runs and the finale backup working.
+- A document whose owner never claimed it has no rules: everyone with the link can edit.
+- **Invitations** are kept by email address and become a role when that Google account opens the document. Nothing is emailed.
+- **Signing in as a former guest** keeps the guest's role, including "blocked".
+- **Co-owners:** the room signs a grant for a device key when its account may settle. The server refuses picks made with a grant by someone who is not a co-owner any more.
+- **Refused changes** of someone who could edit before are stored in `proposals` (one merged update per person, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
+- After a rejection that person cannot edit until their page has deleted its copy. Otherwise the rejected text would come back with their next change.
+- Refused changes of someone who never could edit are dropped.
+- **Sessions** are random tokens, stored hashed, for 180 days after last use. Requests that change something need this site's `Origin`; WebSockets from other sites are refused.
 
 ## 7. Start-up order
 
@@ -239,7 +293,7 @@ The order matters; a wrong order loses notes or creates false clashes.
 1. Get a Web Lock named `doc:<docId>`. If another tab holds it, show "Already open in another tab" and stop. Two tabs would share IndexedDB and could send each other's text without its note.
 2. Create the document and wait for y-indexeddb's `whenSynced`.
 3. Create the recorder and call `recover()`.
-4. Load the owner key, if there is one.
+4. Load the owner key, if there is one, and the last known role.
 5. Create the editor and show clashes.
 6. Connect.
 
@@ -249,10 +303,13 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 
 ## 8. Known limits
 
-- Anyone with the link can read and edit. Changed client code could delete notes. Signatures only stop fake picks.
-- Names are not verified.
+- Someone who may edit could use changed client code to delete notes. Signatures only stop fake picks.
+- The server now decides who may read and edit, and vouches for co-owners, so it has to be trusted with that.
+- A viewer can copy what they read, and someone who loses access keeps the text already on their device.
+- With "anyone with the link", a blocked person can come back as a new guest.
+- Names in the text's history come from each person's page and are not verified. The People window shows the server's names.
 - The room refuses any single message over 16 MB. Pictures are shrunk to about 200 KB, and none can be added once a document holds 8 MB, so this should not be reached.
-- If the owner loses the key and the backup, clashes cannot be closed.
+- A guest who owns a document and loses the key and the backup can no longer settle its clashes. Signing in avoids this.
 - Edits that touch count as a clash even if a person would not call it one, such as splitting a line right beside a changed word.
 - Two people online in one word during network delay can still produce mixed text. They see it and fix it.
 - Frequent remote changes close notes often, so notes add up. 1,000 notes on 10,000 words took 271 KB, and the finder took 0.13 seconds.
@@ -291,7 +348,6 @@ Claude writes every part, porting from `reference/`. The first deployment happen
 ## 10. Ask first
 
 - Whether `reference/` may be reused in the submission. Praveen reports that the organisers allow code before 1 January 2027; whether that covers `reference/` is not confirmed.
-- Access control beyond a private link.
 - Transferring ownership, or a backup owner.
 - Majority voting: who can vote, ties, late votes.
 - Merging or removing old notes.

@@ -15,8 +15,18 @@ export interface Note {
   dels: DeletedRun[]
   online: boolean // connected when the note opened
   unaware?: true // others' changes had just arrived, and the author's page had not yet shown any clash they caused
-  pub?: string // picks only: owner public key, base64 SPKI
+  pub?: string // picks only: public key of the owner, or of a device with a grant, base64 SPKI
   sig?: string // picks only: base64 signature
+  grant?: Grant // picks made without the owner key: why this device may pick
+}
+
+/** The owner key vouches for the room, and the room vouches for a device. Any device can check both offline. */
+export interface Grant {
+  owner: string // public key that the document ID is a hash of
+  room: string // public key of the document's room on the server
+  roomSig: string // the owner key's signature for the room
+  user: string // whose device it is
+  sig: string // the room's signature for the device
 }
 
 /** gc must stay off everywhere, including the server: deleted text is needed for versions and history. */
