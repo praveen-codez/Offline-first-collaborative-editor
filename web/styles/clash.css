@@ -19,12 +19,16 @@
 .clash .own button { position: absolute; inset: 0.25rem 0.25rem 0.25rem auto; min-height: 0; padding: 0 0.7rem; border: 0; border-radius: var(--round-small); background: var(--main); color: var(--on-main); font-size: 0.9rem; font-weight: 650; opacity: 0; }
 .clash .own:is(:focus-within, :has(input:not(:placeholder-shown))) button { opacity: 1; }
 
-/* A few short versions lie beside each other where there is room. */
-@container page (min-width: 30rem) {
-  .clash:not(.many) { display: inline-flex; align-items: flex-start; min-width: 0; max-width: 100%; vertical-align: middle; }
-  .clash:not(.many) .version { display: block; min-width: 4.5rem; min-height: 0; padding: 0.3rem calc(0.8rem + var(--over)) 0.45rem 0.8rem; box-shadow: -3px 0 8px rgb(var(--shade) / 0.08); }
-  .clash:not(.many) .version + .version { margin: 0.35rem 0 0 calc(-1 * var(--over)); }
-  .clash:not(.many) .version:nth-child(odd) { margin-top: 0; }
+/* Without buttons they need no room for a finger. */
+.clash span.version { min-height: 0; padding: 0.25rem 0.75rem calc(0.25rem + var(--over)); }
+.clash span.version:nth-last-child(2) { padding-bottom: 0.3rem; }
+.clash:has(> span.version) { --over: 0.45rem; }
+
+/* A few short versions lie beside each other, and go on in a second row if they must. */
+@container page (min-width: 16rem) {
+  .clash:not(.many) { display: inline-flex; flex-wrap: wrap; align-items: flex-start; row-gap: 0.3rem; min-width: 0; max-width: 100%; padding-left: var(--over); vertical-align: middle; }
+  .clash:not(.many) .version { display: block; min-width: 4.5rem; min-height: 0; margin: 0 0 0 calc(-1 * var(--over)); padding: 0.3rem calc(0.8rem + var(--over)) 0.45rem 0.8rem; box-shadow: -3px 0 8px rgb(var(--shade) / 0.08); }
+  .clash:not(.many) .version:nth-child(even) { margin-top: 0.35rem; }
   .clash:not(.many) .version:nth-last-child(2) { padding-right: 0.8rem; }
   .clash:not(.many) .by { display: block; max-width: none; font-size: 0.85rem; }
   .clash:not(.many) .words { font-size: 1.1em; }

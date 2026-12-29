@@ -27,6 +27,7 @@
   </head>
   <body class="demo">
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
+    <svg class="backdrop" viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/></svg>
     <header>
       <div class="page-top"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</a><span class="theme-picker"></span></div>
       <h1>Ten people, one document</h1>
@@ -38,11 +39,14 @@
       <button id="play" class="main" type="button">Run the demo</button>
       <button id="settle" type="button">Settle all clashes</button>
       <button id="verify" type="button">Check that nothing is lost</button>
-      <p id="stage" role="status">Run the demo to see five of them go offline, edit, and come back.</p>
-      <p id="clash-count" role="status"></p>
+      <div class="said">
+        <p id="stage" role="status">Run the demo to see five of them go offline, edit, and come back.</p>
+        <p id="clash-count" role="status"></p>
+      </div>
     </section>
     <section id="result" class="result" aria-live="polite" hidden>
       <h2 id="verdict"></h2>
+      <dl id="figures"></dl>
       <p id="proof"></p>
       <ul id="problems"></ul>
     </section>
