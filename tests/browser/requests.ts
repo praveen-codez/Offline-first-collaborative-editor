@@ -82,6 +82,7 @@ try {
   check('a half typed reason stays when another request arrives', await owner.inputValue('#requests input'), 'Which day?')
   await owner.keyboard.press('Enter')
   await says(asha, 'requests', 'Owner declined the request to merge this branch: "Which day?"')
+  await owner.waitForFunction(() => document.querySelectorAll('#requests section').length === 1) // its news can come a moment later
   check('the reason reaches the branch', await owner.locator('#requests section').count(), 1)
   await zoya.click('#requests button:has-text("Withdraw")')
   await noRequests(owner)
