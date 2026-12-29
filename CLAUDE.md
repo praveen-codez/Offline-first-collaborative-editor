@@ -66,6 +66,8 @@ From `reference/`:
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
 - Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
+- A document has no stored title: `core/title.ts` takes the first line with words, for the bar and the browser tab. An open clash there shows every version.
+- Layout: the account menu is a `popover`, and Commits and History are `<details name="folder">`, of which one is open at a time. On small screens CSS alone turns them into a sheet at the bottom. Icons of the bar are CSS masks, so the buttons hold only text.
 - `web/ledger.ts` is the demo's independent record of every edit. It must not rely on the notes it checks.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
 - The server and browser never exchange clash data.

@@ -62,6 +62,7 @@ export function branchesPanel({ docId, here, access, ask, settled, merge }: Bran
     const online = !!access.state && access.online
     const current = branches.find(({ id }) => id === here)
     setText('branches-open', `Branch: ${branchName(branches, here)}`)
+    element('branches-open').classList.toggle('away', here !== MAIN) // a phone shows the name only then
     const now = JSON.stringify([branches, online, access.mayWrite, access.mayBranch, mayMerge()])
     mergeWanted()
     if (now === shown) return // so that nobody loses the button they are on

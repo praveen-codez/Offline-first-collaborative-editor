@@ -54,12 +54,28 @@
     <main id="app" hidden>
       <div id="top">
       <header id="bar">
-        <p id="status" role="status"></p>
-        <ul id="people" aria-label="Also here now" aria-live="polite"></ul>
+        <a id="home" class="logo" href="/" aria-label="Variorum, start page"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg></a>
+        <div class="what">
+          <h1 id="title">Untitled document</h1>
+          <p id="status" role="status"></p>
+        </div>
+        <ul id="people" aria-label="Also here now" aria-live="polite" tabindex="0"></ul>
         <button id="branches-open" type="button">Branch: main</button>
         <button id="people-open" type="button">People</button>
         <button id="copy-link" type="button">Copy link</button>
+        <button id="account-open" type="button" popovertarget="account-menu" aria-label="You and your settings"></button>
       </header>
+      <div id="account-menu" popover aria-label="You and your settings">
+        <div class="you">
+          <p>Your name: <strong id="author"></strong></p>
+          <p id="account"></p>
+        </div>
+        <a id="account-sign-in" class="button" hidden>Sign in with Google</a>
+        <button id="new-document" type="button">New document</button>
+        <button id="change-name" type="button">Change name</button>
+        <button id="sign-out" type="button" hidden>Sign out</button>
+        <div class="theme-picker"></div>
+      </div>
       <div id="tools" role="toolbar" aria-label="Formatting"></div>
       <div id="tool-panel" hidden></div>
       </div>
@@ -73,15 +89,6 @@
           <p id="count"></p>
         </div>
         <aside class="side" aria-label="About this document">
-          <section>
-            <p>Your name: <strong id="author"></strong></p>
-            <p id="account"></p>
-            <a id="account-sign-in" class="button" hidden>Sign in with Google</a>
-            <button id="sign-out" type="button" hidden>Sign out</button>
-            <button id="change-name" type="button">Change name</button>
-            <button id="new-document" type="button">New document</button>
-            <div class="theme-picker"></div>
-          </section>
           <section id="owner" hidden>
             <p id="owner-text">You are the owner: this device can settle clashes.</p>
             <div id="backup-part" hidden>
@@ -98,23 +105,25 @@
               <p id="claim-result" role="alert"></p>
             </details>
           </section>
-          <details id="commits">
-            <summary>Commits</summary>
-            <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
-            <form id="commit-form">
-              <label for="commit-message">What changed?</label>
-              <input id="commit-message" type="text" required autocomplete="off" />
-              <button class="main">Commit</button>
-            </form>
-            <p id="commit-result" role="status"></p>
-            <ul id="graph-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
-            <div id="commit-graph" class="graph"><ol id="commit-list" class="commit-list" reversed></ol></div>
-            <p id="graph-note" hidden>Commits made on other branches appear here once they are merged.</p>
-          </details>
-          <details id="history">
-            <summary>History of every edit</summary>
-            <ol id="history-list" reversed></ol>
-          </details>
+          <div class="folders">
+            <details id="commits" name="folder">
+              <summary>Commits</summary>
+              <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
+              <form id="commit-form">
+                <label for="commit-message">What changed?</label>
+                <input id="commit-message" type="text" required autocomplete="off" />
+                <button class="main">Commit</button>
+              </form>
+              <p id="commit-result" role="status"></p>
+              <ul id="graph-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
+              <div id="commit-graph" class="graph"><ol id="commit-list" class="commit-list" reversed></ol></div>
+              <p id="graph-note" hidden>Commits made on other branches appear here once they are merged.</p>
+            </details>
+            <details id="history" name="folder">
+              <summary>History of every edit</summary>
+              <ol id="history-list" reversed></ol>
+            </details>
+          </div>
         </aside>
       </div>
       <dialog id="branches-window" class="window" aria-labelledby="branches-title">

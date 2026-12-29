@@ -10,7 +10,7 @@ const check = checks.check.bind(checks)
 const TYPES: Record<string, string> = { js: 'text/javascript', css: 'text/css', html: 'text/html' }
 let release = 1
 let missingScripts = 0 // how many requests for the page's script to answer with 404
-// Serves dist/, with the release number in the page title and in the service worker's list of files.
+// Serves dist/, with the release number in the page and in the service worker's list of files.
 const site = http.createServer(async (request, response) => {
   const path = new URL(request.url!, 'http://x').pathname.replace(/\/$/, '/index.html')
   if (path.startsWith('/assets/') && path.endsWith('.js') && missingScripts-- > 0) {
@@ -19,7 +19,7 @@ const site = http.createServer(async (request, response) => {
   }
   try {
     let body: string | Buffer = await readFile('dist' + path)
-    if (path === '/index.html') body = body.toString().replace('<title>', `<title>v${release} `)
+    if (path === '/index.html') body = body.toString().replace('<html', `<html data-release="v${release}"`)
     if (path === '/sw.js') body = body.toString().replace(/(url:"index\.html",revision:")/, `$1${release}`)
     response.setHeader('content-type', TYPES[path.split('.').at(-1)!] ?? 'text/plain')
     response.end(body)
@@ -29,7 +29,7 @@ const site = http.createServer(async (request, response) => {
 })
 await new Promise<void>((r) => site.listen(8806, r))
 const browser = await launch()
-const version = async (page: Page) => (await page.title()).split(' ')[0]
+const version = (page: Page) => page.evaluate(() => document.documentElement.dataset.release)
 try {
   const device = await browser.newContext()
   const page = await device.newPage()
@@ -41,7 +41,7 @@ try {
 
   release = 2
   await page.reload()
-  await page.waitForFunction(() => document.title.startsWith('v2'))
+  await page.waitForFunction(() => document.documentElement.dataset.release === 'v2')
   check('an untouched page moves to the new version', await version(page), 'v2')
 
   await page.fill('#name', 'Asha')
@@ -53,7 +53,7 @@ try {
   await page.waitForSelector('#update:not([hidden])')
   check('a page in use is not reloaded', await version(page), 'v2')
   await page.click('#reload')
-  await page.waitForFunction(() => document.title.startsWith('v3'))
+  await page.waitForFunction(() => document.documentElement.dataset.release === 'v3')
   await page.waitForSelector('.cm-content')
   check('the button moves it on and keeps the text', await page.locator('.cm-content').innerText(), 'my text')
 
