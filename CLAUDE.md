@@ -19,6 +19,8 @@ M1 to M6, live cursors, rich text, Google sign-in and roles are done and deploye
 From the root:
 - `npm test`: unit tests, then `rounds`, `fuzz` and `speed`. One file: `npx vitest run tests/sync.test.ts`, or one test: add `-t "part of its name"`
 - `npm run check`: types, for the app and then the server
+- `npm run dev`: the site with live reload. Run `npx wrangler dev` beside it, as Vite passes `/ws`, `/api` and `/auth` to port 8787. Wrangler serves `dist/`, so build once first.
+- `npm run test:clashes`: only the `rounds`, `fuzz` and `speed` part of `npm test`.
 - `npm run test:server`: the server alone, including restarts and failed writes
 - `npm run test:bots`: 10 messy people on a local server. After a build, `node tests/server/bots.ts <seconds> <seed>` changes the run. Never point it at Cloudflare: it would use up the free daily limits.
 - `node tests/server/storm.ts [seconds] [seed]`: harsher bots (lag, dead connections, crashes) compared with a separate model. Local server only, and only when asked: it is long.
@@ -35,7 +37,7 @@ From the root:
 - `npm run backup`: the last build on this laptop, with no internet, as a fallback for the finale.
 - `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
 
-The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side.
+The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. The exception is `storm.ts`, which shares port 8811 with `test:access`; its third argument sets another port.
 
 From `reference/`:
 - `npm test`: cases, rounds, fuzz and speed
@@ -57,6 +59,8 @@ From `reference/`:
 - `web/ledger.ts` is the demo's independent record of every edit. It must not rely on the notes it checks.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
 - The server and browser never exchange clash data.
+- `web/main.ts` starts things in a fixed order (`SPEC.md` section 7): tab lock, stored text, `recover()`, owner key, editor, then connect. Another order loses notes or shows false clashes.
+- The room writes a change to SQLite before applying it or answering `saved`. It can sleep at any time, so its constructor rebuilds everything from storage.
 
 ## Rules that are easy to break
 1. Text never leaves the browser without its note. Call `closeNote()` before sending, before applying remote changes, and before the online state changes.
@@ -72,6 +76,8 @@ From `reference/`:
 ## Working here
 - Port the matching tests from `reference/tests/` before porting a module.
 - A clash-finder change needs `cases`, `rounds` and `fuzz` to pass. Never edit an expected result to make a test pass; ask instead.
+- Node runs the scripts and tests as TypeScript directly, with no build. Import with the `.ts` ending, and use no enums, namespaces or constructor parameter properties.
+- Pin exact dependency versions, keep a single copy of `yjs`, and list every library in the README table: the hackathon requires it.
 - Do not add y-websocket, y-partyserver, a rich-text engine, other ways to sign in or a database service without asking.
 - Ask before deciding anything listed in `SPEC.md` section 10.
 - When reporting a milestone as done, show the output of its checks.
