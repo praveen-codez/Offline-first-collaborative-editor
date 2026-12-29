@@ -1,10 +1,11 @@
 // The Commits panel, and the window that compares two moments and goes back to one.
 import type * as Y from 'yjs'
 import { addCommit, BEFORE_ALL, changesBetween, commitsOf, hasUncommitted, LONGEST_MESSAGE, restore, type Change, type Commit, type Moment } from '../core/commits.ts'
-import type { BranchId } from '../core/branches.ts'
+import { branchName, MAIN, type BranchInfo } from '../core/branches.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder } from '../core/recorder.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
+import { commitGraph } from './graph.ts'
 import { shown } from './history.ts'
 
 const DELAY = 400
@@ -18,17 +19,19 @@ export interface CommitsOptions {
   recorder: Recorder
   policy: OwnerPolicy
   mayWrite: () => boolean
-  branchName: (id: BranchId) => string
+  branches: () => readonly BranchInfo[]
   /** Changes the text as one step that can be undone. */
   edit: (work: (text: Y.Text) => void) => void
 }
 
-export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit }: CommitsOptions): { update: () => void } {
+export function commitsPanel({ doc, recorder, policy, mayWrite, branches, edit }: CommitsOptions): { update: () => void } {
   const panel = element<HTMLDetailsElement>('commits')
   const message = element<HTMLInputElement>('commit-message')
   const dialog = element<HTMLDialogElement>('compare')
   const from = element<HTMLSelectElement>('compare-from')
   const to = element<HTMLSelectElement>('compare-to')
+  const graph = commitGraph(element('commit-graph'), element('commit-list'), element('graph-legend'))
+  const nameOf = (id: string) => branchName(branches(), id)
   let commits: Commit[] = []
   let listed = '' // which commits the list shows
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -40,7 +43,7 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit
   const draw = () => {
     if (!panel.open && !dialog.open) return
     commits = commitsOf(doc)
-    const key = [mayWrite(), ...commits.map(({ id }) => id)].join()
+    const key = [mayWrite(), ...branches().map(({ id, closed }) => `${id} ${closed}`), ...commits.map(({ id }) => id)].join()
     if (key !== listed) list()
     listed = key
     show('commit-form', mayWrite())
@@ -56,6 +59,8 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit
     const place = holder ? [...holder.querySelectorAll('button')].indexOf(activeElement as HTMLButtonElement) : -1
     element('commit-list').replaceChildren(...rows)
     if (holder) rows.find((item) => item.dataset.id === holder.dataset.id)?.querySelectorAll('button')[place]?.focus()
+    graph(commits, [MAIN, ...branches().map(({ id }) => id)], nameOf)
+    show('graph-note', branches().some(({ id, closed }) => !closed && id !== recorder.branch))
   }
 
   function row(commit: Commit): HTMLElement {
@@ -63,7 +68,7 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit
     item.dataset.id = commit.id
     const who = make('p', 'who')
     who.append(make('strong', inkOf(commit.author), commit.author))
-    if (commit.branch !== (recorder.branch || undefined)) who.append(` on ${branchName(commit.branch ?? '')}`)
+    if (commit.branch !== (recorder.branch || undefined)) who.append(` on ${nameOf(commit.branch ?? MAIN)}`)
     const see = make('button', '', 'See changes')
     see.setAttribute('aria-label', `See changes in ${commit.message}`)
     see.addEventListener('click', () => open(commit.parents[0] ?? START, commit.id))

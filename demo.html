@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Demo with ten people, Offline editor</title>
+    <title>Demo with ten people and a branch, Offline editor</title>
     <script>
       // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
       addEventListener('error', (event) => {
@@ -20,8 +20,9 @@
     <header>
       <h1>Ten people, one document</h1>
       <p>These ten people run on this page, with the same merging code as the real editor. Only the network between them is simulated. You can type in any window, or switch anyone offline.</p>
-      <p><a href="/">Open the real editor</a></p>
+      <p><a href="#story">Go to branches and merging</a>, or <a href="/">open the real editor</a></p>
     </header>
+    <div>
     <section id="controls" aria-label="Demo controls">
       <button id="play" class="main" type="button">Run the demo</button>
       <button id="settle" type="button">Settle all clashes</button>
@@ -29,7 +30,7 @@
       <p id="stage" role="status">Run the demo to see five of them go offline, edit, and come back.</p>
       <p id="clash-count" role="status"></p>
     </section>
-    <section id="result" aria-live="polite" hidden>
+    <section id="result" class="result" aria-live="polite" hidden>
       <h2 id="verdict"></h2>
       <p id="proof"></p>
       <ul id="problems"></ul>
@@ -39,5 +40,33 @@
       <summary>History of every edit</summary>
       <ol id="history-list" reversed></ol>
     </details>
+    </div>
+    <section id="story" aria-labelledby="story-title">
+      <h2 id="story-title">A branch and a merge</h2>
+      <p>Like git, but for text: work on a copy, then merge it word by word. This also runs on the page with the real editor's code.</p>
+      <div id="story-controls">
+        <button id="story-next" class="main" type="button" disabled>Start a branch</button>
+        <p id="story-stage" role="status"></p>
+      </div>
+      <div id="story-result" class="result" hidden>
+        <h3 id="story-verdict"></h3>
+        <p id="story-proof"></p>
+      </div>
+      <div id="story-parts">
+        <div id="story-pages">
+          <section id="story-main" class="copy" aria-label="Asha on main"></section>
+          <section id="story-branch" class="copy" aria-label="Ravi on the branch" hidden></section>
+          <section id="story-preview" class="copy" aria-label="Merge preview" hidden>
+            <h3>Preview of the merge</h3>
+            <div id="story-preview-page" class="page"></div>
+          </section>
+        </div>
+        <section aria-label="Commits of both branches">
+          <h3>Branch graph</h3>
+          <ul id="story-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
+          <div id="story-graph" class="graph"><ol id="story-commits" class="commit-list" reversed></ol></div>
+        </section>
+      </div>
+    </section>
   </body>
 </html>

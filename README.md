@@ -18,11 +18,20 @@ Up to 10 people edit one document with rich text, with or without internet. Made
 - Only the document's owner and co-owners can choose a version, or type a new one.
 - The history lists every edit, including deleted text and versions that were not chosen.
 
+And features like git's, for text and without a command line:
+
+- **Commits:** name a version, compare any two word by word with who typed what, and go back to one. This works offline too.
+- **Branches:** work on a copy of the document, alone or together, while main stays as it is.
+- **Merging:** a preview shows what will change. Where both sides changed the same words, the owner or a co-owner chooses first. Main changes only at the end, in one step.
+- **Merge requests and Protect main:** the owner can let changes reach main only through a merge.
+- **Branch graph:** shows where branches left and came back.
+
 ## Try it in two minutes
 
 1. Open the demo and choose **Run the demo**. Ten people edit, five of them go offline, and then they reconnect.
 2. The page compares all ten copies and the server's with its own separate record of every edit, and shows the result.
 3. Choose versions in Asha's window, or choose **Settle all clashes**.
+4. Under **A branch and a merge**, press the button step by step. Ravi works on a branch while Asha changes main, you settle their clash in the preview, and the graph shows the merge.
 
 With real devices:
 
@@ -34,6 +43,7 @@ With real devices:
 
 - **Merging** uses Yjs, a CRDT library: every copy that has received the same edits has the same text, in whatever order they arrived.
 - **Clashes** are our own work. Yjs alone would turn "6" and "7" into "67". Each batch of edits carries a note of what its author had seen, so every browser can work out which edits were made without knowledge of each other. No clock times are used.
+- **Branches** are not real git. A branch is a full copy of the document, and the notes also say which branch an edit was made on. To the clash finder, someone on another branch is like someone who was offline, so branches merge word by word where git compares lines. A commit holds a Yjs snapshot, which is small because no text is ever removed.
 - **Ownership** can be checked by any device, even offline. A document's ID is a hash of its owner's public key, and each choice is signed. Co-owners sign with their own device's key, which the server vouches for and the owner key vouches for the server.
 - **The server** stores changes, passes them on to those who may read them, and refuses the rest. It never merges by rule or picks a version.
 
@@ -56,6 +66,7 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 | `npm run check` | Type check |
 | `npm run test:access` | Sign-in and roles, against the server itself |
 | `npm run test:demo` | The demo page in a real browser |
+| `npm run test:merge` | Merging a branch in real browsers |
 | `npm run backup` | Runs the last build on a laptop with no internet |
 
 The browser tests use an installed Edge on Windows, or Chrome elsewhere. `CLAUDE.md` lists the other tests.
@@ -76,6 +87,8 @@ Without these two secrets the site works, but only with guests:
 - A guest who owns a document should save the spare key. If their browser data is cleared without it, its clashes can no longer be settled.
 - Two people who are both online and type in the same word within the same second can still get mixed text. They see it at once and can fix it.
 - If two people format the same words differently while offline, one format wins without asking. Words are never lost this way.
+- Starting a branch, updating it and merging need internet. Everything else on a branch that was opened before works offline.
+- The graph shows commits of another branch only once they are merged. There is no cherry-pick, rebase or tag, and going back to before a merge is a restore.
 - There are no tables. Pictures are shrunk to about 200 KB each, and a document stops taking them at 8 MB.
 - Tested in Edge, on Windows. Safari, Firefox and on-screen keyboards for Indian languages have not been tested systematically.
 

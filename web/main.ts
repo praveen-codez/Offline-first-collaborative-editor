@@ -1,6 +1,6 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
 import type * as Y from 'yjs'
-import { branchName, MAIN, placeOf, readPlace } from '../core/branches.ts'
+import { MAIN, placeOf, readPlace } from '../core/branches.ts'
 import type { Clash } from '../core/clashes.ts'
 import { createDoc, metaOf, notesOf, textOf } from '../core/doc.ts'
 import { announceOwner, ownerName } from '../core/owner.ts'
@@ -90,7 +90,7 @@ async function start(author: string): Promise<void> {
     },
   })
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
-  const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, branchName: (id) => branchName(access.branches, id), edit: (work) => editText(view, work) })
+  const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, branches: () => access.branches, edit: (work) => editText(view, work) })
   if (owner) {
     announceOwner(doc, owner, author, NOTE)
     offerBackup(owner)

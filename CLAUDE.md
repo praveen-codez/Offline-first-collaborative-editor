@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Git-like features are being added one milestone at a time (`SPEC.md` 6.8 to 6.11): commits, branches, merging, merge requests and "Protect main" are done but not deployed; the branch graph and the demo are next. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story on the demo page. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -34,7 +34,7 @@ From the root:
 - `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:requests`: merge requests and Protect main, against the server and then in browsers.
 - `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
-- `npm run test:demo`: the demo page, its "nothing lost" check, and opening it offline.
+- `npm run test:demo`: the demo page, its "nothing lost" check, the branch story, and opening it offline. `node tests/browser/demo.ts - <folder>` saves screenshots.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Add `branches` to put people on branches instead of offline. Counts can move by one or two for the same seed, because client IDs are random.
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
@@ -58,6 +58,7 @@ From `reference/`:
 - Commits (`core/commits.ts`) are Yjs snapshots in the add-only map `commits`, written with origin `NOTE`. Restoring is an ordinary edit through `editText` in `web/rich.ts`: with no origin, `isTidying` could take it for clean-up and it would get no note.
 - A branch is its own `Y.Doc`, copied by the server from another one (`server/text.ts`, `server/branches.ts`). One room holds them all and shares the roles. Notes made on a branch carry `branch`, and two edits from different branches can clash even if both were online.
 - Merging happens on the page of the branch that changes. `MergePreview` (`core/merge.ts`) tries it in a separate document, and applies the outcome with origin `MERGE` in one step. Picks made there carry a branch name used only once, so an edit typed at that very moment clashes instead of mixing.
+- The branch graph is worked out from the commits in the open document (`core/graph.ts`) and drawn beside the commit list (`web/graph.ts`). `web/branch-story.ts` is the demo's second part; it must keep using the app's own `MergePreview` and `Recorder`.
 - "Protect main" is one check in `mayEdit` of `server/room.ts`. Refused edits to main become a proposal, like those of someone who lost access. A branch is marked merged only after the server has checked that its parent holds everything on it.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users and sessions, and the Worker tells a room who is connecting.
