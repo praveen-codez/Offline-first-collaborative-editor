@@ -16,6 +16,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
+- Features like git's: commits, comparing and restoring (section 6.8). Branches, merging and merge requests follow, one milestone at a time. *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
@@ -36,6 +37,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Google sign-in and guests; no passwords or emails | Decided | Nothing secret to store, and no mail server |
 | Ownership proven by a signing key, linked to an account | Default | Any device can still check a pick offline, and the owner's other devices need no key file |
 | Accounts in one Durable Object | Default | No extra database service |
+| Git's features on top of Yjs, not git's own storage | Decided | Git merges by line and needs someone to run the merge; live typing and automatic offline merging have to stay |
 | Text from someone who lost access goes to the owner | Decided | Nothing disappears silently, and nothing gets in without permission |
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
@@ -49,6 +51,7 @@ core/        pure logic, shared by the app, demo and tests
   doc.ts       createDoc, textOf, notesOf, noteKey, typedText
   recorder.ts  Recorder: closeNote, recover, pick
   history.ts   historyOf: every edit, in order, with typed and removed text
+  commits.ts   commits, comparing two of them, and restoring one
   clashes.ts   findClashes(doc, canSettle)
   policy.ts    OwnerPolicy: who may close a clash
   owner.ts     owner key, picks, claims and grants: signing and checking
@@ -67,7 +70,7 @@ web/
   presence.ts  sends and receives presence
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
-  history.ts   history view
+  history.ts   history view; commits.ts the Commits panel and the Compare window
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   demo.ts      demo page: 10 windows, one per simulated person
@@ -114,6 +117,7 @@ One `Y.Doc` per document:
   Formatting is stored as attributes on the characters. What a whole line looks like (heading, list, alignment) is on its line break, so the last line is always plain. A picture is one U+FFFC character with its data in attributes.
 - `getMap('notes')`: key `"<client>:<n>"`, value `Note`. Notes are added and never changed or deleted.
 - `getMap('meta')`: key `owner`, value `{pub, name}`, written by the owner's page. It counts only if `pub` hashes to the document ID. It tells others who can settle clashes; it grants nothing.
+- `getMap('commits')`: key `"<client>:<clock>"`, value `{message, author, kind, parents, snapshot}` (section 6.8). Added and never changed. Unlike notes, they are optional: text without a commit is still safe.
 
 ```ts
 interface Note {
@@ -286,6 +290,15 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - Refused changes of someone who never could edit are dropped.
 - **Sessions** are random tokens, stored hashed, for 180 days after last use. Requests that change something need this site's `Origin`; WebSockets from other sites are refused.
 
+### 6.8 Commits
+- A commit is a named point: message, author, parents and a Yjs snapshot, which says which characters existed and which were deleted. It holds no copy of the text, as nothing is ever removed from the document.
+- Everyone who may edit can commit, online or offline. A commit is not an edit: it closes the open note first, is written with origin `NOTE`, and never takes part in a clash.
+- A new commit's parents are all commits that no other commit follows. People who committed without seeing each other's therefore get two newest commits, and the next one joins them.
+- Order: by the longest chain of parents, then by ID. Like history, no times are shown.
+- **Comparing** walks through the characters once and checks each against both snapshots. It shows added and removed text with who typed it, and text whose look changed. Whole words that were deleted and typed again unchanged count as the same.
+- **Restoring** is an ordinary edit with a note: it deletes what was not there and types what is missing. Nothing is erased, it can be undone, and it can clash with someone's offline change like any other edit. It starts from the comparison, so people see what will change. Uncommitted work is committed first. It is refused while a clash is open, as it would change locked words.
+- Commits come from other people, so damaged ones are ignored.
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -313,6 +326,8 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Edits that touch count as a clash even if a person would not call it one, such as splitting a line right beside a changed word.
 - Two people online in one word during network delay can still produce mixed text. They see it and fix it.
 - Frequent remote changes close notes often, so notes add up. 1,000 notes on 10,000 words took 271 KB, and the finder took 0.13 seconds.
+
+- A commit's message and author are not verified, like the names in history.
 
 ## 9. Milestones
 

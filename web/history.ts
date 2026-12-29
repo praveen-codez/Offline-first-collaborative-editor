@@ -61,10 +61,14 @@ function line(label: string, tag: string, pieces: { text: string; author?: strin
   const paragraph = make('p', '', `${label} `)
   pieces.forEach(({ text, author }, i) => {
     if (i) paragraph.append(', ')
-    paragraph.append(make(tag, '', /\S/.test(text) ? text.replaceAll(PICTURE, '(picture)') : nameOfSpace(text)))
+    paragraph.append(make(tag, '', shown(text)))
     if (author) paragraph.append(make('span', 'by', ` (${author})`))
   })
   return paragraph
 }
 
-const nameOfSpace = (text: string): string => (text.includes('\n') ? '(new line)' : '(space)')
+/** Text for a list of changes. Pictures are named, and so is white space that would otherwise look like nothing. */
+export function shown(text: string, keepSpace = false): string {
+  if (keepSpace || /\S/.test(text)) return text.replaceAll(PICTURE, '(picture)')
+  return text.includes('\n') ? '(new line)' : '(space)'
+}

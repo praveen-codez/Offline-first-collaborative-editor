@@ -84,13 +84,40 @@
               <p id="claim-result" role="alert"></p>
             </details>
           </section>
+          <details id="commits">
+            <summary>Commits</summary>
+            <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
+            <form id="commit-form">
+              <label for="commit-message">What changed?</label>
+              <input id="commit-message" type="text" required autocomplete="off" />
+              <button class="main">Commit</button>
+            </form>
+            <p id="commit-result" role="status"></p>
+            <ol id="commit-list" reversed></ol>
+          </details>
           <details id="history">
             <summary>History of every edit</summary>
             <ol id="history-list" reversed></ol>
           </details>
         </aside>
       </div>
-      <dialog id="people-window" aria-labelledby="people-title">
+      <dialog id="compare" class="window" aria-labelledby="compare-title">
+        <header>
+          <h2 id="compare-title">Compare</h2>
+          <button id="compare-close" type="button">Close</button>
+        </header>
+        <div class="choose">
+          <label>From <select id="compare-from"></select></label>
+          <label>To <select id="compare-to"></select></label>
+        </div>
+        <div id="compare-text"></div>
+        <div id="restore-part">
+          <p>Restoring makes these changes to the text for everyone. Nothing is erased, and you can undo it.</p>
+          <button id="restore" type="button" class="main">Restore this version</button>
+          <p id="compare-result" role="status"></p>
+        </div>
+      </dialog>
+      <dialog id="people-window" class="window" aria-labelledby="people-title">
         <header>
           <h2 id="people-title">People</h2>
           <button id="people-close" type="button">Close</button>
