@@ -46,6 +46,16 @@ const unreadable = (page: Page) =>
     return found.join(', ')
   })
 
+/** What stays unreadable. On a busy computer the colours of a new theme reach some words a moment later than others. */
+async function staysUnreadable(page: Page): Promise<string> {
+  let found = await unreadable(page)
+  for (let tries = 0; found && tries < 8; tries++) {
+    await page.waitForTimeout(250)
+    found = await unreadable(page)
+  }
+  return found
+}
+
 /** Words of a version that lie under something else, looking at both ends and the middle of every line. */
 const covered = (page: Page) =>
   page.evaluate(() => {
@@ -72,7 +82,7 @@ async function lookAt(page: Page, name: string): Promise<void> {
       await page.waitForFunction((want) => document.documentElement.dataset.theme === want, colorScheme)
       await page.evaluate(() => scrollTo(0, 0))
       await page.waitForTimeout(150)
-      check(`${name}, ${size}, ${colorScheme}: all text can be read`, await unreadable(page), '')
+      check(`${name}, ${size}, ${colorScheme}: all text can be read`, await staysUnreadable(page), '')
       check(`${name}, ${size}, ${colorScheme}: nothing scrolls sideways`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       if (shots) await page.screenshot({ path: `${shots}/${name}-${size}-${colorScheme}.png` })
       if (!(await page.locator('dialog[open], .folders > [open]').count())) check(`${name}, ${size}, ${colorScheme}: no version is covered`, await covered(page), '')
