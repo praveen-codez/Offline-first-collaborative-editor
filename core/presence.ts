@@ -171,3 +171,7 @@ export function readPresence(data: Uint8Array): Presence | null {
 }
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every(isCount)
+
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+/** The start of the letter that `at` lies in. A cursor drawn inside an emoji, or before a vowel sign, breaks it in two. */
+export const startOfLetter = (text: string, at: number): number => letters.segment(text).containing(at)?.index ?? at

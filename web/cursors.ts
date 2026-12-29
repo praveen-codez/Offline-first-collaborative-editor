@@ -1,10 +1,10 @@
 // Draws other people in the text: their cursor and name, what they have selected, and the letters they are
 // typing, which appear before they are sent. The letters are only a drawing until the real change arrives.
-import { StateEffect, StateField, type Extension, type Range } from '@codemirror/state'
+import { StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import type * as Y from 'yjs'
 import { PICTURE } from '../core/format.ts'
-import { drawPresence } from '../core/presence.ts'
+import { drawPresence, startOfLetter } from '../core/presence.ts'
 import { inkOf, make } from './dom.ts'
 import type { PresenceClient } from './presence.ts'
 import { REMOTE } from './sync.ts'
@@ -26,7 +26,7 @@ export function cursors(doc: Y.Doc, presence: PresenceClient): Extension {
     let open = true
     let visited = false // until this person clicks in the text, they have no cursor to show
     const draw = () => {
-      if (open) view.dispatch({ effects: setPeople.of(drawAll(doc, presence, view.state.doc.length)) })
+      if (open) view.dispatch({ effects: setPeople.of(drawAll(doc, presence, view.state.doc)) })
     }
     // Drawn at once when text arrives, or the letters would be there twice for a moment.
     const onUpdate = (_update: Uint8Array, origin: unknown) => {
@@ -53,7 +53,12 @@ export function cursors(doc: Y.Doc, presence: PresenceClient): Extension {
   return [field, plugin]
 }
 
-function drawAll(doc: Y.Doc, presence: PresenceClient, length: number): DecorationSet {
+function drawAll(doc: Y.Doc, presence: PresenceClient, shown: Text): DecorationSet {
+  const whole = (at: number): number => {
+    if (at > shown.length) return at // the text is not here yet, and this is left out below
+    const line = shown.lineAt(at)
+    return line.from + startOfLetter(line.text, at - line.from)
+  }
   const found: Range<Decoration>[] = []
   for (const person of presence.others.values()) {
     const ink = inkOf(person.name)
@@ -63,13 +68,13 @@ function drawAll(doc: Y.Doc, presence: PresenceClient, length: number): Decorati
     const inLetters = added.some(({ caret }) => caret !== null)
     for (const { at, text, caret } of added) {
       const widget = new Letters(person.name, person.change, text.replaceAll(PICTURE, '▢'), caret)
-      found.push(Decoration.widget({ widget, side: 1 }).range(at))
+      found.push(Decoration.widget({ widget, side: 1 }).range(whole(at)))
     }
     if (head !== null && !inLetters) {
-      found.push(Decoration.widget({ widget: new Letters(person.name, person.change, '', 0), side: 1 }).range(head))
+      found.push(Decoration.widget({ widget: new Letters(person.name, person.change, '', 0), side: 1 }).range(whole(head)))
     }
   }
-  return Decoration.set(found.filter(({ to }) => to <= length), true)
+  return Decoration.set(found.filter(({ to }) => to <= shown.length), true)
 }
 
 /** Unsent letters, with the cursor among them if it is there. */
