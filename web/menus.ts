@@ -102,7 +102,7 @@ export function editorMenus({ view, tools, recent, place }: MenuOptions): void {
       { label: 'Line numbers', on: areLinesNumbered(view), act: () => numberLines(view, !areLinesNumbered(view)) },
       LINE,
       ...(Object.entries(THEMES) as [Theme, string][]).map(([theme, label]) => ({
-        label: theme === 'system' ? 'Colours: same as the device' : `Colours: ${label.toLowerCase()}`, on: chosenTheme() === theme, act: () => chooseTheme(theme, menuButton('View')),
+        label: theme === 'system' ? 'Colours: same as the device' : `Colours: ${label.toLowerCase()}`, on: chosenTheme() === theme, act: () => chooseTheme(theme),
       })),
     ]],
     ['Help', () => [
@@ -121,7 +121,6 @@ export function editorMenus({ view, tools, recent, place }: MenuOptions): void {
   })
 }
 const short = (title: string): string => ([...title].length > 28 ? `${[...title].slice(0, 27).join('')}…` : title)
-const menuButton = (name: string): HTMLElement => element(`menu-${name}`)
 
 /** `done` runs after an entry was used, unless that opened something with a focus of its own. */
 function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
