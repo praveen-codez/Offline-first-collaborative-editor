@@ -1,12 +1,13 @@
 // The Commits panel, and the window that compares two moments and goes back to one.
 import type * as Y from 'yjs'
-import { addCommit, BEFORE_ALL, changesBetween, commitsOf, hasUncommitted, LONGEST_MESSAGE, restore, type Change, type Commit, type Moment } from '../core/commits.ts'
+import { addCommit, BEFORE_ALL, changesBetween, commitsOf, hasCommits, hasUncommitted, LONGEST_MESSAGE, restore, type Change, type Commit, type Moment } from '../core/commits.ts'
 import { branchName, MAIN, type BranchInfo } from '../core/branches.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder } from '../core/recorder.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 import { commitGraph } from './graph.ts'
 import { shown } from './history.ts'
+import { flyInto } from './motion.ts'
 
 const DELAY = 400
 const NOW = 'now'
@@ -129,6 +130,7 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branches, edit }
     if (!text || !mayWrite()) return
     if (!hasUncommitted(doc)) return setText('commit-result', 'Nothing has changed since the last commit.')
     addCommit(recorder, text)
+    flyInto(element('editor'), panel.querySelector('summary')!)
     message.value = ''
     setText('commit-result', `Committed "${text}".`)
     draw()
@@ -145,6 +147,10 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branches, edit }
     })
   }
   panel.addEventListener('toggle', draw)
+  // Once something was committed, a second loose sheet lies under the page (styles/editor.css).
+  const pile = () => element('editor').classList.toggle('committed', hasCommits(doc))
+  doc.on('update', pile)
+  pile()
   doc.on('update', () => {
     clearTimeout(timer)
     timer = setTimeout(draw, DELAY)

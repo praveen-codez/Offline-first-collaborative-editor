@@ -4,19 +4,18 @@
 .framed .demo { padding-top: 0.75rem; }
 .framed .page-top { display: none; }
 
-/* The lessons are tabs. What has been seen keeps its line. */
-#lessons { display: flex; gap: 0.25rem; margin: 0.75rem 0 clamp(1.25rem, 4vh, 2rem); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+/* A line fills up behind the names of the lessons. */
+#lessons { position: relative; isolation: isolate; display: flex; gap: 0.35rem; margin: 1.25rem 0 clamp(1.5rem, 5vh, 3rem); padding: 0.3rem; overflow-x: auto; scrollbar-width: none; border-radius: 1.8rem; background: var(--tint); }
 .framed #lessons { margin-top: 0; }
-#lessons a { flex: none; min-height: 2.75rem; padding: 0 1rem; border-bottom: 3px solid transparent; border-radius: var(--round) var(--round) 0 0; color: var(--quiet); font-weight: 600; line-height: 2.75rem; text-decoration: none; white-space: nowrap; transition: background-color var(--quick), border-color var(--calm), color var(--quick); }
-#lessons a:hover { background: var(--tint); color: var(--text); }
-#lessons a:focus-visible { outline-offset: -3px; }
-#lessons a.past { border-color: var(--line); color: var(--text); }
-#lessons a[aria-current] { border-color: var(--main); background: var(--sheet); color: var(--text); }
+#lessons a { flex: 1 0 auto; min-height: 2.75rem; padding: 0 1rem; border-radius: 1.4rem; color: var(--quiet); font-weight: 650; line-height: 2.75rem; text-align: center; text-decoration: none; white-space: nowrap; transition: background-color var(--calm), color var(--quick); }
+#lessons a:hover { color: var(--text); }
+#lessons a.past { color: var(--text); background: color-mix(in srgb, var(--main) 16%, transparent); }
+#lessons a[aria-current] { background: var(--main); color: var(--on-main); }
 
 .lesson { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
-.lesson > h2 { max-width: 46rem; font-size: clamp(1.6rem, 4vw, 2.2rem); outline: none; }
-.lesson > p { max-width: 42rem; }
-.next-lesson { justify-self: end; margin-top: 0.75rem; }
+.lesson > h2 { max-width: 46rem; font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.02; letter-spacing: -0.04em; font-variation-settings: 'SOFT' 100, 'WONK' 1; outline: none; }
+.lesson > p { max-width: 42rem; font-size: 1.1rem; }
+.next-lesson { justify-self: end; margin: 0.75rem 0.3rem 0 0; min-height: 3.1rem; }
 @media (prefers-reduced-motion: no-preference) {
   .lesson > * { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   .lesson > :nth-child(2) { animation-delay: 60ms; }
@@ -25,14 +24,14 @@
   .lesson > #controls { animation: none; }
 }
 
-#try { max-width: 46rem; padding: clamp(1rem, 3vw, 2rem); background: var(--sheet); box-shadow: var(--paper); }
-#try-page { min-height: 11rem; font-size: 1.25rem; }
+#try { max-width: 46rem; padding: clamp(1rem, 3vw, 2rem); border-radius: 1.6rem; background: var(--sheet); box-shadow: var(--high); }
+#try-page { min-height: 11rem; font-size: 1.35rem; }
 #try .after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2.75rem; }
 #try-result { flex: 1 1 14rem; }
 
 /* Steps that tick themselves off */
 #offline-steps { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-#offline-steps li { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 1rem 0.35rem 0.4rem; border-radius: var(--round); background: var(--tint); color: var(--quiet); counter-increment: step; transition: background-color var(--calm), color var(--calm); }
+#offline-steps li { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 1rem 0.35rem 0.4rem; border-radius: 1.4rem; background: var(--tint); color: var(--quiet); counter-increment: step; transition: background-color var(--calm), color var(--calm); }
 #offline-steps li::before { content: counter(step); flex: none; width: 2rem; border-radius: 50%; background: var(--sheet); color: var(--text); font-weight: 700; line-height: 2rem; text-align: center; }
 #offline-steps li[aria-current] { background: var(--main); color: var(--on-main); font-weight: 650; }
 #offline-steps li.done { color: var(--text); }
@@ -40,30 +39,30 @@
 #offline-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 #offline-result { min-height: 1.6em; font-weight: 650; }
 
-.roles { overflow-x: auto; border-radius: var(--round); background: var(--sheet); box-shadow: var(--low); }
+.roles { overflow-x: auto; border-radius: 1.2rem; background: var(--sheet); box-shadow: var(--low); }
 .roles table { width: 100%; border-collapse: collapse; }
 .roles :is(th, td) { padding: 0.9rem 1.1rem; text-align: left; white-space: nowrap; }
 .roles thead { background: var(--tint); }
 .roles tbody tr + tr { border-top: 1px solid var(--line); }
-.roles tbody th { color: var(--ink); font-weight: 700; }
+.roles tbody th { color: var(--ink); font: 600 1.2rem/1.3 var(--display); }
 .roles .no { color: var(--quiet); }
 .roles td:not(.no, thead td) { font-weight: 650; }
 
 /* The buttons and what is happening stay in view while the ten windows change below. */
-#controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1.25rem 0 1rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: var(--round); background: var(--sheet); box-shadow: var(--high); }
+#controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1.25rem 0 1rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--sheet); box-shadow: var(--high); }
 #controls .said { flex: 1 1 18rem; padding-left: 0.6rem; line-height: 1.35; }
 @media (min-width: 48rem) { #controls { position: sticky; top: 0.5rem; z-index: 5; } }
 @media (max-width: 47.99rem) { #controls button { flex: 1 1 auto; } }
 .demo #clash-count { font-weight: 650; }
 
-.result { display: grid; gap: 0.4rem 2rem; align-items: center; margin-bottom: 1.25rem; padding: 1.2rem 1.5rem; background: var(--good); color: var(--on-ink); border-radius: var(--round); animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.result { display: grid; gap: 0.4rem 2rem; align-items: center; margin-bottom: 1.25rem; padding: 1.2rem 1.5rem; background: var(--good); color: var(--on-ink); border-radius: 1.2rem; animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .result.failed { background: var(--bad); }
-.result :is(h2, h3) { font: 600 1.6rem/1.2 var(--display); }
+.result :is(h2, h3) { font: 600 1.9rem/1.1 var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; }
 .result p { max-width: 52rem; }
 #figures { display: flex; flex-wrap: wrap; gap: 0.25rem 2rem; margin: 0; }
 #figures div { display: flex; flex-direction: column-reverse; }
 #figures dt { font-size: 0.95rem; }
-#figures dd { margin: 0; font: 700 2rem/1.1 var(--reading); font-variant-numeric: tabular-nums; }
+#figures dd { margin: 0; font: 600 2.6rem/1 var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; }
 @media (min-width: 60rem) {
   #result { grid-template-columns: minmax(0, 1fr) auto; }
   #figures { grid-area: 1 / 2 / span 2; }
@@ -73,10 +72,10 @@
 #problems:empty { display: none; }
 
 .demo #people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin-bottom: 2rem; }
-.person, .copy { min-width: 0; display: flex; flex-direction: column; overflow: clip; border: 1px solid var(--line); border-radius: var(--round); background: var(--sheet); box-shadow: var(--low); }
+.person, .copy { min-width: 0; display: flex; flex-direction: column; overflow: clip; border: 1px solid var(--line); border-radius: 1rem; background: var(--sheet); box-shadow: var(--low); }
 .person { transition: transform var(--calm), box-shadow var(--calm), border-color var(--calm); animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--turn) * 40ms) backwards; }
 .person header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.35rem 0.9rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--sheet), var(--tint)); transition: background-color var(--calm); }
-.person h3 { color: var(--ink); font: 700 1.05rem/1.3 var(--reading); }
+.person h3 { color: var(--ink); font: 600 1.2rem/1.2 var(--display); font-variation-settings: 'SOFT' 60; }
 .person .role { font-weight: 400; color: var(--quiet); }
 .person label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: 0.95rem; cursor: pointer; }
 .person [role='switch'] { appearance: none; position: relative; flex: none; width: 2.6rem; height: 1.5rem; margin: 0; border: 2px solid var(--main); border-radius: 1rem; background: var(--main); cursor: pointer; transition: background-color var(--quick); }
@@ -85,18 +84,20 @@
 .person [role='switch']:not(:checked) { border-color: var(--on-offline); background: none; }
 .person [role='switch']:not(:checked)::before { background: var(--on-offline); }
 /* Without a connection a window comes loose from the others. */
-.person.is-offline { transform: translateY(-0.4rem); border: 1px dashed var(--offline); box-shadow: var(--high); }
+.person.is-offline { transform: translateY(-0.3rem) rotate(-0.7deg); border: 1px dashed var(--offline); box-shadow: var(--high); }
+.person.is-offline:nth-child(even) { transform: translateY(-0.3rem) rotate(0.7deg); }
+.person.is-offline:is(:hover, :focus-within) { transform: none; } /* straight again for reading and typing */
 .person.is-offline header { background: var(--offline); color: var(--on-offline); }
 .person.is-offline :is(h3, .role) { color: inherit; }
 .person.is-offline :focus-visible { outline-color: var(--on-offline); }
 .person.is-offline .cm-content:focus-visible { outline-color: var(--focus); }
 .person .page, .copy .page { flex: 1; font-size: 0.95rem; }
 .person .clash .waiting { display: none; } /* the page says who chooses, and nine windows need not repeat it */
-:is(.person, .copy) .cm-focused { outline-offset: -2px; border-radius: 0 0 var(--round) var(--round); } /* the window would cut it off */
+:is(.person, .copy) .cm-focused { outline-offset: -2px; border-radius: 0 0 1rem 1rem; } /* the window would cut it off */
 .person .cm-content { min-height: 8.5rem; padding: 0.75rem; }
 
-#story h3 { margin: 0; font: 700 1.05rem/1.3 var(--reading); }
-#story-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.2rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: var(--round); background: var(--sheet); box-shadow: var(--low); }
+#story h3 { margin: 0; font: 600 1.125rem/1.3 var(--display); }
+#story-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.2rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--sheet); box-shadow: var(--low); }
 #story-stage { flex: 1 1 18rem; font-weight: 650; }
 #story-parts { display: grid; gap: 1.5rem; }
 #story-parts h3 { margin-bottom: 0.6rem; }

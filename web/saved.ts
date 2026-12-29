@@ -50,6 +50,7 @@ export function savedPanel(stored: boolean): (status: SyncStatus) => void {
     server = SERVER[status]
     setText('saved-server', server[1])
     element('saved-server').className = server[0]
+    button.dataset.status = status // for the line between the two
     if (popup.matches(':popover-open')) void explain()
   }
 }

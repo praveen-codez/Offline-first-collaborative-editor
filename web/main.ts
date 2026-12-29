@@ -233,6 +233,7 @@ async function start(author: string): Promise<void> {
     status = now
     setText('status', statusText(now))
     showSaved(now)
+    element('bar').style.setProperty('--dot', `${element('status').offsetLeft + 5}px`) // where the colour of "offline" starts from
     element('bar').dataset.status = now
     access.online = now === 'saving' || now === 'saved'
     branches.update()

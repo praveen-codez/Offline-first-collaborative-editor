@@ -147,6 +147,7 @@ function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
       button.setAttribute('aria-expanded', String(opens))
       if (!opens) return
       popup.replaceChildren(...entries().map(rowOf))
+      ;[...popup.children].forEach((row, turn) => (row as HTMLElement).style.setProperty('--turn', `${turn}`))
       placeUnder(button, popup, 'left')
     })
     popup.addEventListener('toggle', (event) => {
