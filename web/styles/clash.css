@@ -4,7 +4,7 @@
 .clash .version { position: relative; display: grid; grid-template-columns: minmax(3.5rem, max-content) minmax(0, 1fr); column-gap: 0.75rem; align-items: baseline; min-height: 2.75rem; padding: 0.5rem 0.9rem calc(0.5rem + var(--over)); text-align: left; overflow-wrap: anywhere; background: color-mix(in srgb, var(--ink) 14%, var(--raised)); border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--raised)); border-radius: var(--round); box-shadow: 0 -2px 6px rgb(var(--shade) / 0.07); }
 .clash .version + .version { margin-top: calc(-1 * var(--over)); }
 .clash .version:nth-last-child(2) { padding-bottom: 0.5rem; }
-.clash .by { max-width: 9rem; font-size: 0.9rem; font-weight: 700; color: var(--ink); }
+.clash .by { max-width: 9rem; font: 600 0.9rem/1.35 var(--display); font-variation-settings: 'SOFT' 60; color: var(--ink); }
 .clash .none { font-style: italic; }
 .clash .was { justify-self: start; margin-bottom: 0.3rem; font-size: 0.9rem; color: var(--quiet); overflow-wrap: anywhere; }
 .clash :is(ins, del) { padding: 0.05rem 0.2rem; border-radius: 0.25rem; color: var(--text); box-decoration-break: clone; }
@@ -12,7 +12,7 @@
 .clash del { background: var(--removed); text-decoration: line-through 2px var(--bad); }
 .clash button.version:is(:hover, :focus-visible) ins { background: none; color: inherit; box-shadow: inset 0 -2px 0 currentColor; }
 .clash button.version { transition: transform var(--spring), box-shadow var(--quick), background-color var(--quick), color var(--quick); }
-.clash button.version:is(:hover, :focus-visible) { z-index: 1; transform: translateY(-3px); border-color: var(--ink); background: var(--ink); color: var(--on-ink); box-shadow: var(--high); }
+.clash button.version:is(:hover, :focus-visible) { z-index: 1; transform: translateY(-4px) rotate(-1deg); border-color: var(--ink); background: var(--ink); color: var(--on-ink); box-shadow: var(--high); }
 .clash button.version:is(:hover, :focus-visible) .by { color: var(--on-ink); }
 .clash button.version:active { transform: none; }
 .clash .waiting { margin-top: 0.3rem; padding: 0 0.9rem; font-size: 0.875rem; color: var(--quiet); }
@@ -56,13 +56,13 @@
 .agreed { white-space: pre-wrap; border-bottom: 2px dotted currentColor; }
 
 /* How many are open, and the way to each. It floats over the end of the text, and is empty and unseen without a clash. */
-#clash-strip { position: sticky; bottom: 1rem; z-index: 3; display: flex; align-items: center; gap: 0.35rem; width: fit-content; max-width: 100%; margin: 1rem auto 0; padding: 0.3rem 0.3rem 0.3rem 1rem; border-radius: var(--round); background: var(--main); color: var(--on-main); box-shadow: var(--high); font-weight: 600; line-height: 1.3; }
+#clash-strip { position: sticky; bottom: 1rem; z-index: 3; display: flex; align-items: center; gap: 0.35rem; width: fit-content; max-width: 100%; margin: 1rem auto 0; padding: 0.35rem 0.35rem 0.35rem 1.1rem; border-radius: 1.8rem; background: var(--main); color: var(--on-main); box-shadow: 0.22rem 0.22rem 0 var(--accent), var(--high); font-weight: 600; line-height: 1.3; }
 #clash-strip:not(:has(#clash-count:empty)) { animation: strip var(--spring) backwards; }
 @keyframes strip { from { opacity: 0; transform: translateY(3.5rem) scale(0.9); } 30% { opacity: 1; } }
 #clash-strip:has(#clash-count:empty) { display: block; margin: 0; padding: 0; }
 #clash-strip:has(#clash-count:empty) button { display: none; }
 #clash-strip p { margin-right: 0.4rem; }
-#clash-strip button { flex: none; width: 2.75rem; padding: 0; border-color: transparent; border-radius: var(--round-small); background: color-mix(in srgb, currentColor 14%, transparent); }
+#clash-strip button { flex: none; width: 2.75rem; padding: 0; border-color: transparent; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
 #clash-strip button:hover { background: color-mix(in srgb, currentColor 28%, transparent); }
 #clash-strip button::before { content: ''; display: block; width: 0.6rem; height: 0.6rem; margin: 0.25rem auto 0; border: solid currentColor; border-width: 2px 0 0 2px; transform: rotate(45deg); }
 #clash-strip #clash-next::before { margin: -0.25rem auto 0; transform: rotate(225deg); }

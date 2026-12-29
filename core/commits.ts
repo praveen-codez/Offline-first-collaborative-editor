@@ -32,6 +32,7 @@ export type Moment = Y.Snapshot | null
 export const BEFORE_ALL: Moment = Y.emptySnapshot
 
 const storedIn = (doc: Y.Doc): Y.Map<StoredCommit> => doc.getMap<StoredCommit>('commits')
+export const hasCommits = (doc: Y.Doc): boolean => storedIn(doc).size > 0
 
 /** Every commit, each after its parents, in the same order on every device. No clock times are used. */
 export function commitsOf(doc: Y.Doc): Commit[] {

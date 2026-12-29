@@ -34,6 +34,13 @@
   --logo-a: #6b3a7a;
   --logo-b: #f2a71b;
   --logo-both: #3b1a45;
+  --stroke-one: #3b1a45; /* the two streams of the opening page */
+  --stroke-other: #f2a71b;
+  --stroke-both: #24152b;
+  --words-one: #a27ab0;
+  --words-other: #9a5f00;
+  --under-one: #d2cddb; /* the same strokes under the page of a document */
+  --under-other: #f0d9a8;
 
   --ink-0: #1f3fa8;
   --ink-1: #b0201f;
@@ -88,6 +95,13 @@
   --logo-a: #e7e1d8;
   --logo-b: #c2263f;
   --logo-both: #7d1428;
+  --stroke-one: #e7e1d8; /* the two streams of the opening page */
+  --stroke-other: #c2263f;
+  --stroke-both: #6d1023;
+  --words-one: #8f8a8c;
+  --words-other: #ff8797;
+  --under-one: #1d2741; /* the same strokes under the page of a document */
+  --under-other: #4a1629;
 
   --ink-0: #9db4ff;
   --ink-1: #ff9a94;
@@ -108,8 +122,8 @@
 }
 
 :root {
-  --round: 0.35rem;
-  --round-small: 0.2rem;
+  --round: 0.55rem;
+  --round-small: 0.35rem;
   --low: 0 1px 2px rgb(var(--shade) / 0.08), 0 3px 10px rgb(var(--shade) / 0.07);
   --high: 0 4px 12px rgb(var(--shade) / 0.12), 0 18px 48px rgb(var(--shade) / 0.18);
   --paper: 0 0 0 1px var(--line), 0 1px 3px rgb(var(--shade) / 0.1), 0 8px 24px rgb(var(--shade) / 0.08);

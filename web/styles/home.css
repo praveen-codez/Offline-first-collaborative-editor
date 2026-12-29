@@ -1,8 +1,8 @@
-/* The opening page: a blank page to start on, and the pages that this device opened before. */
-#welcome { display: flex; flex-direction: column; min-height: 100dvh; }
-#welcome .foot { position: sticky; bottom: 0; }
+/* The opening page: a page to start on, over two versions of one story, and the documents of this device in folders. */
+#welcome { --across: 0; --down: 0; position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: 100dvh; }
+#welcome .foot { position: sticky; bottom: 0; z-index: 2; }
 #welcome .foot:has(#ready:empty) { display: none; }
-.page-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.45rem 1rem; background: var(--bar); color: var(--on-bar); }
+.page-top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.45rem 1rem; background: var(--bar); color: var(--on-bar); }
 .page-top .logo { font-size: 1.3rem; }
 .page-top svg { padding: 0.2rem; border-radius: var(--round); background: color-mix(in srgb, var(--on-bar) 92%, transparent); }
 [data-theme='dark'] .page-top svg { background: var(--raised); }
@@ -13,59 +13,121 @@
 .page-top :focus-visible { outline-color: var(--on-bar); }
 #welcome:not([data-kind='new']) .for-new, #welcome:not([data-kind='returning']) .for-returning, #welcome:not([data-kind='linked']) .for-linked, #welcome[data-kind='linked'] #tour-line { display: none; }
 
-.stage { flex: 1; display: grid; gap: 2rem; padding: 1rem 0.75rem 2.5rem; grid-template-columns: minmax(0, 1fr); }
-.start { justify-self: center; display: grid; gap: 1.1rem; align-content: start; width: min(48rem, 100%); padding: clamp(1.5rem, 6vw, 4.5rem) clamp(1.25rem, 7vw, 5.5rem); background: var(--sheet); box-shadow: var(--paper); }
-.start h1 { font-size: 2.1rem; }
-.start .hint { max-width: 32rem; }
+/* Two versions of a story run down the strokes of the logo and meet at the point. */
+.streams { position: absolute; z-index: -1; top: 3rem; left: 50%; display: block; width: 24rem; height: auto; margin-left: -12rem; overflow: visible; }
+.streams .one > .stroke > path { fill: var(--stroke-one); }
+.streams .other > .stroke > path { fill: var(--stroke-other); }
+.streams .both { fill: var(--stroke-both); }
+.streams text { font: 600 47px var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; letter-spacing: -0.03em; }
+.streams .one text { fill: var(--words-one); }
+.streams .other text { fill: var(--words-other); }
+
+.stage { flex: 1; display: grid; gap: 2rem; padding: 12rem 0.75rem 2.5rem; grid-template-columns: minmax(0, 1fr); align-content: start; }
+[data-kind='returning'] .stage { padding-top: 7rem; }
+/* The page, and an older version of it that looks out from under it */
+.start { position: relative; isolation: isolate; display: grid; gap: 1.1rem; align-content: start; padding: clamp(1.75rem, 6vw, 4rem) clamp(1.25rem, 7vw, 4.25rem); }
+.start::before, .start::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--sheet); box-shadow: var(--paper), var(--high); }
+.start::before { z-index: -2; transform: rotate(-1.8deg); transform-origin: 30% 30%; transition: transform var(--spring); }
+.start:hover::before { transform: rotate(-3deg); }
+.start h1 { font-size: clamp(2.9rem, 12vw, 5.4rem); font-weight: 650; line-height: 1.06; letter-spacing: -0.045em; font-variation-settings: 'SOFT' 100, 'WONK' 1; }
+[data-kind='returning'] .start h1 { font-size: clamp(2.6rem, 10vw, 3.7rem); }
+.start .hint { max-width: 30rem; }
 .hint, #tour-line { color: var(--quiet); font-size: 0.95rem; }
 #tour-line a { color: var(--text); font-weight: 650; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
+
+/* The last word is changed by one person after the other, with their cursors. web/headline.ts types it. */
+#last-word { display: block; min-height: 1em; white-space: nowrap; }
+#last-word .typed { color: var(--ink); }
+#last-word .taken { background: var(--ink); color: var(--on-ink); border-radius: 0.08em; }
+#last-word .caret { width: 0.05em; height: 0.95em; margin-left: 0.04em; vertical-align: -0.14em; }
+#last-word .caret::after { animation: none; font-family: var(--reading); font-size: 0.95rem; letter-spacing: 0; }
 
 #join { display: grid; gap: 1rem; }
 #join .fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; max-width: 30rem; }
 #join .fields > div { flex: 1 1 12rem; display: grid; gap: 0.25rem; }
 #join input { width: 100%; }
+#join :is(input, .main) { min-height: 3.1rem; }
 #sign-in { display: grid; gap: 0.75rem; justify-items: start; }
 #signed-in { overflow-wrap: anywhere; }
 #signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
 
-/* Documents, each as a small page with its first words */
-#recent { min-width: 0; }
-#recent h2 { font-size: 1.3rem; outline: none; }
-#recent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 44%), 1fr)); gap: 1.4rem 1.2rem; margin: 1rem 0 1.4rem; padding: 0; list-style: none; }
-#recent-list li { position: relative; min-width: 0; }
-#recent-list a { display: grid; gap: 0.6rem; border-radius: var(--round); text-decoration: none; outline-offset: 6px; }
-.small-page { display: block; height: 11.5rem; padding: 1.1rem 1.1rem 0; overflow: hidden; border-top: 3px solid var(--ink); background: linear-gradient(transparent 70%, var(--sheet)) var(--sheet); box-shadow: var(--paper); overflow-wrap: anywhere; transition: transform var(--spring), box-shadow var(--quick); }
-.small-page b { display: block; margin-bottom: 0.35rem; font-size: 0.78rem; line-height: 1.3; }
-.small-page span { display: block; color: var(--quiet); font-size: 0.62rem; line-height: 1.55; white-space: pre-line; }
-#recent-list a:is(:hover, :focus-visible) .small-page { transform: translateY(-4px); box-shadow: 0 0 0 1px var(--control), var(--high); }
-#recent-list .about { display: grid; gap: 0.1rem; min-width: 0; min-height: 2.75rem; align-content: start; padding-right: 2.4rem; }
-#recent-list .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 650; line-height: 1.3; }
-#recent-list .where { color: var(--quiet); font-size: 0.85rem; }
-#recent-list .remove { position: absolute; top: 11.5rem; right: -0.4rem; width: 2.75rem; padding: 0; border-color: transparent; background: none; color: var(--quiet); }
-#recent-list .remove:hover { background: var(--tint); color: var(--text); }
-#recent-list .remove::before { content: ''; display: block; width: 0.75rem; height: 0.75rem; margin: auto; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
+/* Documents in folders. The cover has the title; the page behind it looks out, and springs up when somebody reaches for it. */
+#recent { min-width: 0; padding: clamp(0.9rem, 2.5vw, 1.5rem); border-radius: 1.4rem; background: var(--sheet); box-shadow: var(--high); }
+#recent h2 { font-size: 1.7rem; font-variation-settings: 'SOFT' 80, 'WONK' 1; outline: none; }
+#recent-list { --tall: 11.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--tall); gap: 1.1rem 0.9rem; margin: 1rem 0 1.2rem; padding: 0; list-style: none; }
+#recent-list li { position: relative; min-width: 0; perspective: 900px; }
+#recent-list .latest { --ink: var(--main); --on-ink: var(--on-main); grid-column: span 2; grid-row: span 2; }
+#recent-list a { position: absolute; inset: 0.6rem 0 0; border-radius: 0.8rem; background: color-mix(in oklab, var(--ink) 74%, var(--desk)); text-decoration: none; transition: transform var(--spring), box-shadow var(--quick); outline-offset: 3px; }
+/* The tab of the folder */
+#recent-list a::before { content: ''; position: absolute; top: -0.6rem; left: 0; width: 42%; height: 1.5rem; border-radius: 0.7rem 0.9rem 0 0; background: inherit; clip-path: polygon(0 0, 84% 0, 100% 45%, 100% 100%, 0 100%); }
+.small-page { position: absolute; inset: 0.55rem 0.8rem 0; display: block; padding: 0.7rem 0.85rem; overflow: hidden; border-radius: 0.2rem; background: var(--sheet); box-shadow: 0 1px 5px rgb(var(--shade) / 0.3); overflow-wrap: anywhere; transition: transform var(--spring); }
+.small-page b { display: block; margin-bottom: 0.25rem; overflow: hidden; font-size: 0.74rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.small-page span { display: block; color: var(--quiet); font-size: 0.62rem; line-height: 1.5; white-space: pre-line; }
+.latest .small-page { inset: 0.9rem 1.4rem 0; padding: 1.2rem 1.4rem; }
+.latest .small-page b { font-size: 1.05rem; }
+.latest .small-page span { font-size: 0.82rem; }
+#recent-list .about { position: absolute; inset: 42% 0 0; display: grid; gap: 0.1rem; align-content: start; overflow: hidden; padding: 0.7rem 2.6rem 0.5rem 0.9rem; border-radius: 0.8rem; background: var(--ink); color: var(--on-ink); box-shadow: 0 -2px 8px rgb(var(--shade) / 0.22); transform-origin: 50% 100%; transition: transform var(--spring); }
+#recent-list .latest .about { inset: 48% 0 0; padding: 1.1rem 3rem 1rem 1.4rem; }
+#recent-list .about::after { content: attr(data-initial) / ''; position: absolute; right: 2.5rem; bottom: -0.3em; font: 650 5.6rem/1 var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; color: color-mix(in srgb, var(--on-ink) 22%, var(--ink)); transition: transform var(--spring); }
+#recent-list .latest .about::after { font-size: 11rem; }
+#recent-list .name { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font: 600 1.12rem/1.22 var(--display); font-variation-settings: 'SOFT' 60; }
+#recent-list .latest .name { font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.1; letter-spacing: -0.02em; }
+#recent-list .where { position: relative; z-index: 1; font-size: 0.85rem; }
+#recent-list li:is(:hover, :focus-within) { z-index: 1; }
+#recent-list li:is(:hover, :focus-within) a { transform: translateY(-3px); box-shadow: var(--high); }
+#recent-list li:is(:hover, :focus-within) .small-page { transform: translateY(-1.5rem) rotate(-2deg); }
+#recent-list li:nth-child(even):is(:hover, :focus-within) .small-page { transform: translateY(-1.5rem) rotate(2deg); }
+#recent-list li:is(:hover, :focus-within) .about { transform: rotateX(-24deg); }
+#recent-list li:is(:hover, :focus-within) .about::after { transform: translate(-0.1em, -0.12em) rotate(-7deg); }
+#recent-list .remove { position: absolute; right: 0.15rem; bottom: 0.15rem; z-index: 2; width: 2.6rem; min-height: 2.6rem; padding: 0; border-color: transparent; background: none; color: var(--on-ink); }
+#recent-list .remove:hover { background: color-mix(in srgb, currentColor 24%, transparent); }
+#recent-list .remove:focus-visible { outline-color: var(--on-ink); outline-offset: -4px; }
+#recent-list .remove::before { content: ''; display: block; width: 0.8rem; height: 0.8rem; margin: auto; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
 
-@media (max-width: 40rem) { [data-kind='returning'] .start { padding-block: 1.25rem; } [data-kind='returning'] .start h1 { font-size: 1.6rem; } }
-@media (min-width: 58rem) {
-  .stage { padding: 2rem 2rem 0; }
-  /* The page goes on below the window, like any page that has just been opened. */
-  .start { min-height: 100%; box-shadow: var(--paper); }
-  [data-kind='returning'] .stage { grid-template-columns: 21rem minmax(0, 1fr); gap: 3rem; width: min(78rem, 100%); margin: 0 auto; }
-  [data-kind='returning'] .start { width: 100%; min-height: 29.5rem; align-self: start; padding: 2.75rem 2.25rem; }
-  #recent { padding-bottom: 2rem; }
+@media (min-width: 40rem) { #recent-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 62rem) {
+  .streams { top: 0; right: max(-6rem, (100% - 82rem) / 2 - 6rem); left: auto; width: auto; height: max(100dvh, 46rem); margin: 0; }
+  .stage, [data-kind='returning'] .stage { padding: 2.5rem max(2.5rem, (100% - 78rem) / 2) 0; }
+  .start { width: 39rem; min-height: 100%; }
+  [data-kind='returning'] .streams { right: auto; left: max(-9rem, (100% - 82rem) / 2 - 9rem); }
+  [data-kind='returning'] .stage { grid-template-columns: 20.5rem minmax(0, 1fr); gap: 3rem; }
+  [data-kind='returning'] .start { width: auto; min-height: 30rem; align-self: start; padding: 2.75rem 2rem; }
+  #recent { align-self: start; margin-bottom: 2.5rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .start { animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-  #recent-list li { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(80ms + min(var(--turn), 8) * 45ms) backwards; }
+  .streams .layer { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .streams .one.layer { transform: translate(calc(var(--across) * -12px), calc(var(--down) * -9px)); }
+  .streams .other.layer { transform: translate(calc(var(--across) * 16px), calc(var(--down) * 12px)); }
+  .streams .stroke { animation: 1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .streams .one .stroke { animation-name: come-down; }
+  .streams .other .stroke { animation-name: come-up; animation-delay: 90ms; }
+  .streams .both { animation: appear 0.3s 0.75s backwards; }
+  .streams .lines { animation: 4.8s cubic-bezier(0.25, 0.45, 0.15, 1) backwards; transition: transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* Moving the pointer up and down pulls the two stories past each other. */
+  .streams .one .lines { transform: translate(calc(var(--down) * 24px), calc(var(--down) * 59px)); }
+  .streams .other .lines { transform: translate(calc(var(--down) * 16px), calc(var(--down) * -59px)); }
+  .streams .one .lines { animation-name: run-up; }
+  .streams .other .lines { animation-name: run-down; }
+  /* The page lies nearer than the strokes, so it moves the other way, a little. */
+  .start { transform: translate(calc(var(--across) * 5px), calc(var(--down) * 4px)); transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); animation: land 0.95s linear(0, 0.35 12%, 0.92 28%, 1.08 40%, 1.03 55%, 0.99 72%, 1) 0.15s backwards; }
+  .start::before { animation: fan-one 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) 0.6s backwards; }
+  #recent { animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  #recent-list li { animation: deal var(--spring) calc(120ms + min(var(--turn), 8) * 55ms) backwards; }
 }
+@keyframes come-down { from { transform: translate(-162px, -640px); } }
+@keyframes come-up { from { transform: translate(-162px, 640px); } }
+@keyframes run-up { from { transform: translate(483px, 1180px); } }
+@keyframes run-down { from { transform: translate(161px, -590px); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes deal { from { opacity: 0; transform: translateY(5rem) rotate(9deg) scale(0.8); } 30% { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(1.2rem); } }
 
 #starting, #update, #notice { margin: 1rem auto; max-width: 46rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--text); border-radius: var(--round); }
 #notice p { margin-bottom: 0.6rem; }
 
 /* The tour is a page of its own in a window. */
-#tour { width: min(80rem, 100vw - 1.5rem); height: calc(100dvh - 1.5rem); max-height: none; overflow: hidden; }
+#tour { width: min(80rem, 100vw - 1.5rem); height: calc(100dvh - 1.5rem); max-height: none; overflow: hidden; border-radius: 1.2rem; }
 #tour[open] { display: flex; flex-direction: column; }
 #tour-page { flex: 1; display: grid; min-height: 0; background: var(--desk); }
 #tour iframe { width: 100%; height: 100%; border: 0; color-scheme: auto; }

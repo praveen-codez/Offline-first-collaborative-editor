@@ -226,7 +226,10 @@ try {
     if (shots) await owner.screenshot({ path: `${shots}/menu-format-${colorScheme}.png` })
   }
   await owner.emulateMedia({ colorScheme: 'light' })
-  await owner.click('.menu:popover-open button:has-text("Bold")')
+  const bold = owner.locator('.menu:popover-open button:has-text("Bold")')
+  await bold.hover()
+  check('the entry under the pointer is filled with colour', await bold.evaluate((entry) => getComputedStyle(entry).backgroundImage !== 'none'), true)
+  await bold.click()
   check('the text itself stayed the same', await textIn(owner), before)
   await owner.click('#menu-View')
   await owner.click('.menu:popover-open button:has-text("Line numbers")')
@@ -399,8 +402,16 @@ try {
   await owner.click('#people-close')
   await owner.click('#commits > summary')
   await owner.fill('#commit-message', 'First plan')
+  await owner.evaluate(() => new MutationObserver((_changes, watcher) => {
+    if (!document.querySelector('.flying-page')) return
+    watcher.disconnect()
+    document.body.dataset.flew = 'yes'
+  }).observe(document.body, { childList: true }))
   await owner.press('#commit-message', 'Enter')
   await owner.waitForSelector('#commit-list .message')
+  await owner.waitForSelector('.flying-page', { state: 'detached' })
+  check('a copy of the page flew into the folder', await owner.evaluate(() => document.body.dataset.flew), 'yes')
+  check('and an older page lies under this one', await owner.locator('#editor.committed').count(), 1)
   await lookAt(owner, 'commits')
   await owner.click('#history > summary')
   await owner.waitForSelector('#history li')
