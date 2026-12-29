@@ -43,5 +43,20 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* A new theme opens in a circle from the button that chose it. web/theme.ts says where that is. */
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: open-theme 0.65s cubic-bezier(0.6, 0, 0.2, 1); }
+@keyframes open-theme { from { clip-path: circle(0 at var(--from-x) var(--from-y)); } to { clip-path: circle(150vmax at var(--from-x) var(--from-y)); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  button, .button { transition: background-color var(--quick), border-color var(--quick), color var(--quick), transform var(--spring), box-shadow var(--quick); }
+  :is(button, .button):not(.main, .version, :disabled):active { transform: scale(0.98); transition-duration: 0.05s; }
+  /* The strokes of the logo open and fall back together. */
+  .logo :is(.one, .other) { transform-origin: 50% 85%; transform-box: view-box; transition: transform var(--spring); }
+  .logo .both { transition: opacity var(--quick); }
+  a.logo:hover .one { transform: rotate(-9deg); }
+  a.logo:hover .other { transform: rotate(9deg); }
+  a.logo:hover .both { opacity: 0; }
 }

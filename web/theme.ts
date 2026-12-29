@@ -1,13 +1,13 @@
 // Light, dark, or whatever the device uses. A small script at the top of each page sets the theme before anything is
 // drawn; this lets people choose, and follows the device while they have not. All documents share the choice.
 import { make } from './dom.ts'
+import { isStill } from './motion.ts'
 
 const KEY = 'theme' // the scripts in index.html and demo.html read it too
 const THEMES = { system: 'Auto', light: 'Light', dark: 'Dark' } as const
 type Theme = keyof typeof THEMES
 
 const deviceIsDark = matchMedia('(prefers-color-scheme: dark)')
-const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 function chosen(): Theme {
   try {
@@ -24,15 +24,19 @@ function apply(theme: Theme): void {
   for (const button of document.querySelectorAll<HTMLElement>('.theme-picker button')) button.setAttribute('aria-pressed', String(button.dataset.choice === theme))
 }
 
-function choose(theme: Theme): void {
+function choose(theme: Theme, button: HTMLElement): void {
   try {
     if (theme === 'system') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, theme)
   } catch {
     // it still changes for now
   }
-  if (document.startViewTransition && !lessMotion.matches) document.startViewTransition(() => apply(theme))
-  else apply(theme)
+  if (!document.startViewTransition || isStill()) return apply(theme)
+  // The new colours open in a circle from the button. web/styles/base.css draws it.
+  const { left, top, width, height } = button.getBoundingClientRect()
+  document.documentElement.style.setProperty('--from-x', `${left + width / 2}px`)
+  document.documentElement.style.setProperty('--from-y', `${top + height / 2}px`)
+  document.startViewTransition(() => apply(theme))
 }
 
 /** Fills every `.theme-picker` on the page. */
@@ -45,7 +49,7 @@ export function themePickers(): void {
         const button = make('button', '', THEMES[theme])
         button.setAttribute('type', 'button')
         button.dataset.choice = theme
-        button.addEventListener('click', () => choose(theme))
+        button.addEventListener('click', () => choose(theme, button))
         return button
       }),
     )
