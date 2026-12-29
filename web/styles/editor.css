@@ -13,6 +13,8 @@
 #bar[data-status='saving'] #status::before { animation: beat 0.9s ease-in-out infinite alternate; }
 #bar:is([data-status='offline'], [data-status='held']) #status::before { background: none; }
 @keyframes beat { to { transform: scale(0.55); opacity: 0.6; } }
+#bar[data-status='saved'] #status::before { animation: landed 0.8s ease-out; }
+@keyframes landed { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 0.7rem transparent; } }
 
 /* Others who are here. Up to three show their names; more are overlapping letters that open into names. */
 #bar #people { display: flex; margin: 0; padding: 0 0.25rem; border-radius: var(--round); list-style: none; }
@@ -48,24 +50,18 @@
 #account-menu .you { padding-bottom: 0.6rem; overflow-wrap: anywhere; }
 #account { color: var(--quiet); font-size: 0.95rem; }
 #account-menu > :is(button, a) { justify-content: start; padding-inline: 0.7rem; border-color: transparent; background: none; text-align: left; }
-#account-menu > a { border-color: var(--control); background: var(--raised); }
+#account-menu > a:not(.tour-open) { border-color: var(--control); background: var(--raised); }
 #account-menu > :is(button, a):hover { background: var(--tint); }
 #account-menu .theme-picker { margin-top: 0.6rem; }
 #account-menu .theme-picker button { flex: 1; }
 
-/* Menus and windows come in softly. Browsers that cannot do this just show them. */
-@media (prefers-reduced-motion: no-preference) {
-  :is(#account-menu, .window) { transition: opacity var(--quick), transform var(--calm); }
-  #account-menu:popover-open { @starting-style { opacity: 0; transform: translateY(-0.5rem) scale(0.98); } }
-  .window[open] { @starting-style { opacity: 0; transform: translateY(1.25rem); } }
-}
 
 .desk { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1.25rem 2rem; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 58rem) { .desk { grid-template-columns: minmax(0, 1fr) 19rem; } }
 .sheet { min-width: 0; }
 #editor { background: var(--sheet); border-radius: var(--round); box-shadow: 0 0 0 1px var(--line), var(--low); }
 .cm-editor { border-radius: inherit; }
-.cm-editor.cm-focused { outline: 2px solid color-mix(in srgb, var(--focus) 60%, transparent); }
+.cm-editor.cm-focused { outline: 2px solid var(--main); }
 .cm-editor .cm-scroller { font: inherit; line-height: 1.75; }
 .cm-editor .cm-content { padding: 1.25rem clamp(0.75rem, 4vw, 2.5rem); }
 #editor .cm-content { min-height: 65vh; }
@@ -155,3 +151,27 @@
 .cm-editor .cm-cursor { border-left-color: var(--text) !important; }
 .cm-editor .cm-selectionBackground { background: var(--selection) !important; }
 .cm-editor .cm-button { color: inherit; }
+
+/* Movement of the page around the text. The text itself only comes in once, when the document opens. */
+@media (prefers-reduced-motion: no-preference) {
+  #bar { animation: drop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  #tools { transition: background-color var(--calm); }
+  .sheet { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 60ms backwards; }
+  .side > * { animation: slide-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 140ms backwards; }
+  #tools button:not(:disabled):hover svg, #bar :is(#branches-open, #people-open, #copy-link):hover::before { transform: translateY(-2px) scale(1.12); }
+  #tools svg, #bar button::before { transition: transform var(--spring); }
+  #tools button[aria-pressed='true'] { animation: press var(--spring); }
+  #bar #people .joins { animation: join-in var(--spring); }
+  #copy-link.done::before { animation: press var(--spring); }
+
+  /* The menu and the windows spring out of where they belong. The menu goes at once, the windows after a moment. */
+  #account-menu { transform-origin: calc(100% - 1.2rem) 0; }
+  #account-menu:popover-open { transition: opacity 0.14s, transform var(--spring); @starting-style { opacity: 0; transform: scale(0.8); } }
+  .window { transition: opacity 0.14s, transform 0.14s, overlay 0.14s allow-discrete, display 0.14s allow-discrete; }
+  .window:not([open]) { opacity: 0; transform: translateY(1rem) scale(0.98); pointer-events: none; }
+  .window[open] { transition: opacity 0.14s, transform var(--spring), overlay 0.14s allow-discrete, display 0.14s allow-discrete; @starting-style { opacity: 0; transform: translateY(3rem) scale(0.94); } }
+}
+@keyframes drop { from { transform: translateY(-100%); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(1.5rem); } }
+@keyframes press { from { transform: scale(0.7); } }
+@keyframes join-in { from { opacity: 0; transform: translateY(-1.2rem) scale(0.4); } 30% { opacity: 1; } }

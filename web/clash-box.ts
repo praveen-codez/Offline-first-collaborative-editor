@@ -4,6 +4,7 @@ import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemir
 import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
 import { inkOf, make } from './dom.ts'
+import { dropCards } from './motion.ts'
 
 export type OnPick = (clash: Clash, text: string) => void
 
@@ -197,7 +198,10 @@ class ClashBox extends WidgetType {
       if (this.onPick) {
         version.setAttribute('type', 'button')
         version.setAttribute('aria-label', `Use ${names[i]}'s version: ${text || '(deleted)'}`)
-        version.addEventListener('click', () => this.onPick?.(this.clash, text))
+        version.addEventListener('click', () => {
+          dropCards([...box.querySelectorAll<HTMLElement>('.version')].filter((other) => other !== version))
+          this.onPick?.(this.clash, text)
+        })
       }
       if (arrive && !before.has(version.textContent)) {
         version.classList.add('arrives')
