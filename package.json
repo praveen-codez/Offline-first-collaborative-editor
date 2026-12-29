@@ -30,6 +30,7 @@
     "test:branches": "vite build && node tests/server/branches.ts && node tests/browser/branches.ts",
     "test:merge": "vite build && node tests/browser/merge.ts",
     "test:requests": "vite build && node tests/server/requests.ts && node tests/browser/requests.ts",
+    "test:review": "vite build && node tests/browser/review.ts",
     "test:commits": "vite build && node tests/browser/commits.ts"
   },
   "dependencies": {

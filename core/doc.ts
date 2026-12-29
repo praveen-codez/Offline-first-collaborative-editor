@@ -16,6 +16,7 @@ export interface Note {
   online: boolean // connected when the note opened
   branch?: string // the branch it was made on; absent on main. For picks made while merging, a name used only once
   unaware?: true // others' changes had just arrived, and the author's page had not yet shown any clash they caused
+  undid?: string // whose change the owner or a co-owner took back with it. Only for telling that person
   pub?: string // picks only: public key of the owner, or of a device with a grant, base64 SPKI
   sig?: string // picks only: base64 signature
   grant?: Grant // picks made without the owner key: why this device may pick

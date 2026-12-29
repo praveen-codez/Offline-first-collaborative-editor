@@ -6,7 +6,7 @@ import { createDoc, metaOf, notesOf, textOf } from '../core/doc.ts'
 import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
-import { canRead, canSettle, type Ask } from '../core/roles.ts'
+import { canRead, canSettle, canWrite, type Ask } from '../core/roles.ts'
 import { titleOf, withVersions } from '../core/title.ts'
 import { Access } from './access.ts'
 import { branchesPanel } from './branches.ts'
@@ -20,11 +20,13 @@ import { closeHome, openHome } from './home.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
+import { watchNews } from './news.ts'
 import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
 import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
+import { reviewPanel } from './review.ts'
 import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -95,6 +97,7 @@ async function start(author: string): Promise<void> {
     signer: () => access.signer,
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
+      review.look(found)
       open = found
       showTitle()
       setText('clash-count', countText(found, !!access.signer))
@@ -110,6 +113,18 @@ async function start(author: string): Promise<void> {
     offerBackup(owner)
   } else offerKeyFile(docId)
   let loaded = false // true once the server's copy has arrived
+  const review = reviewPanel({
+    doc,
+    view,
+    recorder,
+    policy,
+    storage: localStore,
+    slot: `reviewed:${place}`,
+    mayReview: () => !!access.signer,
+    mayWrite: () => access.mayWrite,
+    loaded: () => loaded,
+  })
+  watchNews(author, doc, policy, () => loaded)
   const describe = () => void describeOwner(doc, docId, access, !!owner, loaded).catch(console.error)
   metaOf(doc).observe(describe)
 
@@ -190,6 +205,7 @@ async function start(author: string): Promise<void> {
     describe()
     panel.update()
     commits.update()
+    review.update()
     branches.update()
     requests.update()
     notes.update()
@@ -227,6 +243,7 @@ async function start(author: string): Promise<void> {
       showStatus(now)
       if (now !== 'saved' || loaded) return
       loaded = true
+      clashes.look()
       describe()
     },
   })
@@ -298,6 +315,9 @@ async function describeOwner(doc: Y.Doc, docId: string, access: Access, hasKey: 
   const { role } = access
   const settles = hasKey || (!!role && canSettle(role))
   const hasAccount = session.account.user?.guest === false
+  // Whoever decides sees a page with more on it than whoever writes.
+  element('app').classList.toggle('decides', settles)
+  setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && canWrite(role) ? 'Editor' : '')
   show('owner', settles)
   show('guest', !settles)
   show('backup-part', hasKey && !hasAccount)
