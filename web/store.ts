@@ -19,14 +19,25 @@ export const localStore: NoteStorage = {
  * Makes this the only tab with the document open, until it closes. Two tabs would share one store and
  * could send each other's text without its note. Waits briefly, as a reloading page may still hold the lock.
  */
-export function claimDocument(docId: string): Promise<boolean> {
+export async function claimDocument(docId: string): Promise<boolean> {
+  const end = performance.now() + 1500
+  for (;;) {
+    // Only an answer of the browser counts, and the last question is asked after the wait. A time limit on one question
+    // told pages that were slow to start that a free document was taken.
+    const last = performance.now() > end
+    if (await takeLock(`doc:${docId}${suffix}`)) return true
+    if (last) return false
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+function takeLock(name: string): Promise<boolean> {
   return new Promise((resolve, reject) => {
     navigator.locks
-      .request(`doc:${docId}${suffix}`, { signal: AbortSignal.timeout(1500) }, () => {
-        resolve(true)
-        return new Promise(() => {}) // keep the lock while the page lives
+      .request(name, { ifAvailable: true }, (lock) => {
+        resolve(!!lock)
+        return lock ? new Promise(() => {}) : undefined // keep the lock while the page lives
       })
-      .catch((error: DOMException) => (error.name === 'TimeoutError' ? resolve(false) : reject(error)))
+      .catch(reject)
   })
 }
 
