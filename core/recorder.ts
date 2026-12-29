@@ -1,5 +1,6 @@
 // Edit recorder. One note = one person's edits between two moments of sending or receiving.
 import * as Y from 'yjs'
+import { MAIN, placeOf, type BranchId } from './branches.ts'
 import type { Clash } from './clashes.ts'
 import { noteKey, notesOf, textOf, type DeletedRun, type Note } from './doc.ts'
 import { attributesAt, runsOf } from './format.ts'
@@ -28,6 +29,7 @@ const KEEP_CLOSED = 5
 export interface RecorderOptions {
   author: string
   docId: string
+  branch?: BranchId
   isOnline?: () => boolean
   storage?: NoteStorage | null
 }
@@ -35,6 +37,7 @@ export interface RecorderOptions {
 export class Recorder {
   readonly doc: Y.Doc
   readonly author: string
+  readonly branch: BranchId
   isOnline: () => boolean
   /** False while changes from others are applied but the clashes they cause are not on screen yet. */
   isAware: () => boolean = () => true
@@ -48,12 +51,13 @@ export class Recorder {
   /** True until the transaction that opened the note has finished. */
   private justOpened = false
 
-  constructor(doc: Y.Doc, { author, docId, isOnline = () => false, storage = null }: RecorderOptions) {
+  constructor(doc: Y.Doc, { author, docId, branch = MAIN, isOnline = () => false, storage = null }: RecorderOptions) {
     this.doc = doc
     this.author = author
+    this.branch = branch
     this.isOnline = isOnline
     this.storage = storage
-    this.slot = `open-note:${docId}`
+    this.slot = `open-note:${placeOf(docId, branch)}`
 
     const notes = notesOf(doc)
     const count = (note: Note) => {
@@ -222,6 +226,7 @@ export class Recorder {
       sv: Object.fromEntries(Y.decodeStateVector(Y.encodeStateVector(this.doc))),
       dels: [],
       online: this.isOnline(),
+      ...(this.branch && { branch: this.branch }),
     }
   }
 

@@ -1,7 +1,7 @@
 // Clash finder. Pure: the same document gives the same clashes on every device.
 //
 // A clash = edits in the same place where neither author had received the other's, at least one of them
-// made offline. An edit is judged by what its author could see then, not by what is known now.
+// made offline or on another branch. An edit is judged by what its author could see then, not by what is known now.
 //
 // Once open, a clash stays open until a note that may settle it. Someone who edits it further, even online,
 // only changes their own version.
@@ -172,7 +172,9 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
   function isClash(pieces: Piece[], shown: (i: number) => boolean): boolean {
     const rivals = editsToShow(pieces)
     const keepsOpen = (edit: Edit) => !edit.online || pieces.some((p) => p.edit === edit && p.version.contested)
-    if (rivals.length < 2 || !rivals.some(keepsOpen)) return false
+    // People on different branches cannot see each other's edits, however good their connection.
+    const apart = rivals.some((edit) => edit.branch !== rivals[0]!.branch)
+    if (rivals.length < 2 || !(apart || rivals.some(keepsOpen))) return false
     const range = wholeRange(pieces)
     const merged = textIn(range, shown)
     return rivals.some((edit) => textIn(range, (i) => after(edit, i)) !== merged)

@@ -45,6 +45,7 @@
       <header id="bar">
         <p id="status" role="status"></p>
         <ul id="people" aria-label="Also here now" aria-live="polite"></ul>
+        <button id="branches-open" type="button">Branch: main</button>
         <button id="people-open" type="button">People</button>
         <button id="copy-link" type="button">Copy link</button>
       </header>
@@ -101,6 +102,34 @@
           </details>
         </aside>
       </div>
+      <dialog id="branches-window" class="window" aria-labelledby="branches-title">
+        <header>
+          <h2 id="branches-title">Branches</h2>
+          <button id="branches-close" type="button">Close</button>
+        </header>
+        <div class="parts">
+          <p id="branches-offline">You are offline. You can open branches that this device has opened before, but starting, updating and closing one needs internet.</p>
+          <section>
+            <ul id="branch-list" class="rows"></ul>
+          </section>
+          <section id="update-part" hidden>
+            <button id="update-from" type="button">Update from main</button>
+          </section>
+          <form id="new-branch" hidden>
+            <label for="branch-name">Start a branch</label>
+            <div class="fields">
+              <input id="branch-name" type="text" required maxlength="40" autocomplete="off" />
+              <button type="submit" class="main">Start</button>
+            </div>
+            <p id="branch-start"></p>
+          </form>
+          <p id="branch-result" role="status"></p>
+          <details id="closed-branches" hidden>
+            <summary>Closed branches</summary>
+            <ul id="closed-list" class="rows"></ul>
+          </details>
+        </div>
+      </dialog>
       <dialog id="compare" class="window" aria-labelledby="compare-title">
         <header>
           <h2 id="compare-title">Compare</h2>
@@ -123,7 +152,7 @@
           <button id="people-close" type="button">Close</button>
         </header>
         <p id="people-offline">You are offline. Roles can only be seen and changed online.</p>
-        <div id="people-online" hidden>
+        <div id="people-online" class="parts" hidden>
           <section class="owner-card">
             <p>Owner: <strong id="owner-name"></strong> <span id="owner-email"></span></p>
             <p id="your-role"></p>
@@ -154,7 +183,7 @@
           </form>
           <section id="everyone-part" hidden>
             <h3>Everyone so far</h3>
-            <ul id="everyone"></ul>
+            <ul id="everyone" class="rows"></ul>
           </section>
         </div>
       </dialog>

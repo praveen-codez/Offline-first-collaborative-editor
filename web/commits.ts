@@ -1,6 +1,7 @@
 // The Commits panel, and the window that compares two moments and goes back to one.
 import type * as Y from 'yjs'
 import { addCommit, BEFORE_ALL, changesBetween, commitsOf, hasUncommitted, LONGEST_MESSAGE, restore, type Change, type Commit, type Moment } from '../core/commits.ts'
+import type { BranchId } from '../core/branches.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder } from '../core/recorder.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
@@ -17,11 +18,12 @@ export interface CommitsOptions {
   recorder: Recorder
   policy: OwnerPolicy
   mayWrite: () => boolean
+  branchName: (id: BranchId) => string
   /** Changes the text as one step that can be undone. */
   edit: (work: (text: Y.Text) => void) => void
 }
 
-export function commitsPanel({ doc, recorder, policy, mayWrite, edit }: CommitsOptions): { update: () => void } {
+export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit }: CommitsOptions): { update: () => void } {
   const panel = element<HTMLDetailsElement>('commits')
   const message = element<HTMLInputElement>('commit-message')
   const dialog = element<HTMLDialogElement>('compare')
@@ -61,6 +63,7 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, edit }: CommitsO
     item.dataset.id = commit.id
     const who = make('p', 'who')
     who.append(make('strong', inkOf(commit.author), commit.author))
+    if (commit.branch !== (recorder.branch || undefined)) who.append(` on ${branchName(commit.branch ?? '')}`)
     const see = make('button', '', 'See changes')
     see.setAttribute('aria-label', `See changes in ${commit.message}`)
     see.addEventListener('click', () => open(commit.parents[0] ?? START, commit.id))

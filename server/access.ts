@@ -1,6 +1,7 @@
 // One document's people and rules, kept in its room's database. It answers "what may this person do?".
 import { checkClaim, createKey, exportPrivate, importPrivate, signGrant, type KeyPair } from '../core/owner.ts'
 import { canWrite, roleOf, type Access, type Ask, type GivenRole, type PersonInfo, type Review, type Role, type User } from '../core/roles.ts'
+import { MAIN, type BranchId } from '../core/branches.ts'
 import type { Grant } from '../core/doc.ts'
 
 const MOST_PEOPLE = 500 // remembered for one document
@@ -37,6 +38,10 @@ export class DocumentAccess {
     this.sql = sql
     sql.exec('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, guest INTEGER NOT NULL, role TEXT, trusted INTEGER NOT NULL, review TEXT)')
+    // Changes from people who lost the right to edit while offline. The owner accepts or rejects them.
+    sql.exec('CREATE TABLE IF NOT EXISTS proposals(person TEXT PRIMARY KEY, data BLOB NOT NULL)')
+    // The same for branches. Main's are older, and their outcome is in `people`.
+    sql.exec('CREATE TABLE IF NOT EXISTS branch_reviews(person TEXT NOT NULL, branch TEXT NOT NULL, review TEXT NOT NULL, data BLOB, PRIMARY KEY(person, branch))')
     const stored = this.read('settings')
     if (stored) this.settings = JSON.parse(stored) as Settings
     const key = this.read('room-key')
@@ -75,7 +80,7 @@ export class DocumentAccess {
       next.review ??= guest.review
       const { owners } = this.settings
       if (owners.includes(guest.id)) this.change({ owners: [...new Set(owners.map((id) => (id === guest.id ? user.id : id)))] })
-      this.sql.exec('UPDATE OR IGNORE proposals SET person = ? WHERE person = ?', user.id, guest.id)
+      for (const table of ['proposals', 'branch_reviews']) this.sql.exec(`UPDATE OR IGNORE ${table} SET person = ? WHERE person = ?`, user.id, guest.id)
       this.forget(guest.id)
     }
     next.trusted ||= canWrite(roleOf(user, next.role, this.settings))
@@ -116,9 +121,37 @@ export class DocumentAccess {
     this.write('settings', JSON.stringify(this.settings))
   }
 
-  setReview(id: string, review: Review | null): void {
+  /** What became of someone's refused changes to a branch. */
+  reviewOf(id: string, branch: BranchId): Review | null {
+    if (branch === MAIN) return this.people.get(id)?.review ?? null
+    return (this.sql.exec<{ review: string }>('SELECT review FROM branch_reviews WHERE person = ? AND branch = ?', id, branch).toArray()[0]?.review ?? null) as Review | null
+  }
+  /** The refused changes themselves, while they wait. */
+  proposalOf(id: string, branch: BranchId): Uint8Array | null {
+    const [row] =
+      branch === MAIN
+        ? this.sql.exec<{ data: ArrayBuffer | null }>('SELECT data FROM proposals WHERE person = ?', id).toArray()
+        : this.sql.exec<{ data: ArrayBuffer | null }>('SELECT data FROM branch_reviews WHERE person = ? AND branch = ?', id, branch).toArray()
+    return row?.data ? new Uint8Array(row.data) : null
+  }
+  /** Keeps an outcome, and the changes if they still wait. */
+  setReview(id: string, branch: BranchId, review: Review | null, data: Uint8Array | null = null): void {
     const person = this.people.get(id)
-    if (person && person.review !== review) this.save({ ...person, review })
+    if (!person) return
+    if (branch !== MAIN) {
+      if (review) this.sql.exec('INSERT OR REPLACE INTO branch_reviews(person, branch, review, data) VALUES(?, ?, ?, ?)', id, branch, review, data)
+      else this.sql.exec('DELETE FROM branch_reviews WHERE person = ? AND branch = ?', id, branch)
+      return
+    }
+    if (data) this.sql.exec('INSERT OR REPLACE INTO proposals(person, data) VALUES(?, ?)', id, data)
+    else this.sql.exec('DELETE FROM proposals WHERE person = ?', id)
+    if (person.review !== review) this.save({ ...person, review })
+  }
+  proposals(): { id: string; name: string; size: number; branch: BranchId }[] {
+    return this.sql
+      .exec<{ person: string; size: number; branch: string }>("SELECT person, length(data) AS size, '' AS branch FROM proposals UNION ALL SELECT person, length(data), branch FROM branch_reviews WHERE data IS NOT NULL")
+      .toArray()
+      .map(({ person, size, branch }) => ({ id: person, name: this.people.get(person)?.name ?? 'Someone', size, branch }))
   }
 
   list(): PersonInfo[] {

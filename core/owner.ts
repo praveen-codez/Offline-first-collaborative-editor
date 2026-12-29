@@ -113,8 +113,9 @@ export async function importOwner(backup: string, docId: string): Promise<Owner 
 
 /** Every field a pick claims, in a fixed order. Changing this order breaks every existing signature. */
 function payload(docId: string, note: Note, typed: string): unknown[] {
-  const { author, client, n, seen, from, to, sv, dels, online } = note
-  return ['pick-v1', docId, author, client, n, pairs(seen), from, to, pairs(sv), dels, online, typed]
+  const { author, client, n, seen, from, to, sv, dels, online, branch } = note
+  // Only when there is one, so that picks made before branches existed stay valid.
+  return ['pick-v1', docId, author, client, n, pairs(seen), from, to, pairs(sv), dels, online, typed, ...(branch === undefined ? [] : [branch])]
 }
 const pairs = (counts: Record<string, number>) =>
   Object.keys(counts)

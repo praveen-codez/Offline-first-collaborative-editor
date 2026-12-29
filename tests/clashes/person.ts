@@ -4,7 +4,7 @@ import type { Clash } from '../../core/clashes.ts'
 import { createDoc, textOf } from '../../core/doc.ts'
 import type { Owner } from '../../core/owner.ts'
 import { OwnerPolicy } from '../../core/policy.ts'
-import { Recorder } from '../../core/recorder.ts'
+import { Recorder, type NoteStorage } from '../../core/recorder.ts'
 
 export class Person {
   readonly name: string
@@ -13,11 +13,11 @@ export class Person {
   online: boolean
   private readonly policy: OwnerPolicy
 
-  constructor(name: string, docId: string, start?: Uint8Array, online = false) {
+  constructor(name: string, docId: string, start?: Uint8Array, online = false, branch = '', storage: NoteStorage | null = null) {
     this.name = name
     this.online = online
     if (start) Y.applyUpdate(this.doc, start, 'remote')
-    this.recorder = new Recorder(this.doc, { author: name, docId, isOnline: () => this.online })
+    this.recorder = new Recorder(this.doc, { author: name, docId, branch, storage, isOnline: () => this.online })
     this.policy = new OwnerPolicy(this.doc, docId)
   }
   get text(): string {

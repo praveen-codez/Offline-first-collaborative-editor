@@ -1,19 +1,22 @@
-// One Durable Object per document. It stores changes, forwards them to those who may read them, and decides who
-// may do what. It knows nothing about clashes.
+// One Durable Object per document. It stores changes, forwards them to those who may read them on the same branch,
+// and decides who may do what. It copies text between branches when asked, and knows nothing about clashes.
 import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
+import { MAIN, type BranchId } from '../core/branches.ts'
 import { addsAnything, hasGrantedPick } from '../core/changes.ts'
-import { createDoc } from '../core/doc.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { canRead, canSettle, canWrite, packJson, readAsk, type Ask, type FromServer, type RoomState, type User } from '../core/roles.ts'
 import { DocumentAccess } from './access.ts'
+import { BranchList, type Branch } from './branches.ts'
+import { createTextTables, StoredText } from './text.ts'
 import type { Env } from './worker.ts'
 
 /** How the Worker tells a room who is connecting. A browser cannot set it: the Worker always replaces it. */
 export const VISITOR = 'x-visitor'
 export interface Visitor {
   docId: string
+  branch: BranchId
   user: User | null // null: a connection that did not say who it is
   google: boolean // people can sign in on this server
 }
@@ -22,34 +25,34 @@ interface Connection extends Visitor {
   id: number // tells connections apart
 }
 
-const COMPACT_AFTER = 500 // changes
 const MAX_PRESENCE = 32_000 // bytes
 const MAX_FRAME = 16_000_000 // bytes; several pictures added offline arrive as one message
-const MAX_ROW = 1_000_000 // bytes; SQLite allows 2 MB
 const MAX_PROPOSAL = 1_900_000 // bytes; one row
 
 export class Room extends DurableObject<Env> {
-  private readonly sql: SqlStorage
-  private readonly doc = createDoc()
+  /** The text of main, and of every branch that somebody has open. */
+  private readonly texts = new Map<BranchId, StoredText>()
+  private readonly branches: BranchList
   private readonly access: DocumentAccess
-  private storedChanges = 0
 
-  // Memory is lost whenever the room sleeps, so the document is rebuilt from SQLite each time it wakes.
+  // Memory is lost whenever the room sleeps, so everything is rebuilt from SQLite each time it wakes.
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    this.sql = ctx.storage.sql
-    this.sql.exec('CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY AUTOINCREMENT, data BLOB NOT NULL)')
-    this.sql.exec('CREATE TABLE IF NOT EXISTS snapshot(part INTEGER PRIMARY KEY, data BLOB NOT NULL)')
-    // Changes from people who lost the right to edit while offline. The owner accepts or rejects them.
-    this.sql.exec('CREATE TABLE IF NOT EXISTS proposals(person TEXT PRIMARY KEY, data BLOB NOT NULL)')
-    this.access = new DocumentAccess(this.sql)
+    createTextTables(ctx.storage.sql)
+    this.access = new DocumentAccess(ctx.storage.sql)
+    this.branches = new BranchList(ctx.storage.sql)
+  }
 
-    const parts = this.sql.exec<{ data: ArrayBuffer }>('SELECT data FROM snapshot ORDER BY part').toArray()
-    if (parts.length) Y.applyUpdate(this.doc, join(parts.map((row) => new Uint8Array(row.data))))
-    for (const row of this.sql.exec<{ data: ArrayBuffer }>('SELECT data FROM changes ORDER BY id')) {
-      Y.applyUpdate(this.doc, new Uint8Array(row.data))
-      this.storedChanges++
-    }
+  /** A branch's text, read from storage the first time it is needed. */
+  private textOf(branch: BranchId): StoredText {
+    let text = this.texts.get(branch)
+    if (!text) this.texts.set(branch, (text = new StoredText(this.ctx.storage, branch)))
+    return text
+  }
+  /** Memory is limited, so a branch nobody has open is not kept in it. */
+  private forgetUnused(leaving?: WebSocket): void {
+    const open = new Set(this.ctx.getWebSockets().filter((socket) => socket !== leaving).map((socket) => connectionOf(socket).branch))
+    for (const branch of this.texts.keys()) if (branch !== MAIN && !open.has(branch)) this.texts.delete(branch)
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -58,7 +61,10 @@ export class Room extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server) // lets the room sleep while people stay connected
     server.serializeAttachment({ ...visitor, id: crypto.getRandomValues(new Uint32Array(1))[0]! } satisfies Connection)
-    if (visitor.user) this.access.arrive(visitor.user)
+    if (visitor.user) {
+      this.access.arrive(visitor.user)
+      if (visitor.user.was) this.branches.changeMaker(visitor.user.was, visitor.user.id)
+    }
     this.tellOthers(server)
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -70,6 +76,7 @@ export class Room extends DurableObject<Env> {
     }
     const { type, id, data } = unpack(raw)
     if (type === MessageType.hello) this.greet(socket, data)
+    else if (!this.branches.has(connectionOf(socket).branch)) return // it has been told
     else if (type === MessageType.missing || type === MessageType.change) this.receive(socket, type, id, data)
     else if (type === MessageType.presence && data.length && data.length <= MAX_PRESENCE) this.showPresence(socket, data)
     else if (type === MessageType.control) {
@@ -84,8 +91,10 @@ export class Room extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    this.sendToReaders(socket, pack(MessageType.presence, connectionOf(socket).id)) // no data: they have gone
+    const { branch, id } = connectionOf(socket)
+    this.sendToReaders(branch, socket, pack(MessageType.presence, id)) // no data: they have gone
     this.tellOthers(socket, socket)
+    this.forgetUnused(socket)
   }
 
   /* People and rules */
@@ -96,21 +105,22 @@ export class Room extends DurableObject<Env> {
 
   /** What one person may know about the document's people and rules. */
   private stateFor(socket: WebSocket, leaving?: WebSocket): RoomState {
-    const { user } = connectionOf(socket)
+    const { user, branch } = connectionOf(socket)
     const role = this.access.roleOf(user)
     const { owners, access, guests, roomSig } = this.access.settings
     const boss = this.access.owner()
-    const person = user ? this.access.people.get(user.id) : undefined
-    const others = canRead(role) ? this.ctx.getWebSockets().filter((other) => other !== leaving) : []
+    const others = canRead(role) ? this.ctx.getWebSockets().filter((other) => other !== leaving && connectionOf(other).branch === branch) : []
     return {
-      you: { id: user?.id ?? null, role, review: person?.review ?? null },
+      you: { id: user?.id ?? null, role, review: user ? this.access.reviewOf(user.id, branch) : null },
       // Guests learn the owner's name only.
       owner: boss ? { name: boss.name, email: user && !user.guest ? boss.email : null } : null,
       access,
       guests,
       here: others.map((other) => ({ connection: connectionOf(other).id, name: this.nameOf(other), role: this.roleOf(other) })),
+      branches: canRead(role) ? [...this.branches.all.values()].map((one) => ({ id: one.id, name: one.name, parent: one.parent, by: one.by, closed: one.closed, mayClose: this.mayClose(one, user) })) : [],
+      noBranch: canRead(role) && !this.branches.has(branch),
       people: canSettle(role) && owners.length ? this.access.list() : [],
-      proposals: canSettle(role) ? this.proposals() : [],
+      proposals: canSettle(role) ? this.access.proposals() : [],
       roomKey: this.access.roomPub,
       signed: !!roomSig,
     }
@@ -119,8 +129,10 @@ export class Room extends DurableObject<Env> {
     const { user } = connectionOf(socket)
     return (user && this.access.people.get(user.id)?.name) ?? user?.name ?? ''
   }
-  private proposals(): RoomState['proposals'] {
-    return this.sql.exec<{ person: string; size: number }>('SELECT person, length(data) AS size FROM proposals').toArray().map(({ person, size }) => ({ id: person, name: this.access.people.get(person)?.name ?? 'Someone', size }))
+  /** Whoever made a branch may close it, and so may the owner and co-owners. The same people may open it again. */
+  private mayClose({ maker }: Branch, user: User | null): boolean {
+    const role = this.access.roleOf(user)
+    return canSettle(role) || (canWrite(role) && user?.id === maker)
   }
 
   private tell(socket: WebSocket, leaving?: WebSocket): void {
@@ -137,7 +149,7 @@ export class Room extends DurableObject<Env> {
 
   /** Something a page asks for. Every rule about who may ask for what is here, whatever the page showed. */
   private async answer(socket: WebSocket, ask: Ask): Promise<void> {
-    const { user, docId, google } = connectionOf(socket)
+    const { user, docId, google, branch } = connectionOf(socket)
     if (!user) return
     const { access } = this
     const role = access.roleOf(user)
@@ -164,32 +176,69 @@ export class Room extends DurableObject<Env> {
         access.change({ access: ask.access, guests: ask.guests })
         break
       case 'look': {
-        const data = canSettle(role) ? this.proposal(ask.id) : null
+        const data = canSettle(role) ? access.proposalOf(ask.id, branch) : null
         if (data) send(socket, pack(MessageType.proposal, 0, data))
         return
       }
       case 'accept':
       case 'reject': {
-        const data = canSettle(role) ? this.proposal(ask.id) : null
+        const data = canSettle(role) ? access.proposalOf(ask.id, branch) : null
         if (!data) return
         if (data.length !== ask.size) break // more has arrived since they looked, so show them that first
-        if (ask.ask === 'accept' && !this.keep(socket, data)) return
-        this.sql.exec('DELETE FROM proposals WHERE person = ?', ask.id)
-        access.setReview(ask.id, ask.ask === 'accept' ? 'accepted' : 'rejected')
-        if (ask.ask === 'accept') this.sendToReaders(null, pack(MessageType.change, 0, data))
+        if (ask.ask === 'accept' && !this.keep(socket, branch, data)) return
+        access.setReview(ask.id, branch, ask.ask === 'accept' ? 'accepted' : 'rejected')
+        if (ask.ask === 'accept') this.sendToReaders(branch, null, pack(MessageType.change, 0, data))
         break
       }
       case 'seen':
-        if (access.people.get(user.id)?.review === 'pending') return // the owner has yet to decide
-        access.setReview(user.id, null)
+        if (access.reviewOf(user.id, branch) === 'pending') return // the owner has yet to decide
+        access.setReview(user.id, branch, null)
         break
+      case 'branch': {
+        if (!this.mayEdit(user, branch)) return
+        const made = this.branches.add(ask.name, branch, user, this.nameOf(socket))
+        if (typeof made === 'string') return this.reply(socket, { refused: made })
+        // Copied here and not by the page: an editor may not send the picks of a co-owner, which the text can hold.
+        if (!this.keep(socket, made.id, Y.encodeStateAsUpdate(this.textOf(branch).doc))) {
+          this.branches.remove(made)
+          return
+        }
+        this.tellEveryone()
+        this.forgetUnused()
+        return this.reply(socket, { branched: made.id })
+      }
+      case 'update': {
+        const parent = this.branches.all.get(branch)?.parent
+        if (parent === undefined || !this.mayEdit(user, branch)) return
+        const data = Y.encodeStateAsUpdate(this.textOf(parent).doc, Y.encodeStateVector(this.textOf(branch).doc))
+        const updated = addsAnything(this.textOf(branch).doc, Y.decodeUpdate(data))
+        if (updated) {
+          if (!this.keep(socket, branch, data)) return
+          this.sendToReaders(branch, null, pack(MessageType.change, 0, data))
+        }
+        this.forgetUnused()
+        return this.reply(socket, { updated })
+      }
+      case 'close': {
+        const chosen = this.branches.all.get(ask.id)
+        if (!chosen || chosen.closed === ask.closed || !this.mayClose(chosen, user)) return
+        const problem = ask.closed ? null : this.branches.problem(chosen.name)
+        if (problem) return this.reply(socket, { refused: problem })
+        this.branches.setClosed(chosen, ask.closed)
+        break
+      }
     }
     this.tellEveryone()
   }
 
-  private proposal(person: string): Uint8Array | null {
-    const [row] = this.sql.exec<{ data: ArrayBuffer }>('SELECT data FROM proposals WHERE person = ?', person).toArray()
-    return row ? new Uint8Array(row.data) : null
+  private reply(socket: WebSocket, answer: FromServer): void {
+    send(socket, pack(MessageType.control, 0, packJson(answer)))
+  }
+
+  /** While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them. */
+  private mayEdit(user: User | null, branch: BranchId): boolean {
+    const review = user && this.access.reviewOf(user.id, branch)
+    return canWrite(this.access.roleOf(user)) && (!review || review === 'accepted')
   }
 
   /** Where someone is and what they are typing. Never stored. */
@@ -201,35 +250,40 @@ export class Room extends DurableObject<Env> {
       const presence = readPresence(data) // someone who may not edit must not draw letters into others' text either
       shown = presence && packPresence({ ...presence, added: [], removed: [] })
     }
-    if (shown) this.sendToReaders(socket, pack(MessageType.presence, connectionOf(socket).id, shown))
+    const { branch, id } = connectionOf(socket)
+    if (shown) this.sendToReaders(branch, socket, pack(MessageType.presence, id, shown))
   }
 
-  private sendToReaders(except: WebSocket | null, frame: Uint8Array): void {
-    for (const other of this.ctx.getWebSockets()) if (other !== except && canRead(this.roleOf(other))) send(other, frame)
+  /** To everyone who has this branch open and may read. */
+  private sendToReaders(branch: BranchId, except: WebSocket | null, frame: Uint8Array): void {
+    for (const other of this.ctx.getWebSockets()) {
+      if (other !== except && connectionOf(other).branch === branch && canRead(this.roleOf(other))) send(other, frame)
+    }
   }
 
   /* The document */
 
   /** Overridden in tests to imitate a full or failing store. */
-  protected store(data: Uint8Array): void {
-    if (data.length <= MAX_ROW) this.sql.exec('INSERT INTO changes(data) VALUES(?)', data)
-    else this.storeAll(Y.mergeUpdates([Y.encodeStateAsUpdate(this.doc), data])) // too big for one row
+  protected store(text: StoredText, data: Uint8Array): void {
+    text.store(data)
   }
 
   private greet(socket: WebSocket, theirState: Uint8Array): void {
+    const { user, branch } = connectionOf(socket)
+    if (!this.branches.has(branch)) return this.tell(socket)
+    const { doc } = this.textOf(branch)
     let missing: Uint8Array
     try {
-      missing = Y.encodeStateAsUpdate(this.doc, theirState)
+      missing = Y.encodeStateAsUpdate(doc, theirState)
     } catch {
       socket.close(1007, 'bad hello')
       return
     }
     this.tell(socket)
-    const { user } = connectionOf(socket)
     const mayRead = canRead(this.access.roleOf(user))
     if (mayRead) socket.send(pack(MessageType.missing, 0, missing))
     // Someone who lost access gets no text, but is still asked for what they typed before they knew.
-    if (mayRead || (user && this.access.people.get(user.id)?.trusted)) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+    if (mayRead || (user && this.access.people.get(user.id)?.trusted)) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(doc)))
   }
 
   private receive(socket: WebSocket, type: number, id: number, data: Uint8Array): void {
@@ -240,88 +294,52 @@ export class Room extends DurableObject<Env> {
       socket.close(1007, 'bad change')
       return
     }
-    const { user } = connectionOf(socket)
-    const role = this.access.roleOf(user)
-    const review = user && this.access.people.get(user.id)?.review
-    // While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them.
-    const allowed = canWrite(role) && (!review || review === 'accepted') && (canSettle(role) || !hasGrantedPick(change))
-    if ((type === MessageType.missing || !allowed) && !addsAnything(this.doc, change)) {
+    const { user, branch } = connectionOf(socket)
+    const allowed = this.mayEdit(user, branch) && (canSettle(this.access.roleOf(user)) || !hasGrantedPick(change))
+    if ((type === MessageType.missing || !allowed) && !addsAnything(this.textOf(branch).doc, change)) {
       send(socket, pack(MessageType.saved, id)) // most reconnections, so do not use up a row
       return
     }
     if (!allowed) {
       send(socket, pack(MessageType.refused, id))
-      if (user) this.propose(user, data)
+      if (user) this.propose(user, branch, data)
       return
     }
-    if (!this.keep(socket, data)) return
+    if (!this.keep(socket, branch, data)) return
     socket.send(pack(MessageType.saved, id)) // Durable Objects hold this back until the write is on disk
-    this.sendToReaders(socket, pack(MessageType.change, 0, data))
+    this.sendToReaders(branch, socket, pack(MessageType.change, 0, data))
   }
 
-  /** Stores a change and adds it to the document. False if it could not be stored. */
-  private keep(socket: WebSocket, data: Uint8Array): boolean {
+  /** Stores a change and adds it to a branch. False if it could not be stored. */
+  private keep(socket: WebSocket, branch: BranchId, data: Uint8Array): boolean {
+    const text = this.textOf(branch)
     // Store before applying. Otherwise, after a failed write, the next handshake would claim to have
     // text that is not stored, and the browser would never send it again.
     try {
-      this.store(data)
+      this.store(text, data)
     } catch (error) {
       console.error('Could not store a change', error)
       socket.close(1011, 'not saved')
       return false
     }
-    this.storedChanges++
-    Y.applyUpdate(this.doc, data)
-    if (this.storedChanges >= COMPACT_AFTER) this.compact()
+    text.apply(data)
     return true
   }
 
   /** Keeps changes from someone who could edit before, for the owner to accept or reject. */
-  private propose({ id }: User, data: Uint8Array): void {
-    const person = this.access.people.get(id)
-    if (!person?.trusted || person.review === 'rejected' || person.review === 'too-big') return
-    const before = this.proposal(id)
+  private propose({ id }: User, branch: BranchId, data: Uint8Array): void {
+    const review = this.access.reviewOf(id, branch)
+    if (!this.access.people.get(id)?.trusted || review === 'rejected' || review === 'too-big') return
+    const before = this.access.proposalOf(id, branch)
     const all = before ? Y.mergeUpdates([before, data]) : data
     if (before && all.length === before.length) return // sent again after reconnecting
-    if (all.length > MAX_PROPOSAL) {
-      this.sql.exec('DELETE FROM proposals WHERE person = ?', id)
-      this.access.setReview(id, 'too-big')
-    } else {
-      this.sql.exec('INSERT OR REPLACE INTO proposals(person, data) VALUES(?, ?)', id, all)
-      this.access.setReview(id, 'pending')
-    }
+    if (all.length > MAX_PROPOSAL) this.access.setReview(id, branch, 'too-big')
+    else this.access.setReview(id, branch, 'pending', all)
     this.tellEveryone()
   }
-
-  /** Merges all changes into one snapshot, so that waking up stays fast. */
-  private compact(): void {
-    this.storeAll(Y.encodeStateAsUpdate(this.doc))
-    this.storedChanges = 0
-  }
-
-  /** Replaces everything stored with one snapshot, cut into rows. */
-  private storeAll(all: Uint8Array): void {
-    this.ctx.storage.transactionSync(() => {
-      this.sql.exec('DELETE FROM snapshot')
-      for (let start = 0, part = 0; start < all.length; start += MAX_ROW, part++) {
-        this.sql.exec('INSERT INTO snapshot(part, data) VALUES(?, ?)', part, all.slice(start, start + MAX_ROW))
-      }
-      this.sql.exec('DELETE FROM changes')
-    })
-  }
 }
 
-function join(parts: Uint8Array[]): Uint8Array {
-  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
-  let at = 0
-  for (const part of parts) {
-    all.set(part, at)
-    at += part.length
-  }
-  return all
-}
-
-const connectionOf = (socket: WebSocket): Connection => socket.deserializeAttachment() as Connection
+const connectionOf = (socket: WebSocket): Connection => ({ branch: MAIN, ...(socket.deserializeAttachment() as Partial<Connection>) }) as Connection // one from before branches has none
 
 function send(socket: WebSocket, frame: Uint8Array): void {
   try {

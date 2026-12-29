@@ -1,4 +1,5 @@
 // Who may do what in a document, and the messages about it. The server decides; pages only show the result.
+import type { BranchId, BranchInfo } from './branches.ts'
 import type { Grant } from './doc.ts'
 
 /** Roles an owner can give. Without one, a person gets whatever the document's `access` says. */
@@ -35,6 +36,8 @@ export function roleOf(
   return ({ edit: 'editor', view: 'viewer', ask: 'waiting', invited: 'uninvited' } as const)[access]
 }
 
+// `look`, `accept`, `reject`, `seen`, `branch` and `update` are about the branch the page has open.
+
 /** What happened to changes the server did not accept from someone. */
 export type Review = 'pending' | 'accepted' | 'rejected' | 'too-big'
 
@@ -53,9 +56,11 @@ export interface RoomState {
   owner: { name: string; email: string | null } | null
   access: Access
   guests: boolean
-  here: { connection: number; name: string; role: Role }[]
+  here: { connection: number; name: string; role: Role }[] // on the same branch
+  branches: BranchInfo[]
+  noBranch: boolean // the address names a branch that this document does not have
   people: PersonInfo[] // only for the owner and co-owners
-  proposals: { id: string; name: string; size: number }[] // only for the owner and co-owners
+  proposals: { id: string; name: string; size: number; branch: BranchId }[] // only for the owner and co-owners
   roomKey: string // public key the owner key must sign before the room can vouch for co-owners
   signed: boolean // that has been done
 }
@@ -69,15 +74,23 @@ export type Ask =
   | { ask: 'look'; id: string }
   | { ask: 'accept' | 'reject'; id: string; size: number } // the size as it was looked at, in case it has grown
   | { ask: 'seen' }
+  | { ask: 'branch'; name: string } // a copy of the branch this page has open
+  | { ask: 'update' } // brings in what is new on the branch this one was copied from
+  | { ask: 'close'; id: BranchId; closed: boolean }
 
-export type FromServer = { state: RoomState } | { grant: Grant }
+export type FromServer =
+  | { state: RoomState }
+  | { grant: Grant }
+  | { branched: BranchId } // it is ready to open
+  | { refused: 'name' | 'many' } // why there is no new or reopened branch
+  | { updated: boolean } // false: there was nothing new
 
 const isText = (value: unknown, most = 1000): value is string => typeof value === 'string' && value.length <= most
 
 /** Reads what a page asks for. Null if it is not something a page may ask. */
 export function readAsk(data: Uint8Array): Ask | null {
   try {
-    const { ask, pub, sig, roomSig, id, role, email, access, guests, size } = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>
+    const { ask, pub, sig, roomSig, id, role, email, access, guests, size, name, closed } = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>
     const isRole = GIVEN_ROLES.includes(role as GivenRole)
     switch (ask) {
       case 'claim': return isText(pub) && isText(sig) && isText(roomSig) ? { ask, pub, sig, roomSig } : null
@@ -87,7 +100,9 @@ export function readAsk(data: Uint8Array): Ask | null {
       case 'access': return ACCESSES.includes(access as Access) && typeof guests === 'boolean' ? { ask, access: access as Access, guests } : null
       case 'look': return isText(id) ? { ask, id } : null
       case 'accept': case 'reject': return isText(id) && typeof size === 'number' ? { ask, id, size } : null
-      case 'seen': return { ask }
+      case 'seen': case 'update': return { ask }
+      case 'branch': return isText(name) ? { ask, name } : null
+      case 'close': return isText(id) && typeof closed === 'boolean' ? { ask, id, closed } : null
       default: return null
     }
   } catch {
