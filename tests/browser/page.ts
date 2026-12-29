@@ -49,7 +49,7 @@ export async function typeAtEnd(page: Page, text: string): Promise<void> {
 /** Every open clash on the page, as "Asha: 6 | Ravi: 7". */
 export const clashesOn = async (page: Page): Promise<string> => {
   const boxes = await page.locator('.clash').all()
-  const read = boxes.map(async (box) => (await box.locator('.version').allInnerTexts()).join(' | '))
+  const read = boxes.map(async (box) => (await box.locator('.version').allTextContents()).join(' | '))
   return (await Promise.all(read)).join(' ; ')
 }
 /** Goes to the end of the text, deletes one character and types. */

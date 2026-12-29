@@ -63,7 +63,6 @@
 .desk { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1.25rem 2rem; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 58rem) { .desk { grid-template-columns: minmax(0, 1fr) 19rem; } }
 .sheet { min-width: 0; }
-#clash-count:not(:empty) { margin-bottom: 0.75rem; font-weight: 650; }
 #editor { background: var(--sheet); border-radius: var(--round); box-shadow: 0 0 0 1px var(--line), var(--low); }
 .cm-editor { border-radius: inherit; }
 .cm-editor.cm-focused { outline: 2px solid color-mix(in srgb, var(--focus) 60%, transparent); }

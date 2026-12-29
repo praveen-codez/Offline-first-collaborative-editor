@@ -1,5 +1,5 @@
-// The box shown in the text in place of clashed words, and the lock that keeps those words unchanged.
-import { Compartment, EditorState, Facet, StateEffect, StateField, type Extension } from '@codemirror/state'
+// The cards shown in the text in place of clashed words, and the lock that keeps those words unchanged.
+import { Compartment, EditorState, Facet, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
@@ -7,7 +7,13 @@ import { inkOf, make } from './dom.ts'
 
 export type OnPick = (clash: Clash, text: string) => void
 
+const GLOW = 1800 // ms that chosen words glow, a little longer than in styles/clash.css
+const ROOM = 40 // letters that fit beside each other; with more, the cards lie below each other
+const MOST_BESIDE = 3
+
 export const setClashes = StateEffect.define<Clash[]>()
+const endGlow = StateEffect.define<null>()
+const visit = StateEffect.define<number>()
 
 const pickHandler = Facet.define<OnPick | null, OnPick | null>({ combine: ([first]) => first ?? null })
 
@@ -17,30 +23,70 @@ const pickSlot = new Compartment()
 export const setPicker = (view: EditorView, onPick: OnPick | null): void =>
   view.dispatch({ effects: pickSlot.reconfigure(pickHandler.of(onPick)) })
 
+/** Where an open clash is now, including text that has just taken its place. */
+interface Place {
+  clash: Clash
+  from: number
+  to: number
+}
 interface Shown {
   locked: { from: number; to: number }[]
   boxes: DecorationSet
+  places: Place[]
+  glowing: DecorationSet // words that were just chosen
+  visited: number // where Previous and Next went last
 }
 const shown = StateField.define<Shown>({
-  create: () => ({ locked: [], boxes: Decoration.none }),
+  create: () => ({ locked: [], boxes: Decoration.none, places: [], glowing: Decoration.none, visited: -1 }),
   update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(setClashes)) return show(effect.value, tr.startState.facet(pickHandler))
-    if (!tr.docChanged) return value
-    const locked = value.locked
-      .map(({ from, to }) => ({ from: tr.changes.mapPos(from, 1), to: tr.changes.mapPos(to, -1) }))
-      .filter(({ from, to }) => from < to)
-    return { locked, boxes: value.boxes.map(tr.changes) }
+    let now = value
+    if (tr.docChanged) {
+      const { changes } = tr
+      now = {
+        locked: value.locked
+          .map(({ from, to }) => ({ from: changes.mapPos(from, 1), to: changes.mapPos(to, -1) }))
+          .filter(({ from, to }) => from < to),
+        boxes: value.boxes.map(changes),
+        places: value.places.map(({ clash, from, to }) => ({ clash, from: changes.mapPos(from, -1), to: changes.mapPos(to, 1) })),
+        glowing: value.glowing.map(changes),
+        visited: value.visited < 0 ? -1 : changes.mapPos(value.visited, -1),
+      }
+    }
+    for (const effect of tr.effects) {
+      if (effect.is(setClashes)) now = show(effect.value, tr.startState.facet(pickHandler), now, tr.newDoc)
+      else if (effect.is(endGlow)) now = { ...now, glowing: Decoration.none }
+      else if (effect.is(visit)) now = { ...now, visited: effect.value }
+    }
+    return now
   },
-  provide: (f) => EditorView.decorations.from(f, ({ boxes }) => boxes),
+  provide: (f) => [EditorView.decorations.from(f, ({ boxes }) => boxes), EditorView.decorations.from(f, ({ glowing }) => glowing)],
 })
 const lock = EditorState.changeFilter.of((tr) => {
   // Remote changes must always get through, or the editor stops matching the document.
   if (tr.annotation(ySyncAnnotation)) return true
   return tr.startState.field(shown).locked.flatMap(({ from, to }) => [from, to])
 })
+/** The glow is taken away again, or it would start over whenever the words are scrolled back into view. */
+const glowTimer = EditorView.updateListener.of(({ view, state, startState }) => {
+  if (state.field(shown).glowing.size <= startState.field(shown).glowing.size) return
+  setTimeout(() => view.dom.isConnected && view.dispatch({ effects: endGlow.of(null) }), GLOW)
+})
 
 /** `onPick` is only given to people who may settle clashes. Everyone else sees the versions without buttons. */
-export const clashBoxes = (onPick: OnPick | null): Extension => [pickSlot.of(pickHandler.of(onPick)), shown, lock]
+export const clashBoxes = (onPick: OnPick | null): Extension => [pickSlot.of(pickHandler.of(onPick)), shown, lock, glowTimer]
+
+/** Goes to the next clash, or the one before, and starts again at the other end. */
+export function goToClash(view: EditorView, by: 1 | -1): void {
+  const { places, visited } = view.state.field(shown)
+  const open = places.filter(({ clash }) => !clash.duplicates).map(({ from }) => from).sort((x, y) => x - y)
+  const to = by > 0 ? (open.find((from) => from > visited) ?? open[0]) : (open.findLast((from) => from < visited) ?? open.at(-1))
+  if (to === undefined) return
+  view.dispatch({ effects: [visit.of(to), EditorView.scrollIntoView(to, { y: 'center' })] })
+  const boxes = [...view.dom.querySelectorAll<HTMLElement>('.clash')]
+  const box = boxes.find((one) => view.posAtDOM(one) === to)
+  for (const one of boxes) one.classList.toggle('here', one === box)
+  box?.querySelector<HTMLElement>('button.version')?.focus({ preventScroll: true })
+}
 
 /** A range without the parts that are locked by an open clash. */
 export function unlockedParts(state: EditorState, from: number, to: number): { from: number; to: number }[] {
@@ -55,16 +101,28 @@ export function unlockedParts(state: EditorState, from: number, to: number): { f
   return parts
 }
 
-function show(clashes: Clash[], onPick: OnPick | null): Shown {
-  const boxes = clashes.map((clash) => {
-    const { from, len } = clash.visible
-    const widget = new ClashBox(clash, onPick)
-    return len ? Decoration.replace({ widget }).range(from, from + len) : Decoration.widget({ widget, side: 1 }).range(from)
+const touch = (x: { from: number; to: number }, y: { from: number; to: number }): boolean => x.from <= y.to && y.from <= x.to
+
+function show(clashes: Clash[], onPick: OnPick | null, before: Shown, doc: Text): Shown {
+  const places = clashes.map((clash) => ({ clash, from: clash.visible.from, to: clash.visible.from + clash.visible.len }))
+  const settled = before.places
+    .filter((old) => !old.clash.duplicates && old.from < old.to && old.to <= doc.length && !places.some((place) => touch(old, place)))
+    .map(({ clash, from, to }) => {
+      const author = choices(clash).find(({ text }) => text === doc.sliceString(from, to))?.authors[0]
+      return Decoration.mark({ class: author ? `chosen ${inkOf(author)}` : 'chosen' }).range(from, to)
+    })
+  const boxes = places.map((place) => {
+    const { clash, from, to } = place
+    const widget = new ClashBox(clash, onPick, !before.places.some((old) => touch(old, place)))
+    return from < to ? Decoration.replace({ widget }).range(from, to) : Decoration.widget({ widget, side: 1 }).range(from)
   })
-  const locked = clashes
-    .filter(({ visible }) => visible.len)
-    .map(({ visible }) => ({ from: visible.from, to: visible.from + visible.len }))
-  return { locked, boxes: Decoration.set(boxes, true) }
+  return {
+    locked: places.filter(({ from, to }) => from < to).map(({ from, to }) => ({ from, to })),
+    boxes: Decoration.set(boxes, true),
+    places,
+    glowing: before.glowing.update({ add: settled, sort: true }),
+    visited: before.visited,
+  }
 }
 
 /** The clash each box shows now. A box outlives the widget that made it, so its buttons must look here. */
@@ -75,12 +133,14 @@ class ClashBox extends WidgetType {
   private readonly clash: Clash
   private readonly onPick: OnPick | null
   private readonly key: string
+  private fresh: boolean // not there a moment ago, so its cards come in one after the other
 
-  constructor(clash: Clash, onPick: OnPick | null) {
+  constructor(clash: Clash, onPick: OnPick | null, fresh: boolean) {
     super()
     this.clash = clash
     this.onPick = onPick
     this.key = JSON.stringify([clash.versions, clash.duplicates, !!onPick])
+    this.fresh = fresh
   }
   /** Keeps the box, and anything half typed in it, while the clash is the same. */
   override eq(other: ClashBox): boolean {
@@ -101,25 +161,35 @@ class ClashBox extends WidgetType {
     const box = make('span', 'clash')
     box.setAttribute('role', 'group')
     box.append(this.onPick ? this.ownText(box, this.onPick) : make('span', 'waiting', 'Waiting for the owner'))
-    this.fill(box)
+    this.fill(box, this.fresh)
+    this.fresh = false // the same box may be drawn again when somebody scrolls back to it
     return box
   }
 
   /** When a version arrives or changes, only the versions are replaced, so a half typed answer and its cursor stay. */
   override updateDOM(box: HTMLElement, _view: EditorView, from: ClashBox): boolean {
     if (this.clash.duplicates || from.clash.duplicates || this.onPick !== from.onPick) return false
-    this.fill(box)
+    this.fill(box, true)
     return true
   }
 
-  /** Puts the versions in front of the last part of the box. */
-  private fill(box: HTMLElement): void {
+  /** Puts the versions in front of the last part of the box. Cards that were not there before may arrive with a movement. */
+  private fill(box: HTMLElement, arrive: boolean): void {
     showing.set(box, this.clash)
     const options = choices(this.clash)
     const names = options.map(({ authors }) => authors.join(', '))
-    for (const old of box.querySelectorAll('.version')) old.remove()
+    const before = new Set<string | null>()
+    let focused: string | null = null
+    for (const old of box.querySelectorAll('.version')) {
+      before.add(old.textContent)
+      if (old === document.activeElement) focused = old.textContent
+      old.remove()
+    }
     const last = box.lastElementChild
+    const letters = options.reduce((sum, { text }, i) => sum + Math.max(text.length, names[i]!.length), 0)
+    box.classList.toggle('many', options.length > MOST_BESIDE || letters > ROOM || options.some(({ text }) => text.includes('\n')))
     box.setAttribute('aria-label', `Different versions from ${names.join(' and ')}`)
+    let turn = 0
     options.forEach(({ text, authors }, i) => {
       const version = make(this.onPick ? 'button' : 'span', `version ${inkOf(authors[0]!)}`)
       version.append(make('span', 'by', `${names[i]}: `), make('span', text ? 'words' : 'words none', text || '(deleted)'))
@@ -128,14 +198,19 @@ class ClashBox extends WidgetType {
         version.setAttribute('aria-label', `Use ${names[i]}'s version: ${text || '(deleted)'}`)
         version.addEventListener('click', () => this.onPick?.(this.clash, text))
       }
+      if (arrive && !before.has(version.textContent)) {
+        version.classList.add('arrives')
+        version.style.setProperty('--turn', `${turn++}`)
+      }
       box.insertBefore(version, last)
+      if (focused === version.textContent) version.focus({ preventScroll: true })
     })
   }
 
   private ownText(box: HTMLElement, onPick: OnPick): HTMLElement {
     const form = make('span', 'own')
     const input = document.createElement('input')
-    input.placeholder = 'Or type your own'
+    input.placeholder = 'Write another'
     input.setAttribute('aria-label', 'Your own version')
     const use = make('button', 'use', 'Use')
     use.setAttribute('type', 'button')

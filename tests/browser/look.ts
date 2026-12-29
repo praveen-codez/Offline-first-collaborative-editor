@@ -2,6 +2,7 @@
 // Usage: node tests/browser/look.ts [folder for screenshots]
 import type { Page } from 'playwright-core'
 import { Checks, LocalServer } from '../server/local.ts'
+import { device } from '../server/device.ts'
 import { clashesOn, hasStatus, join, launch, OFFLINE, SAVED, typeAtEnd } from './page.ts'
 
 const server = new LocalServer(8830)
@@ -45,6 +46,23 @@ const unreadable = (page: Page) =>
     return found.join(', ')
   })
 
+/** Words of a version that lie under something else, looking at both ends and the middle of every line. */
+const covered = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = []
+    for (const part of document.querySelectorAll('.clash :is(.by, .words)')) {
+      part.scrollIntoView({ block: 'center' })
+      const range = document.createRange()
+      range.selectNodeContents(part)
+      for (const { left, right, top, bottom, width } of range.getClientRects()) {
+        if (width < 2) continue
+        const corners = [left + 1, (left + right) / 2, right - 1].flatMap((x) => [top + 2, bottom - 2].map((y) => document.elementFromPoint(x, y)))
+        if (corners.some((top) => top?.closest('.version') !== part.closest('.version'))) found.push(part.textContent!)
+      }
+    }
+    return [...new Set(found)].join(', ')
+  })
+
 /** Looks at the page as it is now in both themes and sizes, and leaves it on the first of each. */
 async function lookAt(page: Page, name: string): Promise<void> {
   for (const [size, viewport] of Object.entries(SIZES)) {
@@ -55,6 +73,7 @@ async function lookAt(page: Page, name: string): Promise<void> {
       await page.waitForTimeout(150)
       check(`${name}, ${size}, ${colorScheme}: all text can be read`, await unreadable(page), '')
       check(`${name}, ${size}, ${colorScheme}: nothing scrolls sideways`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      if (!(await page.locator('dialog[open], .folders > [open]').count())) check(`${name}, ${size}, ${colorScheme}: no version is covered`, await covered(page), '')
       if (shots) await page.screenshot({ path: `${shots}/${name}-${size}-${colorScheme}.png` })
     }
   }
@@ -149,6 +168,56 @@ try {
   await owner.waitForSelector('.clash')
   check('both versions are there', await clashesOn(owner), 'Asha: 6 | Ravi: 7 or maybe 8')
   await lookAt(owner, 'clash')
+
+  // Ten versions of the same words, and three of others
+  const many = await join(await newPage(), 'Praveen', server.site, check)
+  await typeAtEnd(many, 'Boats: 5\nDay: Monday\nFood: rice')
+  await hasStatus(many, SAVED)
+  const others = ['Asha', 'Ravi', 'Meera', 'Kabir', 'Diya', 'Omar', 'Zoya', 'Ichigo', 'Leela', 'Noor'].map((name) => ({ name, ...device(server.socketUrl(new URL(many.url()).hash.slice(1)), name) }))
+  for (const { sync } of others) sync.connect()
+  while (others.some(({ text }) => !text.toString().endsWith('rice'))) await many.waitForTimeout(50)
+  for (const { sync } of others) sync.disconnect()
+  for (const [i, { doc, text }] of others.entries()) {
+    doc.transact(() => {
+      text.delete(7, 1)
+      text.insert(7, i === 4 ? 'as many as we can borrow from the club by the end of the week, or else none' : `${i + 10}`)
+    })
+    if (i > 2) continue
+    const day = text.toString().indexOf('Monday')
+    doc.transact(() => {
+      text.delete(day, 6)
+      text.insert(day, ['Friday', 'Sunday', 'Tuesday'][i]!)
+    })
+  }
+  for (const { sync } of others) sync.connect()
+  await many.waitForFunction(() => document.querySelectorAll('.clash .version').length === 13)
+  for (const { sync } of others) sync.disconnect()
+  await lookAt(many, 'versions')
+
+  // The strip, and choosing with the keyboard
+  const inClash = () => many.evaluate(() => [...document.querySelectorAll('.clash')].findIndex((box) => box.contains(document.activeElement)))
+  await many.focus('#clash-next')
+  await many.keyboard.press('Enter')
+  check('Next goes to the first clash', await inClash(), 0)
+  await many.click('#clash-next')
+  check('then to the second', await inClash(), 1)
+  await many.click('#clash-next')
+  check('and round again', await inClash(), 0)
+  await many.click('#clash-previous')
+  check('Previous goes back', await inClash(), 1)
+  await many.keyboard.press('Tab')
+  check('Tab goes to the next version', await many.evaluate(() => document.activeElement?.textContent), await many.locator('.clash').nth(1).locator('.version').nth(1).textContent())
+  const words = await many.locator(':focus .words').innerText()
+  await many.keyboard.press('Enter')
+  await many.waitForSelector('.chosen')
+  check('Enter chooses it, and it glows', await many.locator('.chosen').innerText(), words)
+  if (shots) await many.screenshot({ path: `${shots}/chosen.png` })
+  await many.waitForSelector('.chosen', { state: 'detached' })
+  check('one clash is left', await many.locator('.clash').count(), 1)
+  check('with nothing to go back to', await many.locator('#clash-previous').isVisible(), false)
+  await many.locator('.clash .version').nth(3).click()
+  await many.waitForFunction(() => !document.querySelector('.clash'))
+  check('and then the strip is gone', await many.locator('#clash-strip').evaluate((strip) => strip.clientHeight), 0)
 
   // Ten people in the bar, on widths between a phone and a computer too
   await owner.evaluate(() => {
