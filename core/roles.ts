@@ -76,6 +76,7 @@ export type Ask =
   | { ask: 'seen' }
   | { ask: 'branch'; name: string } // a copy of the branch this page has open
   | { ask: 'update' } // brings in what is new on the branch this one was copied from
+  | { ask: 'fetch'; id: BranchId } // the whole text of a branch, to merge it into the open one
   | { ask: 'close'; id: BranchId; closed: boolean }
 
 export type FromServer =
@@ -98,7 +99,7 @@ export function readAsk(data: Uint8Array): Ask | null {
       case 'role': return isText(id) && (isRole || role === null) ? { ask, id, role: role as GivenRole | null } : null
       case 'invite': return isText(email, 254) && /^[^\s@]+@[^\s@]+$/.test(email.trim()) && isRole ? { ask, email: email.trim().toLowerCase(), role: role as GivenRole } : null
       case 'access': return ACCESSES.includes(access as Access) && typeof guests === 'boolean' ? { ask, access: access as Access, guests } : null
-      case 'look': return isText(id) ? { ask, id } : null
+      case 'look': case 'fetch': return isText(id) ? { ask, id } : null
       case 'accept': case 'reject': return isText(id) && typeof size === 'number' ? { ask, id, size } : null
       case 'seen': case 'update': return { ask }
       case 'branch': return isText(name) ? { ask, name } : null

@@ -27,6 +27,7 @@
     "test:access": "vite build && node tests/server/access.ts",
     "test:people": "vite build && node tests/browser/people.ts",
     "test:branches": "vite build && node tests/server/branches.ts && node tests/browser/branches.ts",
+    "test:merge": "vite build && node tests/browser/merge.ts",
     "test:commits": "vite build && node tests/browser/commits.ts"
   },
   "dependencies": {

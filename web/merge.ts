@@ -1,0 +1,154 @@
+// The Merge window: what merging a branch would change here, the clashes to settle first, and the merge itself.
+import { branchName, type BranchId } from '../core/branches.ts'
+import { MergePreview } from '../core/merge.ts'
+import { OwnerPolicy } from '../core/policy.ts'
+import type { Recorder } from '../core/recorder.ts'
+import type { Ask } from '../core/roles.ts'
+import type { Access } from './access.ts'
+import { setClashes } from './clash-box.ts'
+import { watchClashes } from './clashes.ts'
+import { drawChanges } from './commits.ts'
+import { element, setText, show } from './dom.ts'
+import { createEditor, setEditable } from './editor.ts'
+import { PresenceClient } from './presence.ts'
+import { EditorView } from '@codemirror/view'
+
+const LIMIT = 15_000 // ms to wait for a branch
+
+export interface MergeWindowOptions {
+  recorder: Recorder
+  docId: string
+  here: BranchId
+  access: Access
+  ask: (ask: Ask) => void
+  settled: () => Promise<void>
+  onMerged: () => void
+}
+
+export function mergeWindow({ recorder, docId, here, access, ask, settled, onMerged }: MergeWindowOptions): {
+  start: (from: BranchId) => void
+  /** A branch's text, from the server. */
+  receive: (source: Uint8Array) => void
+} {
+  const dialog = element<HTMLDialogElement>('merge-window')
+  const button = element<HTMLButtonElement>('merge')
+  let waiting: ((source: Uint8Array | null) => void) | null = null
+  let close = () => {} // ends the preview that is open
+  let latest = 0
+
+  const fetchBranch = (id: BranchId) =>
+    new Promise<Uint8Array | null>((resolve) => {
+      const timer = setTimeout(() => waiting?.(null), LIMIT)
+      waiting = (source) => {
+        clearTimeout(timer)
+        waiting = null
+        resolve(source)
+      }
+      ask({ ask: 'fetch', id })
+    })
+
+  async function start(id: BranchId): Promise<void> {
+    const turn = ++latest
+    close()
+    const from = { id, name: branchName(access.branches, id) }
+    const into = branchName(access.branches, here)
+    setText('merge-title', `Merge ${from.name} into ${into}`)
+    setText('merge-state', `Getting ${from.name}...`)
+    for (const part of ['merge-clashes', 'merge-changes', 'merge-part', 'merge-close-row']) show(part, false)
+    if (!dialog.open) dialog.showModal()
+    const source = await fetchBranch(id)
+    if (turn !== latest || !dialog.open) return
+    if (!source) return setText('merge-state', `${from.name} could not be loaded. Merging needs internet.`)
+
+    const preview = new MergePreview({ into: recorder, docId, from, source })
+    if (!preview.hasNews) return setText('merge-state', `Everything on ${from.name} is in ${into} already.`)
+    const policy = new OwnerPolicy(preview.doc, docId)
+    const view = createEditor(element('merge-clashes'), preview.doc, { onPick: (clash, text) => void clashes.pick(clash, text).catch(console.error), presence: new PresenceClient(preview.doc, recorder.author) })
+    setEditable(view, false)
+    let count = 0
+    let busy = false
+    const draw = () => {
+      show('merge-clashes', count > 0)
+      show('merge-changes', !count)
+      show('merge-part', true)
+      button.disabled = count > 0 || busy
+      if (count) return
+      const changes = preview.changes()
+      const same = changes.every(({ kind }) => kind === 'same')
+      element('merge-changes').replaceChildren(...drawChanges(changes))
+      show('merge-changes', !same)
+      setText('merge-state', same ? `The text of ${into} stays as it is.` : `This is what will change in ${into}. Nothing has changed yet.`)
+    }
+    const clashes = watchClashes({
+      doc: preview.doc,
+      recorder: preview.recorder,
+      policy,
+      signer: () => access.signer,
+      onChange: (found) => {
+        const before = count
+        count = found.length
+        view.dispatch({ effects: [setClashes.of(found), ...(count && count !== before ? [EditorView.scrollIntoView(found[0]!.visible.from, { y: 'center' })] : [])] })
+        if (count) setText('merge-state', `${count === 1 ? '1 place was' : `${count} places were`} changed on both sides. Choose a version for each. Nobody else sees this until you merge.`)
+        draw()
+      },
+    })
+    // What others do here meanwhile belongs in the preview, which is drawn again once its clashes are known.
+    let changed = 0
+    const follow = () => {
+      changed++
+      preview.takeTarget()
+    }
+    recorder.doc.on('update', follow)
+
+    const merge = async () => {
+      if (busy || count) return
+      busy = true
+      button.disabled = true
+      setText('merge-result', '')
+      const stop = (why: string) => {
+        busy = false
+        setText('merge-result', why)
+        clashes.look() // which draws everything again
+      }
+      const now = await fetchBranch(id)
+      if (turn !== latest || !dialog.open) return
+      if (!now) return stop('The server could not be reached. Nothing was merged.')
+      if (preview.takeSource(now)) return stop(`Somebody changed ${from.name} just now. Look again before you merge.`)
+      // Checking picks takes a moment, in which more can arrive.
+      for (let seen = -1; seen !== changed; ) {
+        seen = changed
+        if ((await policy.clashes()).length) return stop('Somebody just changed the same words. Choose a version first.')
+      }
+      if (turn !== latest || !dialog.open) return
+      recorder.doc.off('update', follow)
+      const before = preview.finish()
+      onMerged()
+      const alsoClose = element<HTMLInputElement>('merge-close-branch').checked && access.branches.some((branch) => branch.id === id && branch.mayClose && !branch.closed)
+      close()
+      for (const part of ['merge-clashes', 'merge-changes', 'merge-part']) show(part, false)
+      setText('merge-state', `Merged. ${into} now has everything from ${from.name}.${before ? ` To go back, restore "${before}" under Commits.` : ''}`)
+      await settled()
+      if (alsoClose) ask({ ask: 'close', id, closed: true })
+    }
+    button.addEventListener('click', merge)
+    close = () => {
+      close = () => {}
+      button.removeEventListener('click', merge)
+      recorder.doc.off('update', follow)
+      view.destroy()
+      preview.doc.destroy()
+      setText('merge-result', '')
+    }
+    show('merge-close-row', access.branches.some((branch) => branch.id === id && branch.mayClose))
+    preview.recorder.closeNote()
+    clashes.look()
+  }
+
+  element('merge-cancel').addEventListener('click', () => dialog.close())
+  dialog.addEventListener('close', () => {
+    latest++
+    waiting?.(null)
+    close()
+  })
+  return { start: (from) => void start(from).catch(console.error), receive: (source) => waiting?.(source) }
+}

@@ -3,12 +3,13 @@
 // A commit does not copy the text. It holds a Yjs snapshot, which says which characters existed and which of them
 // were deleted. Nothing is ever removed from the document, so that is enough to bring any commit's text back.
 import * as Y from 'yjs'
+import type { BranchId } from './branches.ts'
 import { notesOf, textOf } from './doc.ts'
 import type { Attributes } from './format.ts'
 import { NOTE, type Recorder } from './recorder.ts'
 
-export type CommitKind = 'commit' | 'restore'
-const KINDS: readonly unknown[] = ['commit', 'restore']
+export type CommitKind = 'commit' | 'restore' | 'merge'
+const KINDS: readonly unknown[] = ['commit', 'restore', 'merge']
 export const LONGEST_MESSAGE = 200
 
 /** What is stored. Commits are added and never changed. */
@@ -17,7 +18,8 @@ interface StoredCommit {
   author: string // display name, not verified
   branch?: string // the branch it was made on; absent on main
   kind: CommitKind
-  parents: string[] // two after people committed without seeing each other's commit
+  /** Two for a merge, the branch it was merged into first, and after people committed without seeing each other's. */
+  parents: string[]
   snapshot: Uint8Array
 }
 export interface Commit extends Omit<StoredCommit, 'snapshot'> {
@@ -78,11 +80,13 @@ export function hasUncommitted(doc: Y.Doc): boolean {
   return changesBetween(doc, heads[0]?.moment ?? BEFORE_ALL, null).some(({ kind }) => kind !== 'same')
 }
 
-export function addCommit(recorder: Recorder, message: string, kind: CommitKind = 'commit'): string {
+/** `at` is only for a merge, which is made in a document of its own. */
+export function addCommit(recorder: Recorder, message: string, kind: CommitKind = 'commit', at?: { branch: BranchId; parents: string[] }): string {
   recorder.closeNote() // the commit must come after the note for everything in it
-  const { doc, author, branch } = recorder
+  const { doc, author } = recorder
+  const branch = at?.branch ?? recorder.branch
   const id = `${doc.clientID}:${Y.getState(doc.store, doc.clientID)}`
-  const parents = newest(commitsOf(doc)).map((commit) => commit.id)
+  const parents = at?.parents ?? newest(commitsOf(doc)).map((commit) => commit.id)
   const stored: StoredCommit = { message: message.slice(0, LONGEST_MESSAGE), author, ...(branch && { branch }), kind, parents, snapshot: Y.encodeSnapshot(Y.snapshot(doc)) }
   doc.transact(() => storedIn(doc).set(id, stored), NOTE) // it is not an edit, so the recorder must not note it
   return id

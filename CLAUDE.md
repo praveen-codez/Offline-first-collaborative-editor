@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Git-like features are being added one milestone at a time (`SPEC.md` 6.8 and 6.9): commits and branches are done but not deployed; merging into main, merge requests with "Protect main", and the branch graph are next. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Git-like features are being added one milestone at a time (`SPEC.md` 6.8 to 6.10): commits, branches and merging are done but not deployed; merge requests with "Protect main", and the branch graph are next. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -31,6 +31,7 @@ From the root:
 - `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:people`: the same in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
+- `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
 - `npm run test:demo`: the demo page, its "nothing lost" check, and opening it offline.
 - `npm run test:update`: how open pages move to a new version of the app.
@@ -55,6 +56,7 @@ From `reference/`:
 - Formatting is `Y.Text` attributes; a line's look (heading, list) sits on its line break and a picture is one U+FFFC character. The finder and history therefore still see plain characters. `web/rich.ts` binds the editor to the text and replaces `ySync`.
 - Commits (`core/commits.ts`) are Yjs snapshots in the add-only map `commits`, written with origin `NOTE`. Restoring is an ordinary edit through `editText` in `web/rich.ts`: with no origin, `isTidying` could take it for clean-up and it would get no note.
 - A branch is its own `Y.Doc`, copied by the server from another one (`server/text.ts`, `server/branches.ts`). One room holds them all and shares the roles. Notes made on a branch carry `branch`, and two edits from different branches can clash even if both were online.
+- Merging happens on the page of the branch that changes. `MergePreview` (`core/merge.ts`) tries it in a separate document, and applies the outcome with origin `MERGE` in one step. Picks made there carry a branch name used only once, so an edit typed at that very moment clashes instead of mixing.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users and sessions, and the Worker tells a room who is connecting.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.

@@ -6,7 +6,7 @@ import { createDoc, metaOf, notesOf, textOf } from '../core/doc.ts'
 import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
-import { canRead, canSettle } from '../core/roles.ts'
+import { canRead, canSettle, type Ask } from '../core/roles.ts'
 import { Access } from './access.ts'
 import { branchesPanel } from './branches.ts'
 import { setClashes, setPicker, type OnPick } from './clash-box.ts'
@@ -15,6 +15,7 @@ import { commitsPanel } from './commits.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
+import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { peoplePanel } from './people.ts'
@@ -103,15 +104,18 @@ async function start(author: string): Promise<void> {
     sync.flush()
     for (let tries = 0; status === 'saving' && tries < 30; tries++) await new Promise((r) => setTimeout(r, 100))
   }
+  const askAfterSending = (ask: Ask) => {
+    sync.flush()
+    sync.ask(ask)
+  }
+  const merging = mergeWindow({ recorder, docId, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
   const branches = branchesPanel({
     docId,
     here: branch,
     access,
-    ask: (ask) => {
-      sync.flush()
-      sync.ask(ask)
-    },
+    ask: askAfterSending,
     settled,
+    merge: merging.start,
   })
   const notes = messages({
     doc,
@@ -177,6 +181,7 @@ async function start(author: string): Promise<void> {
       branches.receive(message)
     },
     onProposal: (change) => notes.preview(change),
+    onBranch: merging.receive,
     onStatus: (now) => {
       showStatus(now)
       if (now !== 'saved' || loaded) return

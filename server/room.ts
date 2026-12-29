@@ -219,6 +219,12 @@ export class Room extends DurableObject<Env> {
         this.forgetUnused()
         return this.reply(socket, { updated })
       }
+      case 'fetch':
+        // Whoever may read can open any branch.
+        if (!canRead(role) || !this.branches.has(ask.id)) return
+        send(socket, pack(MessageType.branch, 0, Y.encodeStateAsUpdate(this.textOf(ask.id).doc)))
+        this.forgetUnused()
+        return
       case 'close': {
         const chosen = this.branches.all.get(ask.id)
         if (!chosen || chosen.closed === ask.closed || !this.mayClose(chosen, user)) return

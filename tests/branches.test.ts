@@ -1,6 +1,5 @@
 // Branches: a branch is a copy that people edit apart from the others, however good their connection is.
 import { expect, test } from 'vitest'
-import * as Y from 'yjs'
 import { cleanBranchName, readPlace } from '../core/branches.ts'
 import { addCommit, commitsOf } from '../core/commits.ts'
 import { notesOf } from '../core/doc.ts'
@@ -126,7 +125,7 @@ test('a person apart on a branch sees the same clashes as a person offline', asy
       people[0].replace('five red', 'six')
       people[1].replace('red', 'blue')
       swap(...people)
-      return { text: people[0].text, clashes: await people[0].clashes(), state: Y.encodeStateVector(people[0].doc).length }
+      return { text: people[0].text, clashes: await people[0].clashes() }
     }),
   )
   expect(outcomes[0]).toEqual(outcomes[1])

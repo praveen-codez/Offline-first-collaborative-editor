@@ -113,7 +113,11 @@
             <ul id="branch-list" class="rows"></ul>
           </section>
           <section id="update-part" hidden>
-            <button id="update-from" type="button">Update from main</button>
+            <div class="buttons">
+              <button id="merge-into" type="button" class="main">Merge into main...</button>
+              <button id="update-from" type="button">Update from main</button>
+            </div>
+            <p id="merge-note">The owner and co-owners can merge this branch.</p>
           </section>
           <form id="new-branch" hidden>
             <label for="branch-name">Start a branch</label>
@@ -130,6 +134,20 @@
           </details>
         </div>
       </dialog>
+      <dialog id="merge-window" class="window" aria-labelledby="merge-title">
+        <header>
+          <h2 id="merge-title">Merge</h2>
+          <button id="merge-cancel" type="button">Close</button>
+        </header>
+        <p id="merge-state" role="status"></p>
+        <div id="merge-clashes" hidden></div>
+        <div id="merge-changes" class="changes" hidden></div>
+        <div id="merge-part" class="last-part" hidden>
+          <label id="merge-close-row"><input id="merge-close-branch" type="checkbox" checked /> Close the branch afterwards</label>
+          <button id="merge" type="button" class="main">Merge</button>
+          <p id="merge-result" role="alert"></p>
+        </div>
+      </dialog>
       <dialog id="compare" class="window" aria-labelledby="compare-title">
         <header>
           <h2 id="compare-title">Compare</h2>
@@ -139,8 +157,8 @@
           <label>From <select id="compare-from"></select></label>
           <label>To <select id="compare-to"></select></label>
         </div>
-        <div id="compare-text"></div>
-        <div id="restore-part">
+        <div id="compare-text" class="changes"></div>
+        <div id="restore-part" class="last-part">
           <p>Restoring makes these changes to the text for everyone. Nothing is erased, and you can undo it.</p>
           <button id="restore" type="button" class="main">Restore this version</button>
           <p id="compare-result" role="status"></p>

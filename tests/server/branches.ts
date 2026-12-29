@@ -1,5 +1,6 @@
 // Branches, tested against the server itself: who may do what, that nothing leaks between branches or to people
 // who may not read, refused changes, and restarts.
+import * as Y from 'yjs'
 import { MAIN, type BranchId } from '../../core/branches.ts'
 import { createDoc, notesOf, textOf } from '../../core/doc.ts'
 import { createOwnerKey, signClaim } from '../../core/owner.ts'
@@ -27,7 +28,7 @@ function join(cookie: string, name: string, branch: BranchId = MAIN) {
   const doc = createDoc()
   const recorder = new Recorder(doc, { author: name, docId, branch })
   const presence = new PresenceClient(doc, name)
-  const got = { state: null as RoomState | null, answers: [] as FromServer[], proposal: null as Uint8Array | null, status: 'offline' as SyncStatus, content: 0 }
+  const got = { state: null as RoomState | null, answers: [] as FromServer[], proposal: null as Uint8Array | null, source: null as Uint8Array | null, status: 'offline' as SyncStatus, content: 0 }
   class Socket extends WebSocket {
     constructor(url: string) {
       super(url, { headers: { cookie } } as never)
@@ -40,6 +41,7 @@ function join(cookie: string, name: string, branch: BranchId = MAIN) {
     pause: 50,
     onStatus: (now) => (got.status = now),
     onProposal: (change) => (got.proposal = change),
+    onBranch: (source) => (got.source = source),
     onServer: (message) => {
       if (!('state' in message)) return void got.answers.push(message)
       got.state = message.state
@@ -139,8 +141,15 @@ try {
   await meera.ask({ ask: 'close', id, closed: true }).catch(() => {})
   await raviThere.ask({ ask: 'close', id, closed: true }).catch(() => {})
   check('only its maker, the owner and co-owners can close it', owner.got.state!.branches[0]!.closed, false)
+  meera.sync.ask({ ask: 'fetch', id })
+  await until('the text of the branch', () => !!meera.got.source)
+  check('someone who may read can fetch a branch', Y.decodeUpdate(meera.got.source!).structs.length > 0, true)
   await give(owner, 'Meera', 'blocked')
   await pause()
+  meera.got.source = null
+  for (const asked of [id, MAIN, 'abcdefabcdef']) meera.sync.ask({ ask: 'fetch', id: asked })
+  await pause()
+  check('someone blocked cannot', meera.got.source, null)
   const heard = meeraThere.got.content
   ashaThere.text.insert(0, 'My ')
   await pause()
@@ -156,6 +165,7 @@ try {
   await review(raviThere, 'pending')
   // Meera could edit before, so what she tried to type is offered to the owner too.
   const waiting = () => owner.got.state!.proposals
+  await until('the owner to hear of both', () => waiting().length === 2)
   const from = (name: string, person = owner) => person.got.state!.proposals.find((proposal) => proposal.name === name)!
   check('refused changes say which branch they are for', `${waiting().map(({ name }) => name).sort()} ${waiting().every(({ branch }) => branch === id)}`, 'Meera,Ravi true')
   await owner.ask({ ask: 'accept', id: from('Ravi').id, size: from('Ravi').size })
