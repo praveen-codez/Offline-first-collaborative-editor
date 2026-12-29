@@ -16,7 +16,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
-- Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11). A branch graph follows. *(added 29 December 2026)*
+- Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
@@ -56,6 +56,7 @@ core/        pure logic, shared by the app, demo and tests
   requests.ts  what a merge request is
   merge.ts     MergePreview: tries out a merge, then does it
   commits.ts   commits, comparing two of them, and restoring one
+  graph.ts     the branch graph's layout
   clashes.ts   findClashes(doc, canSettle)
   policy.ts    OwnerPolicy: who may close a clash
   owner.ts     owner key, picks, claims and grants: signing and checking
@@ -75,9 +76,11 @@ web/
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
   history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; merge.ts the Merge window; requests.ts merge requests
+  graph.ts     draws the branch graph beside a list of commits
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   demo.ts      demo page: 10 windows, one per simulated person
+  branch-demo.ts  the demo's second part, a branch and a merge; branch-story.ts the same without a page
   simulation.ts  the 10 people and the simulated network, without a page, so tests can run it
   ledger.ts    the demo's separate record of every edit, and the "nothing lost" check
   dom.ts       small page helpers
@@ -334,6 +337,13 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - The owner and co-owners see open requests above the text on every branch. "Review" opens the Merge window; "Decline" can give a reason, which people on the branch see. Whoever asked can withdraw it. Closing the branch withdraws it too.
 - A request becomes "merged" only after the server has checked that the target holds everything on the branch, however it got there. The server never merges by itself.
 - The newest 50 requests are sent to pages, in the list of past ones. People who may not read get none.
+
+### 6.12 Branch graph
+- The Commits panel draws the graph in the margin of its list, as inline SVG with no library: a dot beside each commit, a ring for a merge, and a line to each parent. The list says the same in words, so the drawing is hidden from screen readers.
+- One lane for each branch, main always first. A lane is used again once its branch has been merged. Commits made on one branch by people who had not seen each other's stand side by side. No line runs through a commit that it does not belong to.
+- Main is dark, the first three branches have colours that colour-blind people can tell apart, and later ones are grey. Every branch is also named, in the legend and beside its commits.
+- It is worked out from the commits in the open document, so it works offline. Commits on another branch appear once they are merged here, and the panel says so. A branch started from text that nobody had committed has no commit to leave from, so its line starts by itself.
+- The demo page tells a short story in steps: a branch, edits on both sides, one clash settled in the preview, and the merge. It uses the same documents, commits and preview as the editor, and then looks in main for every edit in its own separate record. There the graph shows both branches before the merge too, as the page holds both.
 
 ## 7. Start-up order
 

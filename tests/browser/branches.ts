@@ -102,6 +102,7 @@ try {
   await typeAtEnd(asha, '!')
   await asha.waitForTimeout(500)
   await goTo(asha, 'main')
+  await asha.waitForSelector('.cm-line') // the button says "main" before the page has started
   check('main opens offline as this device last had it', await textIn(asha), 'five red boats today')
   await goTo(asha, 'Plan B')
   await hasText(asha, 'six red boats today at noon!')

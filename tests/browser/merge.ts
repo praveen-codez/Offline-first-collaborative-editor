@@ -95,6 +95,10 @@ try {
   await owner.waitForSelector('#commit-list .merge')
   const list = await owner.locator('#commit-list .message').allInnerTexts()
   check('it is a commit, after one for each side', `${list[0]} / ${list.slice(1).sort().join(' / ')}`, 'Merged Plan B / Before merging Plan B / Plan B, as it was merged')
+  check('the graph has a line for each branch, and names them', `${await owner.locator('#commit-graph path').evaluateAll((all) => all.map((line) => line.getAttribute('class')).sort().join())} / ${(await owner.locator('#graph-legend li').allInnerTexts()).join()}`, 'lane-0,lane-main / main,Plan B')
+  const [dot, item] = [await owner.locator('#commit-graph circle.merge').boundingBox(), await owner.locator('#commit-list li.merge').boundingBox()]
+  check('its dots stand beside their commits', dot!.x + dot!.width <= item!.x && dot!.y > item!.y && dot!.y + dot!.height < item!.y + item!.height, true)
+  if (shots) await owner.locator('#commits').screenshot({ path: `${shots}/graph.png` })
   await owner.locator('#commit-list li', { hasText: 'Merged Plan B' }).getByText('See changes').click()
   check('comparing it shows what it brought to main', (await owner.locator('#compare-text').innerText()).includes('six'), true)
   await owner.click('#compare-close')

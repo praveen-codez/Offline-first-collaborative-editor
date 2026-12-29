@@ -95,7 +95,9 @@
               <button class="main">Commit</button>
             </form>
             <p id="commit-result" role="status"></p>
-            <ol id="commit-list" reversed></ol>
+            <ul id="graph-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
+            <div id="commit-graph" class="graph"><ol id="commit-list" class="commit-list" reversed></ol></div>
+            <p id="graph-note" hidden>Commits made on other branches appear here once they are merged.</p>
           </details>
           <details id="history">
             <summary>History of every edit</summary>

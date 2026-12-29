@@ -1,5 +1,7 @@
-// The demo page: ten simulated people in ten small editors, and a check that nothing was lost.
+// The demo page: ten simulated people in ten small editors, and a check that nothing was lost. The part about
+// branches is in branch-demo.ts.
 import type { EditorView } from '@codemirror/view'
+import { branchDemo } from './branch-demo.ts'
 import { setClashes } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
@@ -148,3 +150,4 @@ const listOf = (people: SimPerson[]): string =>
 element('play').addEventListener('click', () => void busy(play))
 element('verify').addEventListener('click', () => void busy(verify))
 element('settle').addEventListener('click', () => void busy(settle))
+branchDemo()
