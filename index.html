@@ -27,25 +27,65 @@
   </head>
   <body>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
-    <form id="join" hidden>
+    <div id="welcome" data-kind="new" hidden>
+      <svg class="backdrop" viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/></svg>
       <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
-      <h1>Write together, with or without internet</h1>
-      <p>Up to 10 people can edit one document. When two of you change the same words offline, everyone sees both versions, and the document's owner chooses.</p>
-      <div id="sign-in" hidden>
-        <a id="sign-in-link" class="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Sign in with Google</a>
-        <p id="sign-in-text"></p>
+      <div class="bento">
+        <section class="intro">
+          <h1 class="for-new">Write together, <span class="either"><span class="ink-6">with</span> or <span class="ink-4">without</span></span> internet</h1>
+          <h1 class="for-returning">Welcome back</h1>
+          <h1 class="for-linked">Open this document</h1>
+          <p class="for-new">Up to 10 people can edit one document. When two of you change the same words offline, everyone sees both versions, and the document's owner chooses.</p>
+          <p class="for-returning">Go on with one of your documents, or start a new one.</p>
+          <p class="for-linked">Type your name first, so that the others know who writes what.</p>
+          <form id="join" hidden>
+            <div id="sign-in" hidden>
+              <a id="sign-in-link" class="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Sign in with Google</a>
+              <p id="sign-in-text"></p>
+            </div>
+            <p id="signed-in" hidden>Signed in as <strong id="signed-in-email"></strong>. <button id="sign-out-first" type="button">Sign out</button></p>
+            <div id="name-fields" class="fields">
+              <div>
+                <label for="name">Your name</label>
+                <input id="name" required maxlength="40" autocomplete="name" />
+              </div>
+              <button id="open" class="main">Open document</button>
+            </div>
+          </form>
+        </section>
+        <section id="recent" class="tile" aria-labelledby="recent-title" hidden>
+          <h2 id="recent-title">Your documents</h2>
+          <ol id="recent-list"></ol>
+          <p class="hint">Only this browser keeps this list. Removing a document from it does not delete the document.</p>
+        </section>
+        <section id="try" class="tile" aria-labelledby="try-title">
+          <h2 id="try-title" tabindex="-1">Two people, one word</h2>
+          <p>Asha and Ravi both changed the time while they were offline. This is your document, so you choose.</p>
+          <div id="try-page" class="page"></div>
+          <div class="after"><p id="try-result" role="status"></p><button id="try-restart" type="button" hidden>Start again</button></div>
+        </section>
+        <section class="tile offline-tile">
+          <div class="art" aria-hidden="true"><span class="chip away">Offline, saved on this device</span><span class="chip saved">All changes saved</span></div>
+          <h2>No internet? Keep writing</h2>
+          <p>After your first visit, the page opens and saves without a connection. Your changes join the others' when you are back.</p>
+        </section>
+        <section class="tile branch-tile">
+          <svg class="art" viewBox="0 0 220 84" aria-hidden="true"><path class="lane-main" d="M12 62H208"/><path class="lane-0" d="M48 62C74 62 70 22 98 22H132C160 22 156 62 182 62"/><circle class="lane-main" cx="28" cy="62" r="7"/><circle class="lane-0" cx="98" cy="22" r="7"/><circle class="lane-0" cx="132" cy="22" r="7"/><circle class="lane-main" cx="115" cy="62" r="7"/><circle class="lane-main merge" cx="186" cy="62" r="7"/></svg>
+          <h2>Try ideas on a branch</h2>
+          <p>A branch is a full copy. Change it as you like, then merge it back word by word.</p>
+        </section>
+        <section class="tile role-tile">
+          <div class="art" aria-hidden="true"><span class="chip ink-3">Owner</span><span class="chip ink-5">Co-owner</span><span class="chip ink-2">Can edit</span><span class="chip ink-8">Can view</span></div>
+          <h2>You say who may write</h2>
+          <p>Give each person a role. Only you and your co-owners choose between versions.</p>
+        </section>
+        <a class="tile demo-tile" href="/demo">
+          <span class="art" aria-hidden="true"><span class="ink-4">A</span><span class="ink-1">R</span><span class="ink-6">M</span><span class="ink-8">K</span><span class="ink-2">D</span><span class="ink-5">O</span><span class="ink-3">Z</span></span>
+          <strong>Watch ten people write at once</strong>
+          <span>Five go offline, change the same text and come back. Then the page checks that nothing was lost.</span>
+        </a>
       </div>
-      <p id="signed-in" hidden>Signed in as <strong id="signed-in-email"></strong>. <button id="sign-out-first" type="button">Sign out</button></p>
-      <div id="name-fields" class="fields">
-        <div>
-          <label for="name">Your name</label>
-          <input id="name" required maxlength="40" autocomplete="name" />
-        </div>
-        <button id="open" class="main">Open document</button>
-      </div>
-      <p id="last" hidden><a id="last-link">Continue your last document</a></p>
-      <p><a href="/demo">Watch ten people use it in the demo</a></p>
-    </form>
+    </div>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
       <p id="notice-text"></p>

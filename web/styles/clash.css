@@ -20,7 +20,7 @@
 .clash .own:is(:focus-within, :has(input:not(:placeholder-shown))) button { opacity: 1; }
 
 /* A few short versions lie beside each other where there is room. */
-@container page (min-width: 34rem) {
+@container page (min-width: 30rem) {
   .clash:not(.many) { display: inline-flex; align-items: flex-start; min-width: 0; max-width: 100%; vertical-align: middle; }
   .clash:not(.many) .version { display: block; min-width: 4.5rem; min-height: 0; padding: 0.3rem calc(0.8rem + var(--over)) 0.45rem 0.8rem; box-shadow: -3px 0 8px rgb(var(--shade) / 0.08); }
   .clash:not(.many) .version + .version { margin: 0.35rem 0 0 calc(-1 * var(--over)); }

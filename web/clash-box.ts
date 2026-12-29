@@ -8,7 +8,7 @@ import { inkOf, make } from './dom.ts'
 export type OnPick = (clash: Clash, text: string) => void
 
 const GLOW = 1800 // ms that chosen words glow, a little longer than in styles/clash.css
-const ROOM = 40 // letters that fit beside each other; with more, the cards lie below each other
+const ROOM = 32 // letters that fit beside each other; with more, the cards lie below each other
 const MOST_BESIDE = 3
 
 export const setClashes = StateEffect.define<Clash[]>()
