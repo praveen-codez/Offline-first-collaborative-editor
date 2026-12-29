@@ -13,9 +13,14 @@ export interface BranchesOptions {
   ask: (ask: Ask) => void
   /** Finishes when what was typed here is stored on the server, or soon, if that does not work. */
   settled: () => Promise<void>
+  /** Opens the Merge window for a branch. */
+  merge: (from: BranchId) => void
 }
 
-export function branchesPanel({ docId, here, access, ask, settled }: BranchesOptions): { update: () => void; receive: (message: FromServer) => void } {
+/** A branch to merge as soon as the branch it goes into has loaded. */
+const TO_MERGE = 'to-merge'
+
+export function branchesPanel({ docId, here, access, ask, settled, merge }: BranchesOptions): { update: () => void; receive: (message: FromServer) => void } {
   const dialog = element<HTMLDialogElement>('branches-window')
   const name = element<HTMLInputElement>('branch-name')
   let shown = ''
@@ -24,6 +29,8 @@ export function branchesPanel({ docId, here, access, ask, settled }: BranchesOpt
     await settled()
     location.hash = placeOf(docId, branch) // main.ts loads the page again when this changes
   }
+  /** Merging settles clashes, so it is for the same people. */
+  const mayMerge = () => access.online && access.mayWrite && !!access.signer
   const button = (label: string, about: string, act: () => void) => {
     const made = make('button', '', label)
     made.setAttribute('type', 'button')
@@ -40,6 +47,12 @@ export function branchesPanel({ docId, here, access, ask, settled }: BranchesOpt
     item.append(about)
     if (id === here) item.append(make('span', 'here', 'You are here'))
     else item.append(button('Open', name, () => void go(id)))
+    if (parent === here && id !== MAIN && !closed && mayMerge()) {
+      item.append(button('Merge...', name, () => {
+        dialog.close()
+        merge(id)
+      }))
+    }
     if (mayClose && online) item.append(button(closed ? 'Open again' : 'Close branch', name, () => ask({ ask: 'close', id, closed: !closed })))
     return item
   }
@@ -49,7 +62,8 @@ export function branchesPanel({ docId, here, access, ask, settled }: BranchesOpt
     const online = !!access.state && access.online
     const current = branches.find(({ id }) => id === here)
     setText('branches-open', `Branch: ${branchName(branches, here)}`)
-    const now = JSON.stringify([branches, online, access.mayWrite])
+    const now = JSON.stringify([branches, online, access.mayWrite, mayMerge()])
+    mergeWanted()
     if (now === shown) return // so that nobody loses the button they are on
     shown = now
     const main: BranchInfo = { id: MAIN, name: MAIN_NAME, parent: MAIN, by: '', closed: false, mayClose: false }
@@ -60,8 +74,20 @@ export function branchesPanel({ docId, here, access, ask, settled }: BranchesOpt
     show('branches-offline', !online)
     show('update-part', online && access.mayWrite && !!current)
     setText('update-from', `Update from ${current ? branchName(branches, current.parent) : MAIN_NAME}`)
+    setText('merge-into', `Merge into ${current ? branchName(branches, current.parent) : MAIN_NAME}...`)
+    show('merge-into', mayMerge())
+    show('merge-note', !mayMerge())
     show('new-branch', online && access.mayWrite)
     setText('branch-start', `It starts as a copy of ${branchName(branches, here)}. What people write on it stays there.`)
+  }
+
+  /** Merging happens on the branch that changes, so this page may have been opened for it. */
+  function mergeWanted(): void {
+    const wanted = sessionStorage.getItem(TO_MERGE)
+    // The page that is being left must not take it.
+    if (!wanted || !mayMerge() || !access.branches.some(({ id, parent }) => id === wanted && parent === here)) return
+    sessionStorage.removeItem(TO_MERGE)
+    merge(wanted)
   }
 
   function receive(message: FromServer): void {
@@ -87,5 +113,11 @@ export function branchesPanel({ docId, here, access, ask, settled }: BranchesOpt
     if (wanted) ask({ ask: 'branch', name: wanted })
   })
   element('update-from').addEventListener('click', () => ask({ ask: 'update' }))
+  element('merge-into').addEventListener('click', () => {
+    const parent = access.branches.find(({ id }) => id === here)?.parent
+    if (parent === undefined) return
+    sessionStorage.setItem(TO_MERGE, here)
+    void go(parent)
+  })
   return { update, receive }
 }

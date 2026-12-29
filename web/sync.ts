@@ -24,6 +24,7 @@ export interface SyncOptions {
   prepare?: () => Promise<unknown> // runs before each connection; if it fails, that counts as offline
   onServer?: (message: FromServer) => void // roles, people and grants
   onProposal?: (change: Uint8Array) => void // the answer to asking to look at someone's changes
+  onBranch?: (source: Uint8Array) => void // the answer to asking for a branch's text
   Socket?: new (url: string) => WebSocket
 }
 
@@ -41,6 +42,7 @@ export class SyncClient {
   private readonly prepare: SyncOptions['prepare']
   private readonly onServer: (message: FromServer) => void
   private readonly onProposal: (change: Uint8Array) => void
+  private readonly onBranch: (source: Uint8Array) => void
 
   private socket: WebSocket | null = null
   private ready = false // the handshake is finished
@@ -61,7 +63,7 @@ export class SyncClient {
     doc: Y.Doc,
     recorder: Recorder,
     url: string,
-    { pause = 400, maxWait = 2000, onStatus = () => {}, presence, prepare, onServer = () => {}, onProposal = () => {}, Socket = WebSocket }: SyncOptions = {},
+    { pause = 400, maxWait = 2000, onStatus = () => {}, presence, prepare, onServer = () => {}, onProposal = () => {}, onBranch = () => {}, Socket = WebSocket }: SyncOptions = {},
   ) {
     this.doc = doc
     this.recorder = recorder
@@ -74,6 +76,7 @@ export class SyncClient {
     this.prepare = prepare
     this.onServer = onServer
     this.onProposal = onProposal
+    this.onBranch = onBranch
     recorder.isOnline = () => this.ready
     doc.on('update', (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
       if (origin === REMOTE || isTidying(tr)) return
@@ -189,6 +192,7 @@ export class SyncClient {
     }
     if (type === MessageType.control) return this.onServer(JSON.parse(new TextDecoder().decode(data)) as FromServer)
     if (type === MessageType.proposal) return this.onProposal(data)
+    if (type === MessageType.branch) return this.onBranch(data)
     if (type === MessageType.saved || type === MessageType.refused) {
       this.unconfirmed.delete(id) // refused: the server says separately what becomes of the change
       this.tries = 0 // only now: a server that answers but cannot save should be retried less and less often

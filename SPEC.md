@@ -16,7 +16,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
-- Features like git's: commits, comparing and restoring (section 6.8), and branches (section 6.9). Merging into main and merge requests follow, one milestone at a time. *(added 29 December 2026)*
+- Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9) and merging (section 6.10). Merge requests follow, one milestone at a time. *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
@@ -53,6 +53,7 @@ core/        pure logic, shared by the app, demo and tests
   recorder.ts  Recorder: closeNote, recover, pick
   history.ts   historyOf: every edit, in order, with typed and removed text
   branches.ts  branch IDs, names and addresses
+  merge.ts     MergePreview: tries out a merge, then does it
   commits.ts   commits, comparing two of them, and restoring one
   clashes.ts   findClashes(doc, canSettle)
   policy.ts    OwnerPolicy: who may close a clash
@@ -72,7 +73,7 @@ web/
   presence.ts  sends and receives presence
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
-  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window
+  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; merge.ts the Merge window
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   demo.ts      demo page: 10 windows, one per simulated person
@@ -133,7 +134,7 @@ interface Note {
   sv: Record<string, number>        // Yjs state vector when the note opened
   dels: [client: number, clock: number, length: number][]
   online: boolean                   // connected when the note opened
-  branch?: string                   // the branch it was made on; absent on main
+  branch?: string                   // the branch it was made on; absent on main. Picks made while merging: `merge-<client>`
   unaware?: true                    // others' changes had arrived, but the page had not shown their clashes yet
   pub?: string                      // picks only: public key of the owner, or of a device with a grant, base64 SPKI
   sig?: string                      // picks only: base64 signature
@@ -241,6 +242,7 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 | 3 | `change` | Yjs update with text and note |
 | 4 | `saved` | Empty; the ID matches the stored message |
 | 6 | `control` | JSON. From the server: this person's view of people and rules, or a grant. From the browser: a request (`Ask` in `core/roles.ts`) |
+| 9 | `branch` | The Yjs update of a whole branch, for a page that wants to merge it |
 | 7 | `refused` | Empty; the change with this ID was not accepted |
 | 8 | `proposal` | The Yjs update of one person whose changes wait for the owner |
 | 5 | `presence` | JSON: name, cursor, selection, unsent letters. Forwarded with the sender's connection number as the ID; empty when they leave. Never stored |
@@ -313,6 +315,16 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - Starting, updating and closing need internet. Everything else works offline on a branch that the device has opened before. One that it has not opened shows a message and cannot be typed in, as it would look like an empty document.
 - Each branch has its own storage and lock on the device. Changing branch loads the page again, which gives a new client ID (rule 7 in section 4).
 
+### 6.10 Merging
+- A branch is merged into the one it was copied from, by the owner or a co-owner, as merging can mean settling clashes. It is done on the page of the branch that changes: "Merge into main..." on a branch goes there first.
+- **Nothing changes until the end.** The page fetches the branch and puts both sides together in a separate document. The usual clash boxes are settled there, and the comparison shows what will change. Merge is possible only when no clash is open.
+- What others do on either side meanwhile is brought in. The target's changes arrive live. The branch is fetched again on Merge, and if it changed, the person looks again.
+- The outcome reaches the target as one step with all its notes, so others never see half a merge.
+- Picks made in a preview carry `merge-<client>` as their branch, a name nothing else has. An edit typed on either side at the very moment of the merge therefore shows as a clash in the target and is not mixed in silently.
+- The merge is a commit of kind `merge`. Its first parent is the target's last commit and its second the branch's. Text on either side without a commit gets one first, so the target can always be restored to how it was.
+- Merging again later shows only what is new.
+- The branch is closed afterwards unless the person unticks that.
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -344,7 +356,8 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - A commit's message and author are not verified, like the names in history.
 
 - Each branch is a full copy, so documents with many pictures use more storage for each one.
-- Merging a branch into main is the next milestone. Until then text can only go from main to a branch.
+- Going back to before a merge is a restore. As in git, merging the same branch again does not bring its old text back, because the target has had it already. Restoring the merge commit does.
+- Until "Protect main" exists, any editor can still change main directly.
 
 ## 9. Milestones
 

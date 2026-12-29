@@ -97,7 +97,7 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit
   function compare(): void {
     const changes = changesBetween(doc, momentOf(from.value), momentOf(to.value))
     const differs = changes.some(({ kind }) => kind !== 'same')
-    element('compare-text').replaceChildren(...(differs ? changes.map(draws) : [make('p', '', 'These two are the same.')]))
+    element('compare-text').replaceChildren(...(differs ? drawChanges(changes) : [make('p', '', 'These two are the same.')]))
     const goesBack = mayWrite() && from.value === NOW && commits.some(({ id }) => id === to.value)
     show('restore-part', goesBack && differs)
   }
@@ -146,6 +146,8 @@ export function commitsPanel({ doc, recorder, policy, mayWrite, branchName, edit
   })
   return { update: draw }
 }
+
+export const drawChanges = (changes: Change[]): HTMLElement[] => changes.map(draws)
 
 const TAGS = { same: 'span', added: 'ins', removed: 'del', formatted: 'mark' } as const
 

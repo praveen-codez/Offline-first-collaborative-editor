@@ -229,19 +229,26 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 #commit-result:not(:empty) { margin-bottom: 0.75rem; }
 #commit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; max-height: 60vh; overflow-y: auto; overflow-wrap: anywhere; }
 #commit-list li { padding: 0.6rem 0.75rem; background: #fff; border-left: 4px solid var(--line); }
-#commit-list .restore { border-left-color: var(--text); }
+#commit-list .restore, #commit-list .merge { border-left-color: var(--text); }
 #commit-list .message { font-weight: 650; }
 #commit-list strong { color: var(--ink); }
 #commit-list .buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
 .choose { display: grid; gap: 0.6rem; padding: 1rem 1.25rem; background: #e8eef6; }
 .choose label { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; }
-#compare-text { padding: 1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
-#compare-text ins { background: #d3efdf; text-decoration: none; border-bottom: 2px solid var(--good); }
-#compare-text del { background: #fbdedd; }
-#compare-text mark { background: none; color: inherit; border-bottom: 2px dotted currentColor; }
-#compare-text .by { margin-right: 0.35em; font-size: 0.875em; color: var(--quiet); }
-#restore-part { position: sticky; bottom: 0; display: grid; gap: 0.6rem; justify-items: start; padding: 1rem 1.25rem; background: var(--sheet); border-top: 1px solid var(--line); }
-#compare-result:empty { display: none; }
+.changes { padding: 1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
+.changes ins { background: #d3efdf; text-decoration: none; border-bottom: 2px solid var(--good); }
+.changes del { background: #fbdedd; }
+.changes mark { background: none; color: inherit; border-bottom: 2px dotted currentColor; }
+.changes .by { margin-right: 0.35em; font-size: 0.875em; color: var(--quiet); }
+.last-part { position: sticky; bottom: 0; display: grid; gap: 0.6rem; justify-items: start; padding: 1rem 1.25rem; background: var(--sheet); border-top: 1px solid var(--line); }
+#compare-result:empty, #merge-result:empty { display: none; }
+#merge-state { padding: 1rem 1.25rem; background: #e8eef6; }
+#merge-clashes .cm-editor { max-height: 45vh; }
+#merge-result { font-weight: 650; }
+#merge-close-row { display: flex; gap: 0.5rem; align-items: center; }
+#merge-close-row input { width: 1.25rem; height: 1.25rem; accent-color: var(--text); }
+.parts .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#merge-note { color: var(--quiet); }
 
 /* History */
 #history { min-width: 0; }
