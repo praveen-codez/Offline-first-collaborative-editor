@@ -169,3 +169,45 @@ test('a newer edit by another person inside a phrase', async () => {
   syncAll(owner, asha, ravi, meera)
   expect(await see(owner)).toBe('Meera:8 ships | Ravi:7 boats')
 })
+// The prototype showed only part of these lines, or no clash at all, and the rest was deleted without a word.
+test('a line deleted while another person types beside words that were added to it earlier', async () => {
+  const { owner, asha, ravi } = world('Trip\nMeet at noon\nFood', true)
+  ravi.replace('noon', 'noon sharp')
+  syncAll(owner, asha, ravi)
+  asha.online = ravi.online = false
+  asha.replace('Meet at noon sharp\n', '')
+  ravi.splice(ravi.text.indexOf(' sharp'), 0, ' on Friday')
+  syncAll(owner, asha, ravi)
+  expect(await see(owner)).toBe('Asha: | Ravi:Meet at noon on Friday sharp\n')
+  await owner.pick('Meet at noon on Friday sharp\n', key)
+  syncAll(owner, asha, ravi)
+  expect(await see(asha)).toBe('none')
+  expect(asha.text).toBe('Trip\nMeet at noon on Friday sharp\nFood')
+})
+test('a line deleted while another person types where a letter had been deleted earlier', async () => {
+  const { owner, asha, ravi } = world('Trip\nMeet at noon!\nFood', true)
+  ravi.replace('!', '')
+  syncAll(owner, asha, ravi)
+  asha.online = ravi.online = false
+  asha.replace('Meet at noon\n', '')
+  ravi.splice(ravi.text.indexOf('\nFood'), 0, ' on Friday')
+  syncAll(owner, asha, ravi)
+  expect(await see(owner)).toBe('Asha: | Ravi:Meet at noon on Friday\n')
+})
+test('a line deleted after one of its words had been replaced', async () => {
+  const { owner, asha, ravi } = world('Trip\nBring four red boats\nFood', true)
+  asha.replace('four', 'five')
+  syncAll(owner, asha, ravi)
+  asha.online = ravi.online = false
+  asha.replace('Bring five red boats\n', '')
+  ravi.replace('boats', 'boats and tents')
+  syncAll(owner, asha, ravi)
+  expect(await see(owner)).toBe('Asha: | Ravi:Bring five red boats and tents\n')
+})
+test('two words changed one at a time, with a word typed between them by another person', async () => {
+  const { owner, asha, ravi } = world('one two three four')
+  asha.replace('one', '1').replace('four', '4')
+  ravi.replace('two three', 'two or three')
+  syncAll(owner, asha, ravi)
+  expect(await see(owner)).toBe('none')
+})

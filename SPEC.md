@@ -216,7 +216,7 @@ Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
 - If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
 - Each person is listed once, with their newest version, however many notes they typed it in. If someone else's version arrived while they were typing, theirs is still only what they wrote, not the mix on their screen. A letter of theirs that someone else deleted counts until they write the place anew, which includes replacing all of their own letters there.
-- Places changed in one note are separate if any character lies between them, so changing two neighbouring words one at a time gives two places. A replacement that everyone in the clash had already seen does not widen it. (The prototype joined them, and a pick could then drop an undisputed change.)
+- Places changed in one note are separate if any character that its author could see lies between them, so changing two neighbouring words one at a time gives two places. Text that others typed there unseen, or that had been deleted before, does not count: a deleted line is one place, and its card shows all of it. (The prototype split the line there. Its card then showed part of the line, or there was no clash at all.) A replacement that everyone in the clash had already seen does not widen it. (The prototype joined them, and a pick could then drop an undisputed change.)
 - If nothing is left in the text (one person deleted "boats", another shortened it), a pick of "deleted" lists the already deleted characters in `dels`. Otherwise the note would not say which clash it settles. (In the prototype such a pick did nothing.)
 - Versions with the same text are one choice, listing everyone who wrote it. Capitals and spaces count as differences.
 - If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked. If someone changes it before their page has locked it, that is an ordinary edit and not a clash with the people who agreed.
@@ -415,7 +415,6 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Each branch is a full copy, so documents with many pictures use more storage for each one.
 - Going back to before a merge is a restore. As in git, merging the same branch again does not bring its old text back, because the target has had it already. Restoring the merge commit does.
 - What was reviewed is kept for each device, so an owner with two devices goes through the changes on both. Clearing the browser's data starts again from the present.
-- If somebody types inside a line that another person deletes offline, or a word of that line had been replaced before, the clash can cover only part of the line. The rest of the deletion is not on the cards, but it is in Review.
 - Requests are shown on the page only. Nobody is emailed.
 
 ## 9. Milestones
