@@ -161,11 +161,13 @@ function letterLook(f: TextFormat): Decoration | null {
   const classes = (['bold', 'italic', 'underline', 'strike', 'mono'] as const).filter((key) => f[key]).map((key) => `f-${key}`)
   if (f.script) classes.push(`f-${f.script}`)
   if (f.link) classes.push('f-link')
+  if (f.color) classes.push('f-color')
+  if (f.highlight) classes.push('f-highlight')
   const style = [
     f.font && `font-family:${FONTS[f.font].css}`,
     f.size && `font-size:${f.size / 16}rem`,
-    f.color && `color:${f.color}`,
-    f.highlight && `background-color:${f.highlight}`,
+    f.color && `--color:${f.color}`, // styles/text.css draws these two, as the dark theme needs lighter letters
+    f.highlight && `--highlight:${f.highlight}`,
   ].filter(Boolean)
   if (!classes.length && !style.length) return null
   const attributes: Record<string, string> = {}

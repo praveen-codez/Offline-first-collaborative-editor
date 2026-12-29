@@ -34,6 +34,7 @@ From the root:
 - `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:requests`: merge requests and Protect main, against the server and then in browsers.
 - `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
+- `npm run test:look`: both themes on a computer and a phone, and whether all text can be read. A folder as argument to `tests/browser/look.ts` saves screenshots of every screen.
 - `npm run test:demo`: the demo page, its "nothing lost" check, the branch story, and opening it offline. `node tests/browser/demo.ts - <folder>` saves screenshots.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Add `branches` to put people on branches instead of offline. Counts can move by one or two for the same seed, because client IDs are random.
@@ -81,6 +82,7 @@ From `reference/`:
 7. `core/` imports nothing from the DOM, the network or Cloudflare.
 8. Someone who may not read gets no text, presence or names, in any message.
 9. Text, names and formatting come from other people: use `textContent`, never `innerHTML`, and read attributes only through `core/format.ts`.
+10. Colours live only in `web/styles/tokens.css`, once for each theme. Everything else uses their names, so that both themes work.
 
 ## Working here
 - Port the matching tests from `reference/tests/` before porting a module.

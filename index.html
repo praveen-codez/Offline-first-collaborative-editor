@@ -3,7 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Offline editor</title>
+    <title>Variorum</title>
+    <script>
+      // Before anything is drawn, or the page would flash in the wrong theme. web/theme.ts does the rest.
+      {
+        let theme = null
+        try { theme = localStorage.getItem('theme') } catch {}
+        const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      }
+    </script>
     <script>
       // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
       addEventListener('error', (event) => {
@@ -12,12 +21,14 @@
         setTimeout(() => location.reload(), 2000)
       }, true)
     </script>
+    <link rel="icon" type="image/svg+xml" href="/web/logo.svg" />
     <link rel="stylesheet" href="/web/style.css" />
     <script type="module" src="/web/main.ts"></script>
   </head>
   <body>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <form id="join" hidden>
+      <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
       <h1>Write together, with or without internet</h1>
       <p>Up to 10 people can edit one document. When two of you change the same words offline, everyone sees both versions, and the document's owner chooses.</p>
       <div id="sign-in" hidden>
@@ -69,6 +80,7 @@
             <button id="sign-out" type="button" hidden>Sign out</button>
             <button id="change-name" type="button">Change name</button>
             <button id="new-document" type="button">New document</button>
+            <div class="theme-picker"></div>
           </section>
           <section id="owner" hidden>
             <p id="owner-text">You are the owner: this device can settle clashes.</p>

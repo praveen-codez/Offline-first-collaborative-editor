@@ -1,0 +1,12 @@
+/* Opening page */
+#join { max-width: 34rem; margin: 0 auto; padding: 1.25rem 1.25rem 3rem; display: grid; gap: 1.25rem; }
+.page-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+#join .page-top { margin-bottom: 10vh; }
+#join h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); font-weight: 600; letter-spacing: -0.03em; font-variation-settings: 'SOFT' 80; }
+#join .fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+#join .fields > div { flex: 1 1 14rem; display: grid; gap: 0.25rem; }
+#join input { width: 100%; }
+#sign-in { display: grid; gap: 0.75rem; justify-items: start; }
+#signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
+#starting, #update, #notice { margin: 1rem auto; max-width: 46rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--text); border-radius: var(--round); }
+#notice p { margin-bottom: 0.6rem; }

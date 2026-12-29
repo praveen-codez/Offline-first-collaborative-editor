@@ -101,6 +101,7 @@ Without these two secrets the site works, but only with guests:
 | [@codemirror/state](https://www.npmjs.com/package/@codemirror/state) 6.7.6 | Text editor | MIT |
 | [@codemirror/view](https://www.npmjs.com/package/@codemirror/view) 6.44.5 | Text editor | MIT |
 | [@fontsource-variable/atkinson-hyperlegible-next](https://www.npmjs.com/package/@fontsource-variable/atkinson-hyperlegible-next) 6.0.0 | Typeface | OFL-1.1 |
+| [@fontsource-variable/fraunces](https://www.npmjs.com/package/@fontsource-variable/fraunces) 6.0.2 | Typeface for headings and the logo | OFL-1.1 |
 | [y-codemirror.next](https://www.npmjs.com/package/y-codemirror.next) 0.3.6 | Connects CodeMirror to Yjs | MIT |
 | [y-indexeddb](https://www.npmjs.com/package/y-indexeddb) 9.0.12 | Saves the document in the browser | MIT |
 | [yjs](https://www.npmjs.com/package/yjs) 13.6.33 | Merging edits (CRDT) | MIT |

@@ -3,7 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Demo with ten people and a branch, Offline editor</title>
+    <title>Demo with ten people and a branch, Variorum</title>
+    <script>
+      // Before anything is drawn, or the page would flash in the wrong theme. web/theme.ts does the rest.
+      {
+        let theme = null
+        try { theme = localStorage.getItem('theme') } catch {}
+        const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      }
+    </script>
     <script>
       // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
       addEventListener('error', (event) => {
@@ -12,12 +21,14 @@
         setTimeout(() => location.reload(), 2000)
       }, true)
     </script>
+    <link rel="icon" type="image/svg+xml" href="/web/logo.svg" />
     <link rel="stylesheet" href="/web/style.css" />
     <script type="module" src="/web/demo.ts"></script>
   </head>
   <body class="demo">
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <header>
+      <div class="page-top"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</a><span class="theme-picker"></span></div>
       <h1>Ten people, one document</h1>
       <p>These ten people run on this page, with the same merging code as the real editor. Only the network between them is simulated. You can type in any window, or switch anyone offline.</p>
       <p><a href="#story">Go to branches and merging</a>, or <a href="/">open the real editor</a></p>

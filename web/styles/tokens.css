@@ -1,0 +1,139 @@
+/* Every colour of the site, once for each theme. tests/contrast.test.ts reads this file and checks that each pair can be read. */
+:root {
+  color-scheme: light;
+  /* Ice silver, aubergine and marigold */
+  --desk: #e6eaef;
+  --sheet: #fbfcfd;
+  --raised: #ffffff;
+  --tint: #eceaf2;
+  --text: #24152b;
+  --quiet: #5f5168;
+  --line: #cdcfd9; /* between parts; a control needs --control */
+  --control: #83788c;
+  --main: #3b1a45;
+  --main-hover: #522a5e;
+  --on-main: #ffffff;
+  --accent: #f2a71b;
+  --bar: #3b1a45;
+  --on-bar: #ffffff;
+  --offline: #f2a71b; /* as a filled area it only ever means "offline" */
+  --on-offline: #24152b;
+  --good: #0b6b3a;
+  --bad: #b0201f;
+  --on-ink: #ffffff;
+  --link: #1f3fa8;
+  --focus: #2f6bff;
+  --selection: #d8d0ea;
+  --found: #ffe58a;
+  --found-now: #f5b81c;
+  --on-found: #24152b;
+  --added: #d3efdf;
+  --removed: #fbdedd;
+  --veil: rgb(36 21 43 / 0.5);
+  --shade: 36 21 43;
+  --logo-a: #6b3a7a;
+  --logo-b: #f2a71b;
+  --logo-both: #3b1a45;
+
+  --ink-0: #1f3fa8;
+  --ink-1: #b0201f;
+  --ink-2: #0b6b3a;
+  --ink-3: #7325a8;
+  --ink-4: #a34700;
+  --ink-5: #006a78;
+  --ink-6: #a81668;
+  --ink-7: #5c5200;
+  --ink-8: #3d4f63;
+  --ink-9: #7a3b2e;
+
+  --lane-main: #3b1a45;
+  --lane-0: #2370cd;
+  --lane-1: #c8500f;
+  --lane-2: #008573;
+  --lane-more: #6b7a8c;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  /* Midnight navy, warm stone and a little crimson */
+  --desk: #0b1222;
+  --sheet: #121b30;
+  --raised: #1a2540;
+  --tint: #1c2743;
+  --text: #e7e1d8;
+  --quiet: #aaa297;
+  --line: #2c3753;
+  --control: #7f7a78;
+  --main: #e7e1d8;
+  --main-hover: #fffaf2;
+  --on-main: #0b1222;
+  --accent: #c2263f;
+  --bar: #070c18;
+  --on-bar: #e7e1d8;
+  --offline: #f2b233;
+  --on-offline: #0b1222;
+  --good: #7fd6a4;
+  --bad: #f0637a;
+  --on-ink: #0b1222;
+  --link: #9db4ff;
+  --focus: #8fb0ff;
+  --selection: #33446f;
+  --found: #ffe58a;
+  --found-now: #f2b233;
+  --on-found: #0b1222;
+  --added: #1b4437;
+  --removed: #54263a;
+  --veil: rgb(3 6 14 / 0.7);
+  --shade: 0 0 0;
+  --logo-a: #e7e1d8;
+  --logo-b: #c2263f;
+  --logo-both: #7d1428;
+
+  --ink-0: #9db4ff;
+  --ink-1: #ff9a94;
+  --ink-2: #7fd6a4;
+  --ink-3: #d3a6ff;
+  --ink-4: #ffb27a;
+  --ink-5: #74d3e0;
+  --ink-6: #ff9ccb;
+  --ink-7: #d9cc6b;
+  --ink-8: #b6c6d9;
+  --ink-9: #e0ab9c;
+
+  --lane-main: #e7e1d8;
+  --lane-0: #6aa9f7;
+  --lane-1: #f28a4b;
+  --lane-2: #3fbfa6;
+  --lane-more: #8d9bb0;
+}
+
+:root {
+  --round: 0.6rem;
+  --round-small: 0.4rem;
+  --low: 0 1px 2px rgb(var(--shade) / 0.08), 0 3px 10px rgb(var(--shade) / 0.07);
+  --high: 0 4px 12px rgb(var(--shade) / 0.12), 0 18px 48px rgb(var(--shade) / 0.18);
+  --quick: 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
+  --calm: 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The text typeface keeps look-alike letters apart. Other scripts use the device's own fonts. */
+  --reading: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --display: 'Fraunces Variable', Georgia, serif;
+}
+
+/* Each person writes in one ink everywhere. Names are always shown too. */
+.ink-0 { --ink: var(--ink-0); }
+.ink-1 { --ink: var(--ink-1); }
+.ink-2 { --ink: var(--ink-2); }
+.ink-3 { --ink: var(--ink-3); }
+.ink-4 { --ink: var(--ink-4); }
+.ink-5 { --ink: var(--ink-5); }
+.ink-6 { --ink: var(--ink-6); }
+.ink-7 { --ink: var(--ink-7); }
+.ink-8 { --ink: var(--ink-8); }
+.ink-9 { --ink: var(--ink-9); }
+
+/* The branch graph: three colours that also differ for colour-blind people, then grey. */
+.lane-main { --lane: var(--lane-main); }
+.lane-0 { --lane: var(--lane-0); }
+.lane-1 { --lane: var(--lane-1); }
+.lane-2 { --lane: var(--lane-2); }
+.lane-more { --lane: var(--lane-more); }

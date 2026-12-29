@@ -19,6 +19,7 @@
     "test:deployed": "node tests/browser/deployed.ts https://offline-editor.praveencodez.workers.dev/ && node tests/browser/clash.ts https://offline-editor.praveencodez.workers.dev/",
     "test:clashes": "node tests/clashes/rounds.ts 40 1 && node tests/clashes/fuzz.ts 60 1 && node tests/clashes/rounds.ts 20 2 branches && node tests/clashes/fuzz.ts 40 2 branches && node tests/clashes/speed.ts",
     "test:clash": "vite build && node tests/browser/clash.ts",
+    "test:look": "vite build && node tests/browser/look.ts",
     "test:rich": "vite build && node tests/browser/rich.ts",
     "test:update": "vite build && node tests/browser/update.ts",
     "test:demo": "vite build && node tests/browser/demo.ts",
@@ -37,6 +38,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
     "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
+    "@fontsource-variable/fraunces": "6.0.2",
     "y-codemirror.next": "0.3.6",
     "y-indexeddb": "9.0.12",
     "yjs": "13.6.33"

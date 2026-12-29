@@ -9,11 +9,13 @@ import { createEditor } from './editor.ts'
 import { showHistory } from './history.ts'
 import { forgetUndo } from './rich.ts'
 import { Simulation, type SimPerson } from './simulation.ts'
+import { themePickers } from './theme.ts'
 
 const STEP = 90 // ms between edits
 const SEND_AFTER = 400 // ms after the visitor stops typing
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+themePickers()
 const sim = await Simulation.create()
 const switches = new Map<SimPerson, HTMLInputElement>()
 let sendTimer: ReturnType<typeof setTimeout> | undefined

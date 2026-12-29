@@ -1,0 +1,47 @@
+/* What every page shares: letters, buttons, fields, the logo and the theme picker. */
+:root { font: 1.0625rem/1.55 var(--reading); }
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--desk); color: var(--text); }
+h1, h2, h3 { line-height: 1.15; margin: 0; text-wrap: balance; }
+h1, h2 { font-family: var(--display); font-variation-settings: 'SOFT' 60; font-weight: 600; letter-spacing: -0.015em; }
+h2 { font-size: 1.3rem; }
+p { margin: 0; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* Three ranks: .main for the one thing to do, ordinary buttons for the rest, and bare ones in toolbars. */
+button, input, select { font: inherit; color: inherit; }
+button, .button { min-height: 2.75rem; padding: 0.4rem 0.95rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--raised); cursor: pointer; transition: background-color var(--quick), border-color var(--quick), color var(--quick), transform var(--quick), box-shadow var(--quick); }
+button:hover, .button:hover { background: var(--tint); border-color: var(--text); }
+button:active, .button:active { transform: translateY(1px); }
+.button { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+.button svg { width: 1.25rem; height: 1.25rem; }
+button:disabled { opacity: 0.55; cursor: default; }
+/* A second layer of colour lies behind it, and slides under when somebody reaches for the button. */
+.main { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 650; box-shadow: 0.22rem 0.22rem 0 var(--accent); }
+.main:hover { background: var(--main-hover); border-color: var(--main-hover); transform: translate(0.11rem, 0.11rem); box-shadow: 0.11rem 0.11rem 0 var(--accent); }
+.main:active { transform: translate(0.22rem, 0.22rem); box-shadow: 0 0 0 var(--accent); }
+.main:disabled { transform: none; box-shadow: none; }
+input:not([type]), input[type='text'], input[type='email'] { min-height: 2.75rem; padding: 0.4rem 0.75rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--raised); transition: border-color var(--quick); }
+input:not([type]):hover, input[type='text']:hover, input[type='email']:hover { border-color: var(--text); }
+::placeholder { color: var(--quiet); opacity: 1; }
+input[type='checkbox'] { accent-color: var(--main); }
+summary { cursor: pointer; padding: 0.4rem 0; }
+
+.logo { display: inline-flex; align-items: center; gap: 0.55rem; font: 600 1.45rem/1 var(--display); font-variation-settings: 'SOFT' 60; letter-spacing: -0.02em; text-decoration: none; }
+.logo svg { width: 1.6em; height: 1.6em; }
+.logo .one { fill: var(--logo-a); }
+.logo .other { fill: var(--logo-b); }
+.logo .both { fill: var(--logo-both); }
+
+.theme-picker { display: inline-flex; padding: 0.2rem; border-radius: calc(var(--round) + 0.2rem); background: var(--tint); }
+.theme-picker button { min-height: 2.35rem; padding: 0.2rem 0.75rem; border-color: transparent; background: none; color: var(--quiet); font-size: 0.95rem; }
+.theme-picker button:hover { color: var(--text); }
+.theme-picker button[aria-pressed='true'] { background: var(--main); color: var(--on-main); font-weight: 650; }
+@media (max-width: 40rem) { .theme-picker button { padding: 0.2rem 0.55rem; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
