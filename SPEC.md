@@ -17,6 +17,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
 - A designed interface with a light and a dark theme, under the name Variorum (section 6.13). *(added 29 December 2026)*
+- Review for the owner and co-owners: what others added and removed, to keep or to undo (section 6.14). *(added 29 December 2026)*
 - Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
@@ -150,6 +151,7 @@ interface Note {
   online: boolean                   // connected when the note opened
   branch?: string                   // the branch it was made on; absent on main. Picks made while merging: `merge-<client>`
   unaware?: true                    // others' changes had arrived, but the page had not shown their clashes yet
+  undid?: string                    // whose change was taken back in Review; only for telling that person
   pub?: string                      // picks only: public key of the owner, or of a device with a grant, base64 SPKI
   sig?: string                      // picks only: base64 signature
   grant?: Grant                     // picks made without the owner key: why this device may pick
@@ -169,6 +171,7 @@ interface Clash {
   visible: { from: number; len: number }       // range in the current text
   duplicates: DeletedRun[] | null              // set when every version is the same
   emptied: DeletedRun[] | null                 // set when no text is left there: the deleted characters
+  before?: string | null                       // what stood there before every version; null once that is unclear
 }
 ```
 
@@ -189,6 +192,7 @@ interface Clash {
 | localStorage `open-note:<docId>` | The unfinished note and the last 5 closed ones. It must be a synchronous store, so a crash cannot lose it |
 | IndexedDB `owner-keys` | The private keys of owned documents, and this device's own key. Never sent to the server or put in a share link |
 | localStorage `access:<docId>`, `account` | Last known role, grant and account, so the page knows them offline. The server does not trust them |
+| localStorage `reviewed:<docId>` | What this device has reviewed: a Yjs snapshot, the pieces kept since then, and this person's own client IDs. No text |
 | Cookie `__Host-session` | Random session token, `HttpOnly`, so pages cannot read it. Plain `session` on local http |
 
 **Backup file for the owner key:** JSON with `version`, `docId`, `pub` and the private key as PKCS8. On import, check that `docIdOf(pub) === docId` and that a test signature verifies.
@@ -366,6 +370,18 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Tour:** a window over the opening page or a document, with five lessons to try: two versions, no internet, branches, who decides, and ten people. It is the page `/demo` inside an `iframe`, so its editors never meet the open document. `/demo#ten` opens one lesson as a page, for a projector.
 - **Recent documents:** People who come back see their last 12 documents, in the order they opened them, without times. Signing out clears that list, and losing access to a document takes it off. A link to a document asks only for a name.
 
+### 6.14 Review
+The clash finder only speaks up when people could not see each other's edits. A line that somebody deletes online just goes. Review shows such changes to whoever decides.
+- **What is listed:** everything others added or removed since this person last kept it, grouped by person. What one person did in one place is one change, such as "red" becoming "blue". It is worked out from the text and its notes, so nothing about it is shared, sent or checked by the server.
+- **What is not:** own edits; characters inside an open clash, as its cards show them; whatever a pick decided, if whoever picked had seen it; places whose text is the same again; and changes that only touch formatting. Matching edits whose extra copy went by itself are listed, as nobody looked at them.
+- **Own edits** are recognised by client ID, not by name, as anybody can use the owner's name. The same person's edits on another device are therefore listed.
+- **Keep** is remembered on this device only. Once nothing is left, all of it becomes one new snapshot. The first time, it starts from the text as it is when the server's copy has arrived. A merge made on this page counts as seen, as its preview showed it.
+- **Undo** is an ordinary edit that syncs and can clash like any other. It works through the characters from the end, deleted ones included, and gives removed text the look it had in the snapshot; text added and formatted since then comes back plain. Its note names whose change it was (`undid`), and can be undone with Ctrl+Z.
+- **In the text**, added words are green and removed ones red and struck through, with a name. Only while the Review folder is open: while writing, the text stays clean. Nothing is drawn against an open clash, or a half typed answer could be lost.
+- **Clash cards** show whoever may choose what stood there before, and mark the new words of each version.
+- **Two views:** the bar says Owner, Co-owner or Editor. Whoever decides has the Review folder first, a button in the bar that counts what waits, and green and red in the History. Editors have none of that.
+- **Editors are told** in a corner when their own change was undone, and when somebody chose between their version and another. The message stays until it is closed.
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -398,6 +414,8 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 
 - Each branch is a full copy, so documents with many pictures use more storage for each one.
 - Going back to before a merge is a restore. As in git, merging the same branch again does not bring its old text back, because the target has had it already. Restoring the merge commit does.
+- What was reviewed is kept for each device, so an owner with two devices goes through the changes on both. Clearing the browser's data starts again from the present.
+- If somebody types inside a line that another person deletes offline, or a word of that line had been replaced before, the clash can cover only part of the line. The rest of the deletion is not on the cards, but it is in Review.
 - Requests are shown on the page only. Nobody is emailed.
 
 ## 9. Milestones
