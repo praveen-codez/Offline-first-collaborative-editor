@@ -25,7 +25,13 @@ export interface Clash {
    * These are the deleted characters. A pick of "deleted" has nothing to change, so it names them instead.
    */
   emptied: DeletedRun[] | null
+  /** What stood here before anybody's version, for showing beside them. Null if that is no longer clear. */
+  before?: string | null
 }
+
+const covered = new WeakMap<Clash, DeletedRun[]>()
+/** Every character a clash is about, deleted ones too. Kept beside it, as these numbers say nothing about the clash itself. */
+export const charactersOf = (clash: Clash): DeletedRun[] => covered.get(clash) ?? []
 
 /** The different texts on offer, each with everyone who wrote it. */
 export function choices(clash: Clash): { authors: string[]; text: string }[] {
@@ -293,8 +299,26 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     const rivals = ownVersions(area, withEveryTypist(area, editsToShow(area.pieces)))
     const shown = rivals.map(({ edit, has }) => ({ author: edit.author, note: noteKey(edit), text: textIn(area, has) }))
     shown.sort((x, y) => compare(x.author, y.author) || compare(x.note, y.note))
-    return { versions: shown, merged, visible: { from, len: merged.length }, duplicates: findDuplicates(area, rivals), emptied: merged ? null : runsIn(area, () => true) }
+    const clash: Clash = {
+      versions: shown,
+      merged,
+      visible: { from, len: merged.length },
+      duplicates: findDuplicates(area, rivals),
+      emptied: merged ? null : runsIn(area, () => true),
+      before: textBefore(area, rivals.map(({ edit }) => edit)),
+    }
+    covered.set(clash, runsIn(area, () => true))
+    return clash
   })
+
+  /** What all of them had on their screens. Once somebody has edited an open clash, their screen held others' versions too. */
+  function textBefore(area: Range, rivals: Edit[]): string | null {
+    if (versions.some((v) => v.contested && v.a <= area.z && area.a <= v.z && remaining(v, () => true).length)) return null
+    return textIn(area, (i) => {
+      const { client, clock, deletedBy } = chars[i]!
+      return rivals.every(({ sv }) => (sv[client] ?? 0) > clock) && !deletedBy.some((by) => rivals.every((edit) => hadReceived(edit, by)))
+    })
+  }
 
   /**
    * A clash can grow over text that nobody disputes. If no version contains that text, a pick would delete it
