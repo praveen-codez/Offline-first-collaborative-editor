@@ -54,7 +54,7 @@
 /* Two folders, one lying on the other. Only one is open at a time. */
 .folders { display: grid; }
 .folders > details { position: relative; min-width: 0; padding: 0 1rem; border: 1px solid var(--line); border-radius: calc(var(--round) + 0.3rem); background: var(--sheet); box-shadow: var(--low); }
-.folders > details + details { margin-top: -0.6rem; }
+.folders > details:not([hidden]) + details { margin-top: -0.6rem; }
 .folders > details[open] { z-index: 1; padding-bottom: 1rem; box-shadow: var(--high); }
 .folders > details:not([open]) + details { z-index: 1; }
 .folders > details[open] + details { padding-top: 0.6rem; }
@@ -70,18 +70,57 @@
 @media (max-width: 57.99rem) {
   /* On a small screen they wait at the bottom, and open upwards over the text. */
   .desk { padding-bottom: 5.5rem; }
-  .folders { position: fixed; inset: auto 0 0; z-index: 6; grid-template-columns: 1fr auto; padding-bottom: env(safe-area-inset-bottom); background: var(--sheet); border-top: 1px solid var(--line); box-shadow: 0 -4px 20px rgb(var(--shade) / 0.14); }
+  .folders { position: fixed; inset: auto 0 0; z-index: 6; grid-template-columns: 1fr; grid-auto-columns: auto; grid-auto-flow: column; padding-bottom: env(safe-area-inset-bottom); background: var(--sheet); border-top: 1px solid var(--line); box-shadow: 0 -4px 20px rgb(var(--shade) / 0.14); }
   .folders > details, .folders > details[open] { margin: 0; padding: 0 1rem; border: 0; border-radius: 0; box-shadow: none; }
-  .folders > details + details { margin: 0; border-left: 1px solid var(--line); }
+  .folders > details:not([hidden]) + details { margin: 0; border-left: 1px solid var(--line); }
+  .folders:has(> #review:not([hidden])) > details:not([open]) { padding: 0 0.55rem; }
+  .folders:has(> #review:not([hidden])) summary { gap: 0.4rem; }
+  .folders #review-count { margin: 0 auto 0 0; }
+  .folders:has(> #review:not([hidden])) .rest { display: none; }
   .folders summary { gap: 0.6rem; min-height: 3rem; font-size: 1rem; white-space: nowrap; }
   .folders summary::after { margin-bottom: -0.25rem; transform: rotate(225deg); }
   .folders details[open] > summary::after { margin-bottom: 0.25rem; transform: rotate(45deg); }
-  .folders:has(> details[open]) { grid-template-columns: 1fr; border-radius: 1rem 1rem 0 0; }
+  .folders:has(> details[open]) { grid-auto-flow: row; border-radius: 1rem 1rem 0 0; }
   .folders > details[open] { order: -1; max-height: min(70dvh, 36rem); padding-bottom: 1rem; overflow-y: auto; border: 0; }
   .folders > details[open] > summary { position: sticky; top: 0; z-index: 1; background: var(--sheet); }
   .folders:has(> details[open]) > details:not([open]) { padding-top: 0; border: 0; border-top: 1px solid var(--line); }
   .folders > details[open] :is(#commit-graph, #history-list) { max-height: none; overflow: visible; }
 }
+
+/* Review: what others changed, for whoever decides. Struck words are red and new ones green, but the lines through them say so too. */
+#role { flex: none; }
+#role:empty, #review-count:empty { display: none; }
+.decides .folders { order: -1; }
+#review-count { margin: 0 auto 0 0.6rem; min-width: 1.7rem; padding: 0.15rem 0.5rem; border-radius: 1rem; background: var(--main); color: var(--on-main); font: 700 0.9rem/1.4 var(--reading); text-align: center; }
+#review-note { margin-bottom: 0.9rem; color: var(--quiet); font-size: 0.95rem; }
+#review-list { display: grid; gap: 1.1rem; }
+#review-list section { min-width: 0; padding: 0; color: inherit; font-size: 1rem; display: grid; gap: 0.5rem; justify-items: stretch; }
+#review-list header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; padding-bottom: 0.35rem; border-bottom: 2px solid var(--ink); }
+#review-list h3 { color: var(--ink); font-size: 1.05rem; overflow-wrap: anywhere; }
+#review-list .count { flex: 1; color: var(--quiet); font-size: 0.9rem; white-space: nowrap; }
+#review-list ul { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
+#review-list li { display: flex; flex-wrap: wrap; align-items: center; border-radius: var(--round); background: var(--tint); }
+#review-list .change { flex: 1 1 11rem; min-width: 0; min-height: 0; padding: 0.5rem 0.7rem; border-color: transparent; background: none; line-height: 1.6; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+#review-list .change:hover { text-decoration: underline dotted; text-underline-offset: 0.25em; }
+#review-list .buttons { display: flex; gap: 0.35rem; }
+#review-list li .buttons { padding: 0.45rem 0.5rem; }
+#review-list .buttons button { min-height: 2.1rem; padding: 0.1rem 0.75rem; font-size: 0.92rem; font-weight: 600; }
+#review-list .keep:hover { border-color: var(--good); background: var(--added); }
+#review-list .undo:hover { border-color: var(--bad); background: var(--removed); }
+#review-list .offline { padding: 0 0.35rem; background: var(--offline); color: var(--on-offline); border-radius: var(--round-small); font-size: 0.85rem; }
+.was-added, :is(#review-list, #news, .decides #history) ins { background: var(--added); color: var(--text); box-shadow: inset 0 -2px 0 var(--good); text-decoration: none; }
+.was-removed, :is(#review-list, #news, .decides #history) del { background: var(--removed); color: var(--text); text-decoration: line-through 2px var(--bad); }
+.was-added, .was-removed, :is(#review-list, #news, .decides #history) :is(ins, del) { padding: 0.05rem 0.2rem; border-radius: 0.25rem; box-decoration-break: clone; }
+.was-removed { margin-right: 0.15rem; }
+.changed-by::before { content: attr(data-name); margin: 0 0.25rem 0 0.1rem; padding: 0.05rem 0.4rem; border-radius: 0.7rem 0.7rem 0 0.7rem; background: var(--ink); color: var(--on-ink); font-size: 0.72rem; font-weight: 700; line-height: 1.4; vertical-align: 0.15em; white-space: nowrap; }
+
+/* What became of somebody's own words */
+#news { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 7; display: grid; gap: 0.6rem; width: min(22rem, 100vw - 1.5rem); }
+#news > div { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.75rem 0.75rem 1rem; border-radius: var(--round); border-left: 0.35rem solid var(--ink); background: var(--raised); box-shadow: 0 0 0 1px var(--line), var(--high); animation: strip var(--spring) backwards; }
+#news p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#news strong { color: var(--ink); }
+#news button { flex: none; min-height: 2.4rem; }
+@media (max-width: 57.99rem) { #news { right: 0.75rem; bottom: calc(8rem + env(safe-area-inset-bottom)); } }
 
 /* Commits */
 #commit-form { display: grid; gap: 0.4rem; margin: 0.75rem 0; justify-items: start; }

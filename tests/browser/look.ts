@@ -288,6 +288,23 @@ try {
   check('a half typed answer outlives the glow', await many.inputValue('.clash input'), 'half an answer')
   for (const { sync } of two) sync.disconnect()
 
+  // What others changed, for the owner to keep or undo
+  for (const { doc, text, sync } of two) {
+    sync.connect()
+    doc.transact(() => {
+      const at = text.toString().indexOf('rice')
+      if (at >= 0) text.delete(at, 4)
+      text.insert(text.length, ' soup and bread')
+    })
+  }
+  await many.fill('.clash input', '')
+  await many.click('.clash .version')
+  await many.waitForFunction(() => !document.querySelector('.clash') && !document.getElementById('review-open')!.hidden)
+  await many.click('#review-open')
+  await many.waitForSelector('.was-removed')
+  await lookAt(many, 'review')
+  for (const { sync } of two) sync.disconnect()
+
   // Ten people in the bar, on widths between a phone and a computer too
   await owner.evaluate(() => {
     const names = ['Asha', 'Ravi', 'Meera', 'Kabir', 'Diya', 'Omar', 'Zoya', 'Ichigo', 'Leela']

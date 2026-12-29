@@ -182,10 +182,10 @@ function stepsBetween(doc: Y.Doc, from: Moment, to: Moment): Step[] {
   return steps
 }
 
-const isThere = (item: Y.Item, clock: number, moment: Moment): boolean =>
+export const isThere = (item: Y.Item, clock: number, moment: Moment): boolean =>
   moment ? (moment.sv.get(item.id.client) ?? 0) > clock && !Y.isDeleted(moment.ds, Y.createID(item.id.client, clock)) : !item.deleted
 
-function withFormat(look: Attributes, { key, value }: Y.ContentFormat): Attributes {
+export function withFormat(look: Attributes, { key, value }: Y.ContentFormat): Attributes {
   const { [key]: _old, ...rest } = look
   return value === null ? rest : { ...rest, [key]: value }
 }
@@ -221,7 +221,7 @@ function canCut(letters: Letter[], at: number): boolean {
   return !(WORD.test(before) && WORD.test(after)) && !/[\udc00-\udfff]/.test(after)
 }
 
-function sameLook(one: Attributes, other: Attributes): boolean {
+export function sameLook(one: Attributes, other: Attributes): boolean {
   if (one === other) return true
   const keys = Object.keys(one)
   return keys.length === Object.keys(other).length && keys.every((key) => key in other && JSON.stringify(one[key]) === JSON.stringify(other[key]))

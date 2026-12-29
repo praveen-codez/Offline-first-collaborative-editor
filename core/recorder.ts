@@ -97,6 +97,14 @@ export class Recorder {
     this.keep()
   }
 
+  /** Makes an edit that takes somebody's change back, with a note of its own that says so. */
+  undoing(author: string, work: () => void): void {
+    this.closeNote()
+    work()
+    if (this.open) this.open.undid = author
+    this.closeNote()
+  }
+
   /**
    * Finishes notes left by a crash or reload, under their old client ID. That is the open one, and any closed
    * so late that the text was saved but its note was not. Text without a note could never clash.

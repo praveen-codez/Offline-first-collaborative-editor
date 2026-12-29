@@ -1,0 +1,50 @@
+// Tells people what became of their own words: small messages in a corner, until they are closed.
+import type * as Y from 'yjs'
+import { notesOf, type Note } from '../core/doc.ts'
+import { newsFor, type News } from '../core/news.ts'
+import type { OwnerPolicy } from '../core/policy.ts'
+import { element, inkOf, make } from './dom.ts'
+import { brief } from './marks.ts'
+import { REMOTE } from './sync.ts'
+
+const MOST = 3
+const LONGEST = 80
+
+/** `loaded` says whether the document was here before, so that a first visit does not tell old stories. */
+export function watchNews(me: string, doc: Y.Doc, policy: OwnerPolicy, loaded: () => boolean): void {
+  const known = notesOf(doc).size > 0
+  notesOf(doc).observe((event) => {
+    if (event.transaction.origin !== REMOTE || !(known || loaded())) return
+    const arrived = [...event.keysChanged].map((key) => notesOf(doc).get(key)).filter((note) => note !== undefined)
+    if (arrived.some((note) => note.sig || note.undid)) void tell(arrived).catch(console.error)
+  })
+  async function tell(notes: Note[]): Promise<void> {
+    const settles = await policy.validPicks()
+    const box = element('news')
+    for (const note of notes) {
+      const news = newsFor(me, doc, note, settles(note))
+      if (news) box.append(message(news))
+    }
+    while (box.childElementCount > MOST) box.firstElementChild!.remove()
+  }
+}
+
+function message({ by, kind, gone, now }: News): HTMLElement {
+  const box = make('div', `${inkOf(by)} ${kind}`)
+  const line = make('p')
+  const mine = make('del', '', brief({ kind: 'removed', text: gone }, LONGEST))
+  const theirs = make('ins', '', brief({ kind: 'removed', text: now }, LONGEST))
+  line.append(make('strong', '', by))
+  if (kind === 'undid') {
+    if (gone && now) line.append(' undid your change. ', mine, ' is ', theirs, ' again.')
+    else if (gone) line.append(' took out ', mine, ', which you had added.')
+    else line.append(' put back ', theirs, ', which you had removed.')
+  } else if (gone === now) line.append(' chose your version: ', theirs)
+  else if (now) line.append(' chose ', theirs, ' where you had written ', mine)
+  else line.append(' chose to leave out ', mine)
+  const close = make('button', '', 'OK')
+  close.setAttribute('type', 'button')
+  close.addEventListener('click', () => box.remove())
+  box.append(line, close)
+  return box
+}

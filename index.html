@@ -87,9 +87,10 @@
         <a id="home" class="logo" href="/" aria-label="Variorum, start page"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg></a>
         <div class="what">
           <h1 id="title">Untitled document</h1>
-          <p id="status" role="status"></p>
+          <div class="under"><span id="role"></span><p id="status" role="status"></p></div>
         </div>
         <ul id="people" aria-label="Also here now" aria-live="polite" tabindex="0"></ul>
+        <button id="review-open" type="button" hidden></button>
         <button id="branches-open" type="button">Branch: main</button>
         <button id="people-open" type="button">People</button>
         <button id="copy-link" type="button">Copy link</button>
@@ -141,6 +142,11 @@
             </details>
           </section>
           <div class="folders">
+            <details id="review" name="folder" hidden>
+              <summary>Review <span id="review-count"></span></summary>
+              <p id="review-note"></p>
+              <div id="review-list"></div>
+            </details>
             <details id="commits" name="folder">
               <summary>Commits</summary>
               <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
@@ -155,12 +161,13 @@
               <p id="graph-note" hidden>Commits made on other branches appear here once they are merged.</p>
             </details>
             <details id="history" name="folder">
-              <summary>History of every edit</summary>
+              <summary><span>History<span class="rest"> of every edit</span></span></summary>
               <ol id="history-list" reversed></ol>
             </details>
           </div>
         </aside>
       </div>
+      <div id="news" role="status"></div>
       <dialog id="branches-window" class="window" aria-labelledby="branches-title">
         <header>
           <h2 id="branches-title">Branches</h2>
