@@ -29,6 +29,7 @@ import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { themePickers } from './theme.ts'
+import { tourWindow } from './tour.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
@@ -36,6 +37,7 @@ const SITE = document.title
 const session = new Session()
 const recent = new RecentDocuments(localStore)
 themePickers()
+tourWindow()
 
 function notice(text: string): void {
   setText('notice-text', text)
@@ -265,7 +267,7 @@ function showPeople(presence: PresenceClient): void {
   const shown = [...element('people').children].map((person) => person.textContent)
   if (names.join('\n') === shown.join('\n')) return // screen readers would announce it again
   element('people').replaceChildren(...names.map((name) => {
-    const person = make('li', inkOf(name), name)
+    const person = make('li', `${inkOf(name)}${shown.includes(name) ? '' : ' joins'}`, name)
     person.dataset.initial = initialOf(name) // shown instead of the name while many are here
     return person
   }))
@@ -382,9 +384,10 @@ element('copy-link').addEventListener('click', () => {
 })
 element<HTMLAnchorElement>('home').href = location.pathname + location.search
 element('account-menu').addEventListener('beforetoggle', () => {
-  // Under its button, wherever the bar is now.
-  const button = element('account-open').getBoundingClientRect()
-  element('account-menu').style.inset = `${button.bottom + 8}px ${document.documentElement.clientWidth - button.right}px auto auto`
+  // Under its button, wherever the bar is now. Offsets, as the bar may still be sliding in.
+  const { offsetTop, offsetHeight, offsetLeft, offsetWidth } = element('account-open')
+  const top = element('top').getBoundingClientRect().top + offsetTop + offsetHeight + 8
+  element('account-menu').style.inset = `${top}px ${document.documentElement.clientWidth - offsetLeft - offsetWidth}px auto auto`
 })
 element('new-document').addEventListener('click', () => {
   history.pushState(null, '', location.pathname + location.search) // the back button returns to this document

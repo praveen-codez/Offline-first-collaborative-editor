@@ -1,5 +1,5 @@
-// Ten simulated people for the demo page. They use the app's own document, recorder and clash finder; only the
-// network is imitated, by a copy of the document that stores and forwards changes like the real server.
+// Simulated people for the tour, ten unless told otherwise. They use the app's own document, recorder and clash
+// finder; only the network is imitated, by a copy of the document that stores and forwards changes like the real server.
 import * as Y from 'yjs'
 import type { Clash } from '../core/clashes.ts'
 import { createDoc, textOf } from '../core/doc.ts'
@@ -31,13 +31,13 @@ export class Simulation {
   readonly ledger = new Ledger()
   private readonly random: () => number
 
-  static async create(random: () => number = Math.random): Promise<Simulation> {
-    return new Simulation(await createOwnerKey(), random)
+  static async create(random: () => number = Math.random, names: readonly string[] = NAMES): Promise<Simulation> {
+    return new Simulation(await createOwnerKey(), random, names)
   }
 
-  private constructor(owner: Owner, random: () => number) {
+  private constructor(owner: Owner, random: () => number, names: readonly string[]) {
     this.random = random
-    this.people = NAMES.map((name, i) => {
+    this.people = names.map((name, i) => {
       const doc = createDoc()
       const recorder = new Recorder(doc, { author: name, docId: owner.docId })
       const person = { name, doc, recorder, presence: new PresenceClient(doc, name), policy: new OwnerPolicy(doc, owner.docId), owner: i ? null : owner, online: true }

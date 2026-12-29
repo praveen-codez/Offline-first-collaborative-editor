@@ -28,15 +28,23 @@
   <body>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <div id="welcome" data-kind="new" hidden>
-      <svg class="backdrop" viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/></svg>
       <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
-      <div class="bento">
+      <!-- Two versions of one story run down the two strokes of the logo, and meet. web/home.ts writes the lines. -->
+      <svg class="streams" viewBox="0 0 648 594" aria-hidden="true">
+        <defs>
+          <clipPath id="stroke-one"><path d="M0 0h243l162 594H243z"/></clipPath>
+          <clipPath id="stroke-other"><path d="M648 0H405L243 594h162z"/></clipPath>
+        </defs>
+        <g class="layer one"><g class="stroke"><path d="M0 0h243l162 594H243z"/><g clip-path="url(#stroke-one)"><g class="lines"></g></g></g></g>
+        <g class="layer other"><g class="stroke"><path d="M648 0H405L243 594h162z"/><g clip-path="url(#stroke-other)"><g class="lines"></g></g></g></g>
+        <path class="both" d="m324 297 81 297H243z"/>
+      </svg>
+      <div class="stage">
         <section class="intro">
-          <h1 class="for-new">Write together, <span class="either"><span class="ink-6">with</span> or <span class="ink-4">without</span></span> internet</h1>
+          <h1 class="for-new">Write it <span class="turns"><span class="ink-4" aria-hidden="true">offline.</span><span class="ink-3" aria-hidden="true">anywhere.</span><span>together.</span></span></h1>
           <h1 class="for-returning">Welcome back</h1>
           <h1 class="for-linked">Open this document</h1>
-          <p class="for-new">Up to 10 people can edit one document. When two of you change the same words offline, everyone sees both versions, and the document's owner chooses.</p>
-          <p class="for-returning">Go on with one of your documents, or start a new one.</p>
+          <p class="for-new">A shared document for up to ten people. It keeps working when the internet does not.</p>
           <p class="for-linked">Type your name first, so that the others know who writes what.</p>
           <form id="join" hidden>
             <div id="sign-in" hidden>
@@ -52,40 +60,22 @@
               <button id="open" class="main">Open document</button>
             </div>
           </form>
+          <p id="tour-line">New here? <a class="tour-open" href="/demo">Take the tour</a></p>
         </section>
-        <section id="recent" class="tile" aria-labelledby="recent-title" hidden>
-          <h2 id="recent-title">Your documents</h2>
+        <section id="recent" aria-labelledby="recent-title" hidden>
+          <h2 id="recent-title" tabindex="-1">Your documents</h2>
           <ol id="recent-list"></ol>
           <p class="hint">Only this browser keeps this list. Removing a document from it does not delete the document.</p>
         </section>
-        <section id="try" class="tile" aria-labelledby="try-title">
-          <h2 id="try-title" tabindex="-1">Two people, one word</h2>
-          <p>Asha and Ravi both changed the time while they were offline. This is your document, so you choose.</p>
-          <div id="try-page" class="page"></div>
-          <div class="after"><p id="try-result" role="status"></p><button id="try-restart" type="button" hidden>Start again</button></div>
-        </section>
-        <section class="tile offline-tile">
-          <div class="art" aria-hidden="true"><span class="chip away">Offline, saved on this device</span><span class="chip saved">All changes saved</span></div>
-          <h2>No internet? Keep writing</h2>
-          <p>After your first visit, the page opens and saves without a connection. Your changes join the others' when you are back.</p>
-        </section>
-        <section class="tile branch-tile">
-          <svg class="art" viewBox="0 0 220 84" aria-hidden="true"><path class="lane-main" d="M12 62H208"/><path class="lane-0" d="M48 62C74 62 70 22 98 22H132C160 22 156 62 182 62"/><circle class="lane-main" cx="28" cy="62" r="7"/><circle class="lane-0" cx="98" cy="22" r="7"/><circle class="lane-0" cx="132" cy="22" r="7"/><circle class="lane-main" cx="115" cy="62" r="7"/><circle class="lane-main merge" cx="186" cy="62" r="7"/></svg>
-          <h2>Try ideas on a branch</h2>
-          <p>A branch is a full copy. Change it as you like, then merge it back word by word.</p>
-        </section>
-        <section class="tile role-tile">
-          <div class="art" aria-hidden="true"><span class="chip ink-3">Owner</span><span class="chip ink-5">Co-owner</span><span class="chip ink-2">Can edit</span><span class="chip ink-8">Can view</span></div>
-          <h2>You say who may write</h2>
-          <p>Give each person a role. Only you and your co-owners choose between versions.</p>
-        </section>
-        <a class="tile demo-tile" href="/demo">
-          <span class="art" aria-hidden="true"><span class="ink-4">A</span><span class="ink-1">R</span><span class="ink-6">M</span><span class="ink-8">K</span><span class="ink-2">D</span><span class="ink-5">O</span><span class="ink-3">Z</span></span>
-          <strong>Watch ten people write at once</strong>
-          <span>Five go offline, change the same text and come back. Then the page checks that nothing was lost.</span>
-        </a>
       </div>
     </div>
+    <dialog id="tour" class="window" aria-labelledby="tour-title">
+      <header>
+        <h2 id="tour-title">Tour</h2>
+        <button id="tour-close" type="button">Close</button>
+      </header>
+      <div id="tour-page"></div>
+    </dialog>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
       <p id="notice-text"></p>
@@ -113,6 +103,7 @@
         <a id="account-sign-in" class="button" hidden>Sign in with Google</a>
         <button id="new-document" type="button">New document</button>
         <button id="change-name" type="button">Change name</button>
+        <a class="button tour-open" href="/demo">Take the tour</a>
         <button id="sign-out" type="button" hidden>Sign out</button>
         <div class="theme-picker"></div>
       </div>
