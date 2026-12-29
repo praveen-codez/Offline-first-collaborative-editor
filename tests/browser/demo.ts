@@ -33,6 +33,15 @@ const texts = async (page: Page) => {
   }
   return all
 }
+/** How many clashes one window shows. It has to be on the screen, for the same reason. */
+const clashesIn = (page: Page, window: 'first' | 'last') =>
+  page.locator(`.person:${window}-child .cm-content`).evaluate(async (one) => {
+    for (let frame = 0; frame < 5 || (frame < 200 && one.querySelector('.cm-gap')); frame++) {
+      one.scrollIntoView({ block: 'center', behavior: 'instant' })
+      await new Promise(requestAnimationFrame)
+    }
+    return one.querySelectorAll('.clash').length
+  })
 const verdict = async (page: Page) => {
   await page.waitForSelector('#result:not([hidden])', { timeout: 40_000 })
   return page.locator('#verdict').innerText()
@@ -41,7 +50,9 @@ try {
   const page = await browser.newPage()
   watch(page, 'Visitor', check)
   await page.goto(site)
-  await page.click('a[href="/demo"]')
+  check('the opening page leads to the tour', await page.locator('#tour-line a').getAttribute('href'), '/demo')
+  await page.goto(`${site}demo`)
+  await page.click('#lessons a[href="#ten"]')
   await page.waitForSelector('.person')
   check('ten people', await page.locator('.person').count(), 10)
 
@@ -52,16 +63,20 @@ try {
   await page.waitForTimeout(500)
   check('all ten windows show the same', new Set(await texts(page)).size, 1)
   console.log('     ', await page.locator('#clash-count').innerText())
-  const clashes = await page.locator('.person:first-child .clash').count()
+  const clashes = await clashesIn(page, 'first')
   check('there is something for the owner to settle', clashes > 0, true)
   check('only the owner has buttons', await page.locator('.person:not(:first-child) .clash button').count(), 0)
 
   await page.locator('.person:first-child .clash .version').first().click()
-  await page.waitForFunction((n) => document.querySelectorAll('.person:last-child .clash').length < n, clashes)
-  check('a pick by hand reaches the others', await page.locator('.person:last-child .clash').count() < clashes, true)
+  let left = clashes
+  for (let tries = 0; tries < 50 && left >= clashes; tries++) {
+    await page.waitForTimeout(100)
+    left = await clashesIn(page, 'last')
+  }
+  check('a pick by hand reaches the others', left < clashes, true)
   await page.click('#settle')
   check('nothing is lost after settling', await verdict(page), 'Nothing was lost')
-  await page.waitForFunction(() => !document.querySelector('.clash'))
+  await page.waitForFunction(() => !document.querySelector('#ten .clash'))
   check('and no clash is left', await page.locator('#clash-count').innerText(), 'No clashes.')
 
   // The visitor types in one window while that person is offline.
@@ -90,6 +105,7 @@ try {
   }
   const copy = (id: string) => page.locator(`#${id} .cm-content`).innerText()
   const dots = () => page.locator('#story-graph circle').evaluateAll((all) => all.map((dot) => `${dot.getAttribute('class')} ${dot.getAttribute('cx')}`))
+  await page.click('#lessons a[href="#story"]')
   await press('Start a branch')
   await press('Change both')
   await page.waitForFunction(() => document.getElementById('story-next')?.textContent === 'Merge into main...')
@@ -122,7 +138,7 @@ try {
   await page.goto(site)
   await appIsStored(page)
   await page.context().setOffline(true)
-  await page.goto(`${site}demo`)
+  await page.goto(`${site}demo#ten`)
   await page.waitForSelector('.person')
   check('the demo opens with no internet', await page.locator('.person').count(), 10)
 } catch (error) {

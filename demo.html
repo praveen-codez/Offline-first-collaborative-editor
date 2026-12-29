@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Demo with ten people and a branch, Variorum</title>
+    <title>Tour - Variorum</title>
     <script>
       // Before anything is drawn, or the page would flash in the wrong theme. web/theme.ts does the rest.
       {
@@ -27,61 +27,102 @@
   </head>
   <body class="demo">
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
-    <svg class="backdrop" viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/></svg>
-    <header>
-      <div class="page-top"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</a><span class="theme-picker"></span></div>
-      <h1>Ten people, one document</h1>
-      <p>These ten people run on this page, with the same merging code as the real editor. Only the network between them is simulated. You can type in any window, or switch anyone offline.</p>
-      <p><a href="#story">Go to branches and merging</a>, or <a href="/">open the real editor</a></p>
+    <header class="page-top">
+      <a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</a>
+      <span class="theme-picker"></span>
     </header>
-    <div>
-    <section id="controls" aria-label="Demo controls">
-      <button id="play" class="main" type="button">Run the demo</button>
-      <button id="settle" type="button">Settle all clashes</button>
-      <button id="verify" type="button">Check that nothing is lost</button>
-      <div class="said">
-        <p id="stage" role="status">Run the demo to see five of them go offline, edit, and come back.</p>
-        <p id="clash-count" role="status"></p>
-      </div>
-    </section>
-    <section id="result" class="result" aria-live="polite" hidden>
-      <h2 id="verdict"></h2>
-      <dl id="figures"></dl>
-      <p id="proof"></p>
-      <ul id="problems"></ul>
-    </section>
-    <main id="people"></main>
-    <details id="history">
-      <summary>History of every edit</summary>
-      <ol id="history-list" reversed></ol>
-    </details>
-    </div>
-    <section id="story" aria-labelledby="story-title">
-      <h2 id="story-title">A branch and a merge</h2>
-      <p>Like git, but for text: work on a copy, then merge it word by word. This also runs on the page with the real editor's code.</p>
-      <div id="story-controls">
-        <button id="story-next" class="main" type="button" disabled>Start a branch</button>
-        <p id="story-stage" role="status"></p>
-      </div>
-      <div id="story-result" class="result" hidden>
-        <h3 id="story-verdict"></h3>
-        <p id="story-proof"></p>
-      </div>
-      <div id="story-parts">
-        <div id="story-pages">
-          <section id="story-main" class="copy" aria-label="Asha on main"></section>
-          <section id="story-branch" class="copy" aria-label="Ravi on the branch" hidden></section>
-          <section id="story-preview" class="copy" aria-label="Merge preview" hidden>
-            <h3>Preview of the merge</h3>
-            <div id="story-preview-page" class="page"></div>
+    <nav id="lessons" aria-label="Lessons">
+      <a href="#versions">Two versions</a>
+      <a href="#offline">No internet</a>
+      <a href="#story">Branches</a>
+      <a href="#roles">Who decides</a>
+      <a href="#ten">Ten people</a>
+    </nav>
+    <main>
+      <section id="versions" class="lesson" aria-labelledby="versions-title" hidden>
+        <h2 id="versions-title" tabindex="-1">Two people, one word</h2>
+        <p>Asha and Ravi both changed the time while they were offline. This is your document, so you choose.</p>
+        <div id="try">
+          <div id="try-page" class="page"></div>
+          <div class="after"><p id="try-result" role="status"></p><button id="try-restart" type="button" hidden>Start again</button></div>
+        </div>
+      </section>
+      <section id="offline" class="lesson" aria-labelledby="offline-title" hidden>
+        <h2 id="offline-title" tabindex="-1">Lose the internet, keep writing</h2>
+        <ol id="offline-steps">
+          <li>Switch Ravi offline.</li>
+          <li>Change something in both windows.</li>
+          <li>Switch Ravi back online.</li>
+        </ol>
+        <div id="offline-pages"></div>
+        <p id="offline-result" role="status"></p>
+      </section>
+      <section id="story" class="lesson" aria-labelledby="story-title" hidden>
+        <h2 id="story-title" tabindex="-1">A branch and a merge</h2>
+        <p>Work on a copy of the document, then merge it back word by word.</p>
+        <div id="story-controls">
+          <button id="story-next" class="main" type="button" disabled>Start a branch</button>
+          <p id="story-stage" role="status"></p>
+        </div>
+        <div id="story-result" class="result" hidden>
+          <h3 id="story-verdict"></h3>
+          <p id="story-proof"></p>
+        </div>
+        <div id="story-parts">
+          <div id="story-pages">
+            <section id="story-main" class="copy" aria-label="Asha on main"></section>
+            <section id="story-branch" class="copy" aria-label="Ravi on the branch" hidden></section>
+            <section id="story-preview" class="copy" aria-label="Merge preview" hidden>
+              <h3>Preview of the merge</h3>
+              <div id="story-preview-page" class="page"></div>
+            </section>
+          </div>
+          <section aria-label="Commits of both branches">
+            <h3>Branch graph</h3>
+            <ul id="story-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
+            <div id="story-graph" class="graph"><ol id="story-commits" class="commit-list" reversed></ol></div>
           </section>
         </div>
-        <section aria-label="Commits of both branches">
-          <h3>Branch graph</h3>
-          <ul id="story-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
-          <div id="story-graph" class="graph"><ol id="story-commits" class="commit-list" reversed></ol></div>
-        </section>
-      </div>
-    </section>
+      </section>
+      <section id="roles" class="lesson" aria-labelledby="roles-title" hidden>
+        <h2 id="roles-title" tabindex="-1">The owner decides</h2>
+        <p>Whoever makes a document owns it, and gives the others a role under <strong>People</strong>.</p>
+        <div class="roles">
+          <table>
+            <thead><tr><td></td><th scope="col">Read</th><th scope="col">Write</th><th scope="col">Choose versions</th><th scope="col">Give roles</th></tr></thead>
+            <tbody>
+              <tr class="ink-3"><th scope="row">Owner</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+              <tr class="ink-5"><th scope="row">Co-owner</th><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+              <tr class="ink-2"><th scope="row">Can edit</th><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
+              <tr class="ink-8"><th scope="row">Can view</th><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section id="ten" class="lesson" aria-labelledby="ten-title" hidden>
+        <h2 id="ten-title" tabindex="-1">Ten people, one document</h2>
+        <p>They run on this page with the real editor's merging. Only the network between them is simulated. Type in any window, or switch anyone offline.</p>
+      <section id="controls" aria-label="Demo controls">
+        <button id="play" class="main" type="button">Run the demo</button>
+        <button id="settle" type="button">Settle all clashes</button>
+        <button id="verify" type="button">Check that nothing is lost</button>
+        <div class="said">
+          <p id="stage" role="status">Run the demo to see five of them go offline, edit, and come back.</p>
+          <p id="clash-count" role="status"></p>
+        </div>
+      </section>
+      <section id="result" class="result" aria-live="polite" hidden>
+        <h2 id="verdict"></h2>
+        <dl id="figures"></dl>
+        <p id="proof"></p>
+        <ul id="problems"></ul>
+      </section>
+        <div id="people"></div>
+      <details id="history">
+        <summary>History of every edit</summary>
+        <ol id="history-list" reversed></ol>
+      </details>
+      </section>
+    </main>
   </body>
 </html>
