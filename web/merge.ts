@@ -67,6 +67,7 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
     setEditable(view, false)
     let count = 0
     let busy = false
+    let closed = false
     const draw = () => {
       show('merge-clashes', count > 0)
       show('merge-changes', !count)
@@ -85,6 +86,7 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
       policy,
       signer: () => access.signer,
       onChange: (found) => {
+        if (closed) return // the last look comes a moment later, and would write over "Merged."
         const before = count
         count = found.length
         view.dispatch({ effects: [setClashes.of(found), ...(count && count !== before ? [EditorView.scrollIntoView(found[0]!.visible.from, { y: 'center' })] : [])] })
@@ -133,6 +135,7 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
     button.addEventListener('click', merge)
     close = () => {
       close = () => {}
+      closed = true
       button.removeEventListener('click', merge)
       recorder.doc.off('update', follow)
       view.destroy()
