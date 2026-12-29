@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { createDoc, textOf } from '../core/doc.ts'
-import { describePresence, drawPresence, packPresence, readPresence, type Presence, type Unsent } from '../core/presence.ts'
+import { describePresence, drawPresence, packPresence, readPresence, startOfLetter, type Presence, type Unsent } from '../core/presence.ts'
 import { randomFrom } from './clashes/person.ts'
 
 /** Two copies of a document. `unsent` follows what Asha has typed since the last send. */
@@ -98,4 +98,10 @@ test('a message survives the trip, and damaged ones are refused', () => {
   expect(bad({ ...tell(0), head: { after: ['x', 1], plus: 0 } })).toBeNull()
   expect(bad({ ...tell(0), added: [{ after: null, clock: -1, text: 'x' }] })).toBeNull()
   expect(bad({ ...tell(0), removed: [[1, 2]] })).toBeNull()
+})
+test('a cursor is never drawn inside a letter', () => {
+  const text = 'a🚣b படகு'
+  expect([0, 1, 2, 3, 4].map((at) => startOfLetter(text, at))).toEqual([0, 1, 1, 3, 4])
+  const end = text.length
+  expect([end - 1, end].map((at) => startOfLetter(text, at))).toEqual([end - 2, end]) // the vowel sign belongs to its letter
 })
