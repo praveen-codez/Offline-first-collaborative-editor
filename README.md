@@ -5,7 +5,7 @@ An offline-first collaborative editor. Up to 10 people edit one document with ri
 A variorum is an edition that prints every version of a text beside the name of who wrote it. That is what this editor does when people change the same words.
 
 - **Live site:** https://offline-editor.praveencodez.workers.dev
-- **Demo with ten simulated people:** https://offline-editor.praveencodez.workers.dev/demo
+- **Demo with ten simulated people:** https://offline-editor.praveencodez.workers.dev/demo#ten
 
 ## What it does
 
@@ -32,12 +32,12 @@ And features like git's, for text and without a command line:
 
 ## Try it in two minutes
 
-The [opening page](https://offline-editor.praveencodez.workers.dev) has a clash you can settle at once. For more:
+On the [opening page](https://offline-editor.praveencodez.workers.dev), choose **Take the tour**. Its first lesson has a clash you can settle at once. For more:
 
-1. Open the demo and choose **Run the demo**. Ten people edit, five of them go offline, and then they reconnect.
+1. Open the tour's last lesson, **Ten people**, and choose **Run the demo**. Ten people edit, five of them go offline, and then they reconnect.
 2. The page compares all ten copies and the server's with its own separate record of every edit, and shows the result.
 3. Choose versions in Asha's window, or choose **Settle all clashes**.
-4. Under **A branch and a merge**, press the button step by step. Ravi works on a branch while Asha changes main, you settle their clash in the preview, and the graph shows the merge.
+4. In the lesson **Branches**, press the button step by step. Ravi works on a branch while Asha changes main, you settle their clash in the preview, and the graph shows the merge.
 
 With real devices:
 
@@ -71,7 +71,7 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 | `npm test` | Unit tests, then random runs of the clash finder |
 | `npm run check` | Type check |
 | `npm run test:access` | Sign-in and roles, against the server itself |
-| `npm run test:demo` | The demo page in a real browser |
+| `npm run test:demo` | The tour's ten people and branch lesson in a real browser |
 | `npm run test:look` | Both themes on a computer and a phone, and whether all text can be read |
 | `npm run test:merge` | Merging a branch in real browsers |
 | `npm run backup` | Runs the last build on a laptop with no internet |

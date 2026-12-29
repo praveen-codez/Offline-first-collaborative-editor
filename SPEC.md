@@ -11,7 +11,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show a clash as every version side by side with its author's name.
 - Let only the owner, and co-owners they appoint, pick a version or type a new one. Others see "Waiting for the owner".
 - Keep unpicked versions in a history view.
-- Include a demo page that simulates 10 people and proves that no text was lost.
+- Include a tour that simulates 10 people and proves that no text was lost.
 
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
@@ -85,10 +85,14 @@ web/
   graph.ts     draws the branch graph beside a list of commits
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
-  demo.ts      demo page: 10 windows, one per simulated person
-  branch-demo.ts  the demo's second part, a branch and a merge; branch-story.ts the same without a page
+  home.ts      the opening page; recent.ts its list of documents
+  tour.ts      the window with the tour in it, which is the page demo.html
+  demo.ts      the tour's lessons: lesson-versions.ts, lesson-offline.ts, branch-demo.ts and ten-people.ts
+  sim-window.ts  the small window of one simulated person
+  motion.ts    movement that needs a script; the rest is in the style sheets
+  branch-demo.ts  the lesson about a branch and a merge; branch-story.ts the same without a page
   simulation.ts  the 10 people and the simulated network, without a page, so tests can run it
-  ledger.ts    the demo's separate record of every edit, and the "nothing lost" check
+  ledger.ts    the tour's separate record of every edit, and the "nothing lost" check
   dom.ts       small page helpers
   main.ts      start-up order (section 7)
 server/
@@ -349,16 +353,18 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - One lane for each branch, main always first. A lane is used again once its branch has been merged. Commits made on one branch by people who had not seen each other's stand side by side. No line runs through a commit that it does not belong to.
 - Main is dark, the first three branches have colours that colour-blind people can tell apart, and later ones are grey. Every branch is also named, in the legend and beside its commits.
 - It is worked out from the commits in the open document, so it works offline. Commits on another branch appear once they are merged here, and the panel says so. A branch started from text that nobody had committed has no commit to leave from, so its line starts by itself.
-- The demo page tells a short story in steps: a branch, edits on both sides, one clash settled in the preview, and the merge. It uses the same documents, commits and preview as the editor, and then looks in main for every edit in its own separate record. There the graph shows both branches before the merge too, as the page holds both.
+- The tour tells a short story in steps: a branch, edits on both sides, one clash settled in the preview, and the merge. It uses the same documents, commits and preview as the editor, and then looks in main for every edit in its own separate record. There the graph shows both branches before the merge too, as the page holds both.
 
 ### 6.13 Look
-- **Themes:** light is ice silver, aubergine and marigold; dark is midnight navy, warm stone and a little crimson. The page follows the device until somebody chooses, and shows the right theme from its first moment. Colours that people gave their text are stored as they are and only drawn lighter in the dark theme.
-- **Readable:** text has a contrast of at least 4.5:1 and the edges of controls 3:1, in both themes. Marigold as a filled area only ever means "offline". Nothing is said by colour alone.
+- **Themes:** light is ice silver, aubergine and marigold; dark is midnight navy and warm stone, with crimson for the bar, the main buttons and whatever is chosen. The page follows the device until somebody chooses, and shows the right theme from its first moment. Colours that people gave their text are stored as they are and only drawn lighter in the dark theme.
+- **Readable:** text has a contrast of at least 4.5:1 and the edges of controls 3:1, in both themes. In the editor, marigold as a filled area only ever means "offline"; the opening page uses it freely. Nothing is said by colour alone.
 - **Typefaces:** Fraunces for the logo, headings, titles and names on cards; Atkinson Hyperlegible for everything people write or press.
 - **Clash cards:** one card for each version, in its author's ink, with the name and the words. Cards overlap only over empty edges, never over words. Up to three short versions lie beside each other; more, or longer ones, lie below each other. This has to stay clear with 10 versions.
 - **Around a clash:** a strip says how many are open and goes to each. Chosen words glow for a moment. The glow ends at once if the same words clash again: a half typed answer must never be lost.
-- **Movement:** it never delays typing or moves the text for decoration, and `prefers-reduced-motion` turns it off.
-- **Opening page:** new visitors can settle a real clash, made with the app's own recorder, finder and signed picks. People who come back see their last 12 documents, in the order they opened them, without times. Signing out clears that list, and losing access to a document takes it off. A link to a document asks only for a name.
+- **Movement:** things with weight spring a little too far and come back: buttons, windows, cards, people who join. A new theme opens in a circle from its button. Cards of a clash come from both sides; those not chosen drop out of the page. It never delays typing or a choice, the text itself only moves in once when a document opens, and nothing goes on moving by itself for more than five seconds. `prefers-reduced-motion` turns it all off.
+- **Opening page:** it says what Variorum is, not how it works or what it can do. Two versions of one story run down the two strokes of the logo and meet. The project owner asked for this on 29 December 2026: features belong in the tour, the README and the talk.
+- **Tour:** a window over the opening page or a document, with five lessons to try: two versions, no internet, branches, who decides, and ten people. It is the page `/demo` inside an `iframe`, so its editors never meet the open document. `/demo#ten` opens one lesson as a page, for a projector.
+- **Recent documents:** People who come back see their last 12 documents, in the order they opened them, without times. Signing out clears that list, and losing access to a document takes it off. A link to a document asks only for a name.
 
 ## 7. Start-up order
 
