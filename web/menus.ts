@@ -1,0 +1,233 @@
+// The menu bar under the title. It holds what the toolbar and the panels can do, by name and with its keys, the way
+// text editors do. The entries are made each time a menu opens, so they always say what is possible now.
+import { openSearchPanel } from '@codemirror/search'
+import type { EditorView } from '@codemirror/view'
+import { ALIGNS, BLOCKS, type Align } from '../core/format.ts'
+import { element, make } from './dom.ts'
+import { areLinesNumbered, numberLines } from './editor.ts'
+import type { RecentDocuments } from './recent.ts'
+import { clearFormatting, formatLines, indentLines, lookAt, toggleBlock, toggleScript, toggleText } from './rich.ts'
+import { chooseTheme, chosenTheme, THEMES, type Theme } from './theme.ts'
+import type { Toolbar } from './toolbar.ts'
+
+interface Entry {
+  label: string
+  keys?: string // the shortcut, as shown
+  act: () => void
+  off?: boolean
+  on?: boolean // for something that is either on or off
+}
+const LINE = null // between two groups of entries
+type Menu = [name: string, entries: () => (Entry | null)[]]
+
+export interface MenuOptions {
+  view: EditorView
+  tools: Toolbar
+  recent: RecentDocuments
+  place: string
+}
+
+export function editorMenus({ view, tools, recent, place }: MenuOptions): void {
+  const press = (id: string) => () => element(id).click()
+  /** Opens a folder at the side, or closes it. */
+  const folder = (id: string, label: string): Entry => {
+    const it = element<HTMLDetailsElement>(id)
+    return { label, on: it.open, act: () => (it.open = !it.open) }
+  }
+  const locked = () => view.state.readOnly
+  const line = (block: 'h1' | 'h2' | 'h3' | 'quote' | 'code' | 'bullet' | 'number' | 'check', keys?: string): Entry => ({
+    label: BLOCKS[block], keys, off: locked(), on: lookAt(view).line.block === block, act: () => toggleBlock(view, block),
+  })
+  const text = (key: 'bold' | 'italic' | 'underline' | 'strike' | 'mono', label: string, keys?: string): Entry => ({
+    label, keys, off: locked(), on: !!lookAt(view).text[key], act: () => toggleText(view, key),
+  })
+
+  menuBar(element('menus'), [
+    ['File', () => [
+      { label: 'New document', act: press('new-document') },
+      { label: 'All documents', act: press('home') },
+      ...recent.all.filter((one) => one.place !== place).slice(0, 4).map(({ place: other, title }) => ({ label: `Open "${short(title || 'Untitled document')}"`, act: () => void (location.hash = other) })),
+      LINE,
+      { label: 'Save as a web page', act: tools.saveAsPage },
+      { label: 'Save as Markdown', act: tools.saveAsMarkdown },
+      { label: 'Print or save as PDF', keys: 'Ctrl+P', act: tools.print },
+      LINE,
+      { label: 'Copy link', act: press('copy-link') },
+      { label: 'People and roles', act: press('people-open') },
+      { label: 'Branches', act: press('branches-open') },
+    ]],
+    ['Edit', () => [
+      { label: 'Undo', keys: 'Ctrl+Z', off: locked() || !tools.canUndo(), act: tools.undo },
+      { label: 'Redo', keys: 'Ctrl+Y', off: locked() || !tools.canRedo(), act: tools.redo },
+      LINE,
+      { label: 'Select everything', keys: 'Ctrl+A', act: () => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }) },
+      { label: 'Find and replace', keys: 'Ctrl+F', act: () => void openSearchPanel(view) },
+    ]],
+    ['Insert', () => [
+      { label: 'Picture', off: locked(), act: tools.addPicture },
+      { label: 'Link', keys: 'Ctrl+K', off: locked(), act: tools.editLink },
+      { label: 'Dividing line', off: locked(), act: () => toggleBlock(view, 'divider') },
+      LINE,
+      line('bullet', 'Ctrl+Shift+8'),
+      line('number', 'Ctrl+Shift+7'),
+      line('check', 'Ctrl+Shift+9'),
+    ]],
+    ['Format', () => [
+      text('bold', 'Bold', 'Ctrl+B'),
+      text('italic', 'Italic', 'Ctrl+I'),
+      text('underline', 'Underline', 'Ctrl+U'),
+      text('strike', 'Strikethrough', 'Ctrl+Shift+X'),
+      { label: 'Superscript', off: locked(), on: lookAt(view).text.script === 'super', act: () => toggleScript(view, 'super') },
+      { label: 'Subscript', off: locked(), on: lookAt(view).text.script === 'sub', act: () => toggleScript(view, 'sub') },
+      LINE,
+      line('h1', 'Ctrl+Alt+1'),
+      line('h2', 'Ctrl+Alt+2'),
+      line('h3', 'Ctrl+Alt+3'),
+      line('quote'),
+      line('code'),
+      LINE,
+      ...(Object.entries(ALIGNS) as [Align, string][]).map(([align, label]) => ({
+        label: `Line up: ${label.toLowerCase()}`, off: locked(), on: (lookAt(view).line.align ?? 'left') === align, act: () => formatLines(view, { align: align === 'left' ? null : align }),
+      })),
+      { label: 'More indent', keys: 'Tab', off: locked(), act: () => indentLines(view, 1) },
+      { label: 'Less indent', keys: 'Shift+Tab', off: locked(), act: () => indentLines(view, -1) },
+      LINE,
+      { label: 'Clear formatting', off: locked(), act: () => clearFormatting(view) },
+    ]],
+    ['View', () => [
+      ...(element('review').hidden ? [] : [folder('review', 'Review')]),
+      folder('commits', 'Commits'),
+      folder('history', 'History'),
+      LINE,
+      { label: 'Line numbers', on: areLinesNumbered(view), act: () => numberLines(view, !areLinesNumbered(view)) },
+      LINE,
+      ...(Object.entries(THEMES) as [Theme, string][]).map(([theme, label]) => ({
+        label: theme === 'system' ? 'Colours: same as the device' : `Colours: ${label.toLowerCase()}`, on: chosenTheme() === theme, act: () => chooseTheme(theme, menuButton('View')),
+      })),
+    ]],
+    ['Help', () => [
+      { label: 'Take the tour', act: () => element('app').querySelector<HTMLElement>('.tour-open')!.click() },
+      { label: 'Keyboard shortcuts', act: () => element<HTMLDialogElement>('keys-window').showModal() },
+      { label: 'Where your text is saved', keys: 'Ctrl+S', act: press('saved') },
+    ]],
+  ], () => view.focus())
+  shortcuts()
+  // The browser would save or print this page with its buttons. Everything is saved already, so Ctrl+S shows where.
+  addEventListener('keydown', (event) => {
+    const act = !event.altKey && !event.shiftKey && (event.ctrlKey || event.metaKey) && { s: () => element('saved-menu').showPopover(), p: tools.print }[event.key.toLowerCase()]
+    if (!act || element('editor').hidden) return
+    event.preventDefault()
+    act()
+  })
+}
+const short = (title: string): string => ([...title].length > 28 ? `${[...title].slice(0, 27).join('')}…` : title)
+const menuButton = (name: string): HTMLElement => element(`menu-${name}`)
+
+/** `done` runs after an entry was used, unless that opened something with a focus of its own. */
+function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
+  const buttons: HTMLElement[] = []
+  const isOpen = () => buttons.findIndex((button) => button.getAttribute('aria-expanded') === 'true')
+  menus.forEach(([name, entries], i) => {
+    const button = make('button', '', name) as HTMLButtonElement
+    button.type = 'button'
+    button.id = `menu-${name}`
+    button.setAttribute('role', 'menuitem')
+    button.setAttribute('aria-haspopup', 'menu')
+    button.setAttribute('aria-expanded', 'false')
+    button.tabIndex = i ? -1 : 0 // Tab goes to the bar once, and arrows move in it
+    const popup = make('div', 'menu')
+    popup.popover = 'auto'
+    popup.tabIndex = -1
+    popup.setAttribute('role', 'menu')
+    popup.setAttribute('aria-labelledby', button.id)
+    button.popoverTargetElement = popup
+
+    popup.addEventListener('beforetoggle', (event) => {
+      const opens = (event as ToggleEvent).newState === 'open'
+      button.setAttribute('aria-expanded', String(opens))
+      if (!opens) return
+      popup.replaceChildren(...entries().map(rowOf))
+      placeUnder(button, popup, 'left')
+    })
+    popup.addEventListener('toggle', (event) => {
+      if ((event as ToggleEvent).newState === 'open' && !popup.contains(document.activeElement)) popup.focus({ preventScroll: true })
+    })
+    popup.addEventListener('keydown', (event) => {
+      const rows = [...popup.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+      const at = rows.indexOf(document.activeElement as HTMLElement)
+      const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key]
+      if (to !== undefined) rows.at(to % rows.length)?.focus()
+      else if (event.key === 'ArrowRight') openMenu(i + 1)
+      else if (event.key === 'ArrowLeft') openMenu(i - 1)
+      else if (event.key === 'Tab') return popup.hidePopover()
+      else return
+      event.preventDefault()
+    })
+    button.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') openMenu(i)
+      else if (event.key === 'ArrowRight') reach(i + 1).focus()
+      else if (event.key === 'ArrowLeft') reach(i - 1).focus()
+      else return
+      event.preventDefault()
+    })
+    // Once one is open, pointing at another opens that.
+    button.addEventListener('pointerenter', () => isOpen() >= 0 && isOpen() !== i && popup.showPopover())
+    buttons.push(button)
+    bar.append(button, popup)
+
+    function rowOf(entry: Entry | null): HTMLElement {
+      if (!entry) return make('hr')
+      const row = make('button', '', '') as HTMLButtonElement
+      row.type = 'button'
+      row.disabled = !!entry.off
+      row.tabIndex = -1
+      row.setAttribute('role', entry.on === undefined ? 'menuitem' : 'menuitemcheckbox')
+      if (entry.on !== undefined) row.setAttribute('aria-checked', String(entry.on))
+      row.append(make('span', '', entry.label))
+      if (entry.keys) row.append(make('kbd', '', entry.keys))
+      row.addEventListener('click', () => {
+        popup.hidePopover()
+        done()
+        entry.act()
+      })
+      return row
+    }
+  })
+  const reach = (i: number) => {
+    const button = buttons.at(i % buttons.length)!
+    for (const other of buttons) other.tabIndex = other === button ? 0 : -1
+    return button
+  }
+  function openMenu(i: number): void {
+    const button = reach(i)
+    button.focus()
+    const popup = (button as HTMLButtonElement).popoverTargetElement as HTMLElement
+    popup.showPopover()
+    popup.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+  }
+}
+
+/** Puts a popup under its button in the bar at the top. By offsets, as the bar may still be sliding in. */
+export function placeUnder(button: HTMLElement, popup: HTMLElement, side: 'left' | 'right'): void {
+  const top = element('top').getBoundingClientRect().top + button.offsetTop + button.offsetHeight + 6
+  const wide = document.documentElement.clientWidth
+  popup.style.inset = side === 'left' ? `${top}px auto auto ${Math.min(button.offsetLeft, wide - 300)}px` : `${top}px ${wide - button.offsetLeft - button.offsetWidth}px auto auto`
+}
+
+const KEYS: [what: string, keys: string][] = [
+  ['Undo', 'Ctrl+Z'], ['Redo', 'Ctrl+Y'], ['Find and replace', 'Ctrl+F'], ['Print or save as PDF', 'Ctrl+P'], ['See where your text is saved', 'Ctrl+S'], ['Bold', 'Ctrl+B'], ['Italic', 'Ctrl+I'], ['Underline', 'Ctrl+U'],
+  ['Strikethrough', 'Ctrl+Shift+X'], ['Link', 'Ctrl+K'], ['Headings', 'Ctrl+Alt+1, 2 or 3'], ['Numbered list', 'Ctrl+Shift+7'],
+  ['Bulleted list', 'Ctrl+Shift+8'], ['Checklist', 'Ctrl+Shift+9'], ['Indent in a list', 'Tab, or Shift+Tab'],
+  ['Heading while typing', '# and a space'], ['List while typing', '- and a space'],
+]
+function shortcuts(): void {
+  const window = element<HTMLDialogElement>('keys-window')
+  element('keys-list').replaceChildren(...KEYS.map(([what, keys]) => {
+    const row = make('div')
+    row.append(make('dt', '', what), make('dd', '', ''))
+    row.lastElementChild!.append(make('kbd', '', keys))
+    return row
+  }))
+  element('keys-close').addEventListener('click', () => window.close())
+  window.addEventListener('click', (event) => event.target === window && window.close())
+}

@@ -29,23 +29,12 @@
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <div id="welcome" data-kind="new" hidden>
       <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
-      <!-- Two versions of one story run down the two strokes of the logo, and meet. web/home.ts writes the lines. -->
-      <svg class="streams" viewBox="0 0 648 594" aria-hidden="true">
-        <defs>
-          <clipPath id="stroke-one"><path d="M0 0h243l162 594H243z"/></clipPath>
-          <clipPath id="stroke-other"><path d="M648 0H405L243 594h162z"/></clipPath>
-        </defs>
-        <g class="layer one"><g class="stroke"><path d="M0 0h243l162 594H243z"/><g clip-path="url(#stroke-one)"><g class="lines"></g></g></g></g>
-        <g class="layer other"><g class="stroke"><path d="M648 0H405L243 594h162z"/><g clip-path="url(#stroke-other)"><g class="lines"></g></g></g></g>
-        <path class="both" d="m324 297 81 297H243z"/>
-      </svg>
       <div class="stage">
-        <section class="intro">
-          <h1 class="for-new">Write it <span class="turns"><span class="ink-4" aria-hidden="true">offline.</span><span class="ink-3" aria-hidden="true">anywhere.</span><span>together.</span></span></h1>
-          <h1 class="for-returning">Welcome back</h1>
+        <section class="start">
+          <h1 class="for-new">Start writing</h1>
+          <h1 class="for-returning">Start writing</h1>
           <h1 class="for-linked">Open this document</h1>
-          <p class="for-new">A shared document for up to ten people. It keeps working when the internet does not.</p>
-          <p class="for-linked">Type your name first, so that the others know who writes what.</p>
+          <p class="for-linked">Your name shows the others who writes what.</p>
           <form id="join" hidden>
             <div id="sign-in" hidden>
               <a id="sign-in-link" class="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Sign in with Google</a>
@@ -60,14 +49,16 @@
               <button id="open" class="main">Open document</button>
             </div>
           </form>
+          <p class="hint for-new">A text editor for up to ten people. Each letter is stored on this device as you type it, with or without internet.</p>
           <p id="tour-line">New here? <a class="tour-open" href="/demo">Take the tour</a></p>
         </section>
         <section id="recent" aria-labelledby="recent-title" hidden>
-          <h2 id="recent-title" tabindex="-1">Your documents</h2>
+          <h2 id="recent-title" tabindex="-1">Recent documents</h2>
           <ol id="recent-list"></ol>
           <p class="hint">Only this browser keeps this list. Removing a document from it does not delete the document.</p>
         </section>
       </div>
+      <footer class="foot"><p id="ready" role="status"></p></footer>
     </div>
     <dialog id="tour" class="window" aria-labelledby="tour-title">
       <header>
@@ -87,14 +78,16 @@
         <a id="home" class="logo" href="/" aria-label="Variorum, start page"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg></a>
         <div class="what">
           <h1 id="title">Untitled document</h1>
-          <div class="under"><span id="role"></span><p id="status" role="status"></p></div>
+          <div class="under"><div id="menus" role="menubar" aria-label="Menus"></div><span id="role"></span><p id="status" role="status"></p></div>
         </div>
-        <ul id="people" aria-label="Also here now" aria-live="polite" tabindex="0"></ul>
-        <button id="review-open" type="button" hidden></button>
-        <button id="branches-open" type="button">Branch: main</button>
-        <button id="people-open" type="button">People</button>
-        <button id="copy-link" type="button">Copy link</button>
-        <button id="account-open" type="button" popovertarget="account-menu" aria-label="You and your settings"></button>
+        <div class="right">
+          <ul id="people" aria-label="Also here now" aria-live="polite" tabindex="0"></ul>
+          <button id="review-open" type="button" hidden></button>
+          <button id="branches-open" type="button">Branch: main</button>
+          <button id="people-open" type="button">People</button>
+          <button id="copy-link" type="button">Copy link</button>
+          <button id="account-open" type="button" popovertarget="account-menu" aria-label="You and your settings"></button>
+        </div>
       </header>
       <div id="account-menu" popover aria-label="You and your settings">
         <div class="you">
@@ -111,63 +104,92 @@
       <div id="tools" role="toolbar" aria-label="Formatting"></div>
       <div id="tool-panel" hidden></div>
       </div>
-      <div class="desk">
-        <div class="sheet">
-          <section id="banner" role="status" hidden></section>
-          <div id="requests" hidden></div>
-          <div id="proposals" hidden></div>
-          <div id="editor"></div>
-          <div id="clash-strip">
-            <p id="clash-count" role="status"></p>
-            <button id="clash-previous" type="button" aria-label="Previous place"></button>
-            <button id="clash-next" type="button" aria-label="Next place"></button>
+      <div class="workspace">
+        <div class="desk">
+          <div class="sheet">
+            <section id="banner" role="status" hidden></section>
+            <div id="requests" hidden></div>
+            <div id="proposals" hidden></div>
+            <div id="editor"></div>
+            <div id="clash-strip">
+              <p id="clash-count" role="status"></p>
+              <button id="clash-previous" type="button" aria-label="Previous place"></button>
+              <button id="clash-next" type="button" aria-label="Next place"></button>
+            </div>
+            <div class="below">
+              <section id="owner" hidden>
+                <p id="owner-text">You are the owner: this device can settle clashes.</p>
+                <div id="backup-part" hidden>
+                  <p id="spare" hidden>If this browser's data is ever cleared, that ability is lost. Save a spare key file, and keep it private.</p>
+                  <button id="back-up" type="button">Save spare owner key</button>
+                </div>
+              </section>
+              <section id="guest" hidden>
+                <p id="guest-text" role="status"></p>
+                <details id="claim">
+                  <summary>I am the owner, on another device</summary>
+                  <p>On the device where you made this document, choose "Save spare owner key". Then open that file here.</p>
+                  <input id="key-file" type="file" accept=".json,application/json" aria-label="Spare owner key file" />
+                  <p id="claim-result" role="alert"></p>
+                </details>
+              </section>
+            </div>
           </div>
-          <p id="count"></p>
         </div>
         <aside class="side" aria-label="About this document">
-          <section id="owner" hidden>
-            <p id="owner-text">You are the owner: this device can settle clashes.</p>
-            <div id="backup-part" hidden>
-              <p id="spare" hidden>If this browser's data is ever cleared, that ability is lost. Save a spare key file, and keep it private.</p>
-              <button id="back-up" type="button">Save spare owner key</button>
-            </div>
-          </section>
-          <section id="guest" hidden>
-            <p id="guest-text" role="status"></p>
-            <details id="claim">
-              <summary>I am the owner, on another device</summary>
-              <p>On the device where you made this document, choose "Save spare owner key". Then open that file here.</p>
-              <input id="key-file" type="file" accept=".json,application/json" aria-label="Spare owner key file" />
-              <p id="claim-result" role="alert"></p>
-            </details>
-          </section>
           <div class="folders">
             <details id="review" name="folder" hidden>
               <summary>Review <span id="review-count"></span></summary>
-              <p id="review-note"></p>
-              <div id="review-list"></div>
+              <div class="panel">
+                <h2>Review</h2>
+                <p id="review-note"></p>
+                <div id="review-list"></div>
+              </div>
             </details>
             <details id="commits" name="folder">
               <summary>Commits</summary>
-              <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
-              <form id="commit-form">
-                <label for="commit-message">What changed?</label>
-                <input id="commit-message" type="text" required autocomplete="off" />
-                <button class="main">Commit</button>
-              </form>
-              <p id="commit-result" role="status"></p>
-              <ul id="graph-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
-              <div id="commit-graph" class="graph"><ol id="commit-list" class="commit-list" reversed></ol></div>
-              <p id="graph-note" hidden>Commits made on other branches appear here once they are merged.</p>
+              <div class="panel">
+                <h2>Commits</h2>
+                <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
+                <form id="commit-form">
+                  <label for="commit-message">What changed?</label>
+                  <input id="commit-message" type="text" required autocomplete="off" />
+                  <button class="main">Commit</button>
+                </form>
+                <p id="commit-result" role="status"></p>
+                <ul id="graph-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
+                <div id="commit-graph" class="graph"><ol id="commit-list" class="commit-list" reversed></ol></div>
+                <p id="graph-note" hidden>Commits made on other branches appear here once they are merged.</p>
+              </div>
             </details>
             <details id="history" name="folder">
               <summary><span>History<span class="rest"> of every edit</span></span></summary>
-              <ol id="history-list" reversed></ol>
+              <div class="panel">
+                <h2>History of every edit</h2>
+                <ol id="history-list" reversed></ol>
+              </div>
             </details>
           </div>
         </aside>
       </div>
+      <footer id="foot" class="foot">
+        <span id="place"></span>
+        <p id="count"></p>
+        <button id="key-reminder" type="button">Save your owner key</button>
+        <button id="saved" type="button" popovertarget="saved-menu"><span id="saved-device"></span><span id="saved-server"></span></button>
+      </footer>
+      <div id="saved-menu" popover aria-labelledby="saved-title">
+        <h2 id="saved-title">Where your text is</h2>
+        <ul id="saved-facts"></ul>
+      </div>
       <div id="news" role="status"></div>
+      <dialog id="keys-window" class="window" aria-labelledby="keys-title">
+        <header>
+          <h2 id="keys-title">Keyboard shortcuts</h2>
+          <button id="keys-close" type="button">Close</button>
+        </header>
+        <dl id="keys-list"></dl>
+      </dialog>
       <dialog id="branches-window" class="window" aria-labelledby="branches-title">
         <header>
           <h2 id="branches-title">Branches</h2>

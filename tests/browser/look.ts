@@ -3,7 +3,7 @@
 import type { Page } from 'playwright-core'
 import { Checks, LocalServer } from '../server/local.ts'
 import { device } from '../server/device.ts'
-import { clashesOn, hasStatus, join, launch, OFFLINE, SAVED, typeAtEnd } from './page.ts'
+import { clashesOn, hasStatus, join, launch, OFFLINE, SAVED, textIn, typeAtEnd } from './page.ts'
 
 const server = new LocalServer(8830)
 const checks = new Checks()
@@ -203,6 +203,62 @@ try {
   check('and closes again', await owner.locator('#account-menu').isVisible(), false)
   check('which gives the focus back', await owner.evaluate(() => document.activeElement?.id), 'account-open')
 
+  // The menus above the tools
+  const focused = () => owner.evaluate(() => document.activeElement?.textContent)
+  await owner.focus('#menu-File')
+  await owner.keyboard.press('ArrowDown')
+  check('a menu opens with the keyboard, on its first entry', await focused(), 'New document')
+  await owner.keyboard.press('ArrowRight')
+  check('the arrows go on to the next menu', `${await focused()} / ${await owner.locator('.menu:popover-open').count()}`, 'UndoCtrl+Z / 1')
+  await owner.keyboard.press('Escape')
+  check('Escape closes it and gives the focus back', await owner.evaluate(() => document.activeElement?.id), 'menu-Edit')
+  await typeAtEnd(owner, '')
+  const before = await textIn(owner)
+  await owner.keyboard.press('Shift+Home')
+  await owner.click('#menu-Format')
+  await owner.click('.menu:popover-open button:has-text("Bold")')
+  check('an entry does what its button does', await owner.locator('#tools [aria-label="Bold"]').getAttribute('aria-pressed'), 'true')
+  await owner.click('#menu-Format')
+  check('and is ticked while it is on', await owner.locator('.menu:popover-open button:has-text("Bold")').getAttribute('aria-checked'), 'true')
+  for (const colorScheme of THEMES) {
+    await owner.emulateMedia({ colorScheme })
+    check(`menu, ${colorScheme}: all text can be read`, await staysUnreadable(owner), '')
+    if (shots) await owner.screenshot({ path: `${shots}/menu-format-${colorScheme}.png` })
+  }
+  await owner.emulateMedia({ colorScheme: 'light' })
+  await owner.click('.menu:popover-open button:has-text("Bold")')
+  check('the text itself stayed the same', await textIn(owner), before)
+  await owner.click('#menu-View')
+  await owner.click('.menu:popover-open button:has-text("Line numbers")')
+  check('lines can be numbered', await owner.locator('#editor .cm-lineNumbers').count(), 1)
+  await owner.click('#menu-View')
+  await owner.click('.menu:popover-open button:has-text("Line numbers")')
+  check('and not', await owner.locator('#editor .cm-lineNumbers').count(), 0)
+  await owner.click('#menu-Help')
+  await owner.click('.menu:popover-open button:has-text("Keyboard shortcuts")')
+  await owner.waitForSelector('#keys-window[open]')
+  await lookAt(owner, 'keys')
+  await owner.click('#keys-close')
+
+  // The bar at the bottom
+  await typeAtEnd(owner, '')
+  await owner.keyboard.press('Control+Home')
+  check('it says where the cursor is', await owner.locator('#place').innerText(), 'Line 1, column 1')
+  check('and that the text is in both places', await owner.locator('#saved span').allInnerTexts().then((all) => all.join(', ')), 'On this device, On the server')
+  await owner.click('#saved')
+  await owner.waitForSelector('#saved-facts li')
+  check('a click explains it', (await owner.locator('#saved-facts strong').allInnerTexts()).slice(0, 3).join(', '), 'On this device, On the server, Opens without internet')
+  if (shots) await owner.screenshot({ path: `${shots}/saved.png` })
+  await owner.keyboard.press('Escape')
+  await typeAtEnd(owner, '')
+  await owner.keyboard.press('Control+s')
+  check('Ctrl+S shows it too', await owner.locator('#saved-menu').isVisible(), true)
+  await owner.keyboard.press('Escape')
+  const stays = () => owner.evaluate(() => [document.documentElement.scrollHeight <= innerHeight, document.getElementById('top')!.getBoundingClientRect().top === 0, Math.round(document.getElementById('foot')!.getBoundingClientRect().bottom) === innerHeight].join())
+  await owner.locator('.desk').evaluate((desk) => desk.scrollTo(0, desk.scrollHeight))
+  check('only the page moves between the two bars', await stays(), 'true,true,true')
+  await owner.locator('.desk').evaluate((desk) => desk.scrollTo(0, 0))
+
   // Several people change the same number offline.
   const people = [['Asha', '6'], ['Ravi', '7 or maybe 8']] as const
   const pages = await Promise.all(people.map(async ([name]) => join(await newPage(), name, owner.url(), check)))
@@ -361,6 +417,9 @@ try {
   await again.waitForSelector('#join:not([hidden])')
   const names = () => again.locator('#recent-list .name').allInnerTexts()
   check('the document is on the list, by its title', (await names()).join(), 'Trip to the lake')
+  check('with its first words on a small page', (await again.locator('.small-page span').innerText()).startsWith('Everyone brings something.\ntents\nropes'), true)
+  await again.waitForSelector('#ready.yes')
+  check('and the page says that it opens without internet', await again.locator('#ready').innerText(), 'Stored on this device: this editor opens without internet.')
   await again.evaluate(() => {
     const id = (n: number) => String(n).padStart(32, '0')
     const more = ['Class play: who brings what, who paints the scenery and who sells the tickets', 'படகுகள்', 'Shopping', '', 'Physics notes', 'Letters', 'Songs']

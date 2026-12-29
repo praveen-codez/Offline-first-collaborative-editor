@@ -14,6 +14,13 @@ export function titleOf(text: string): string {
   return ''
 }
 
+/** The next few lines after the title, enough for a small picture of the page. */
+export function wordsAfterTitle(text: string): string {
+  const lines = text.split('\n').map((line) => line.replaceAll(PICTURE, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean)
+  const start = lines.findIndex((line) => /[\p{L}\p{N}]/u.test(line)) + 1
+  return start ? [...lines.slice(start, start + 9).join('\n')].slice(0, 240).join('') : ''
+}
+
 /** A text in which each open clash shows its versions, as "6 / 7". The document itself holds them run together. */
 export function withVersions(text: string, clashes: readonly Clash[]): string {
   let shown = ''

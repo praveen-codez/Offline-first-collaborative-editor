@@ -7,7 +7,7 @@ import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { canRead, canSettle, canWrite, type Ask } from '../core/roles.ts'
-import { titleOf, withVersions } from '../core/title.ts'
+import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
 import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
@@ -17,6 +17,7 @@ import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
 import { closeHome, openHome } from './home.ts'
+import { editorMenus, placeUnder } from './menus.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
@@ -27,6 +28,7 @@ import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
 import { reviewPanel } from './review.ts'
+import { savedPanel, showReady } from './saved.ts'
 import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -88,7 +90,8 @@ async function start(author: string): Promise<void> {
   await access.load()
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
-  const view = createEditor(element('editor'), doc, { onPick: null, presence, toolbar: true })
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place }) })
+  const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
@@ -163,13 +166,20 @@ async function start(author: string): Promise<void> {
   })
   let readable = false
   let open: Clash[] = []
+  const shownText = () => withVersions(textOf(doc).toString(), open)
   /** The first line is the title, in the bar and on the browser tab. */
   const showTitle = () => {
-    const title = readable ? titleOf(withVersions(textOf(doc).toString(), open)) : ''
+    const title = readable ? titleOf(shownText()) : ''
     setText('title', title || (readable ? 'Untitled document' : 'Variorum'))
     document.title = title ? `${title} - ${SITE}` : SITE
-    if (listed && title !== listedAs) recent.retitle(place, (listedAs = title))
+    if (listed && title !== listedAs) recent.retitle(place, (listedAs = title), wordsAfterTitle(shownText()))
+    // The small picture of the page on the opening page. Nobody sees it now, so it need not follow every letter.
+    clearTimeout(pictured)
+    pictured = setTimeout(keepPicture, 1000)
   }
+  let pictured: ReturnType<typeof setTimeout> | undefined
+  const keepPicture = () => void (listed && recent.retitle(place, listedAs, wordsAfterTitle(shownText())))
+  addEventListener('pagehide', keepPicture)
   /** Keeps the document on this device's list, for as long as this person may read it. */
   let listed: boolean | null = null
   let listedAs = ''
@@ -177,7 +187,7 @@ async function start(author: string): Promise<void> {
     const now = access.state ? canRead(access.state.you.role) && !access.state.noBranch : readable
     if (now === listed) return
     listed = now
-    if (now) recent.opened(place, (listedAs = titleOf(withVersions(textOf(doc).toString(), open))))
+    if (now) recent.opened(place, (listedAs = titleOf(shownText())), wordsAfterTitle(shownText()))
     else recent.forget(place)
   }
   // While something clashes, wait for the next look at the clashes, as these places have moved.
@@ -199,7 +209,7 @@ async function start(author: string): Promise<void> {
     }
     // Text already on this device stays readable, but an empty page would look like an empty document.
     readable = access.mayRead || (!access.missing && textOf(doc).length > 0)
-    for (const id of ['editor', 'tools', 'count']) show(id, readable)
+    for (const id of ['editor', 'tools', 'menus', 'place', 'count']) show(id, readable)
     list()
     showTitle()
     describe()
@@ -222,6 +232,7 @@ async function start(author: string): Promise<void> {
   function showStatus(now: SyncStatus): void {
     status = now
     setText('status', statusText(now))
+    showSaved(now)
     element('bar').dataset.status = now
     access.online = now === 'saving' || now === 'saved'
     branches.update()
@@ -361,6 +372,7 @@ async function askName(): Promise<void> {
   show('name-fields', !!linked || !google || signedIn)
   if (!linked) setText('open', 'New document')
   show('join')
+  if (matchMedia('(hover: hover)').matches) element('name').focus({ preventScroll: true }) // on a phone the keyboard would cover the page
 }
 
 element('join').addEventListener('submit', (event) => {
@@ -403,12 +415,8 @@ element('copy-link').addEventListener('click', () => {
   )
 })
 element<HTMLAnchorElement>('home').href = location.pathname + location.search
-element('account-menu').addEventListener('beforetoggle', () => {
-  // Under its button, wherever the bar is now. Offsets, as the bar may still be sliding in.
-  const { offsetTop, offsetHeight, offsetLeft, offsetWidth } = element('account-open')
-  const top = element('top').getBoundingClientRect().top + offsetTop + offsetHeight + 8
-  element('account-menu').style.inset = `${top}px ${document.documentElement.clientWidth - offsetLeft - offsetWidth}px auto auto`
-})
+element('account-menu').addEventListener('beforetoggle', () => placeUnder(element('account-open'), element('account-menu'), 'right'))
+element('key-reminder').addEventListener('click', () => element('back-up').click())
 element('new-document').addEventListener('click', () => {
   history.pushState(null, '', location.pathname + location.search) // the back button returns to this document
   location.reload()
@@ -417,7 +425,10 @@ element('reload').addEventListener('click', () => location.reload())
 // Opening another document's link in the same tab only changes the hash, so load it properly.
 addEventListener('hashchange', () => location.reload())
 
-if (import.meta.env.PROD) keepAppUpToDate(() => show('update'))
+if (import.meta.env.PROD) {
+  keepAppUpToDate(() => show('update'))
+  showReady()
+}
 
 async function open(): Promise<void> {
   if (!window.isSecureContext) return notice('This page needs https:// or localhost to work.')
