@@ -45,6 +45,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Named Variorum | Decided | An edition that prints every version of a text beside who wrote it. The Worker keeps its first name, `offline-editor`: a new one would mean a new address and empty storage |
 | Clashes are overlapping cards | Decided | The project owner's choice, instead of a box with columns |
 | Plain CSS, with no interface or animation library | Decided | Fewer parts to load and keep up to date |
+| It looks like a text editor, not like a page that sells one | Decided | The project owner's request after seeing the first redesign: menus, a sheet of paper, a bar that says where the text is |
 | The title is the first line of the text | Decided | A title of its own would be one more thing that can clash |
 | Recent documents are kept in the browser only | Decided | The server need not know who opened what |
 
@@ -87,6 +88,8 @@ web/
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   home.ts      the opening page; recent.ts its list of documents
+  menus.ts     the menu bar and the list of shortcuts
+  saved.ts     says where the text is
   tour.ts      the window with the tour in it, which is the page demo.html
   demo.ts      the tour's lessons: lesson-versions.ts, lesson-offline.ts, branch-demo.ts and ten-people.ts
   sim-window.ts  the small window of one simulated person
@@ -361,14 +364,19 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 
 ### 6.13 Look
 - **Themes:** light is ice silver, aubergine and marigold; dark is midnight navy and warm stone, with crimson for the bar, the main buttons and whatever is chosen. The page follows the device until somebody chooses, and shows the right theme from its first moment. Colours that people gave their text are stored as they are and only drawn lighter in the dark theme.
-- **Readable:** text has a contrast of at least 4.5:1 and the edges of controls 3:1, in both themes. In the editor, marigold as a filled area only ever means "offline"; the opening page uses it freely. Nothing is said by colour alone.
-- **Typefaces:** Fraunces for the logo, headings, titles and names on cards; Atkinson Hyperlegible for everything people write or press.
+- **Readable:** text has a contrast of at least 4.5:1 and the edges of controls 3:1, in both themes. Marigold as a filled area only ever means "offline"; elsewhere it is at most a thin line. Nothing is said by colour alone.
+- **Typefaces:** Fraunces for the logo, and for the headings of the opening page, the windows and the tour; Atkinson Hyperlegible for everything people write, read or press.
+- **An application window:** on a computer (58rem and wider) the document fills the window. Bars at the top and the bottom stay, and only the desk between them moves. On a smaller screen the whole page moves, without menus, and the folders wait at the bottom.
+- **Menus:** File, Edit, Insert, Format, View and Help under the title, with the keys beside each entry. They hold nothing that exists only there, except line numbers and the list of shortcuts. Arrow keys move in and between them.
+- **The page:** a sheet as wide as paper, with margins, on a desk. There is no ruler and there are no page breaks, as nothing would stand behind them. An empty document says that the first line is the title.
+- **Folders:** Review, Commits and History are buttons down the right edge, and the open one is a panel beside the text.
+- **Where the text is:** the bar at the bottom always says two things apart: whether this device has the text, and whether the server has. A click or Ctrl+S explains both, whether the editor opens without internet, and whether the browser promised to keep the data. Each is asked from the browser or the connection. It claims no more than that: a browser does not promise that a letter outlives a power cut.
 - **Clash cards:** one card for each version, in its author's ink, with the name and the words. Cards overlap only over empty edges, never over words. Up to three short versions lie beside each other; more, or longer ones, lie below each other. This has to stay clear with 10 versions.
 - **Around a clash:** a strip says how many are open and goes to each. Chosen words glow for a moment. The glow ends at once if the same words clash again: a half typed answer must never be lost.
 - **Movement:** things with weight spring a little too far and come back: buttons, windows, cards, people who join. A new theme opens in a circle from its button. Cards of a clash come from both sides; those not chosen drop out of the page. It never delays typing or a choice, the text itself only moves in once when a document opens, and nothing goes on moving by itself for more than five seconds. `prefers-reduced-motion` turns it all off.
-- **Opening page:** it says what Variorum is, not how it works or what it can do. Two versions of one story run down the two strokes of the logo and meet. The project owner asked for this on 29 December 2026: features belong in the tour, the README and the talk.
+- **Opening page:** a blank page to start on, with the same bars as the editor. It says in one sentence what this is; features belong in the tour, the README and the talk. The bar at the bottom says when the editor itself is stored on the device.
 - **Tour:** a window over the opening page or a document, with five lessons to try: two versions, no internet, branches, who decides, and ten people. It is the page `/demo` inside an `iframe`, so its editors never meet the open document. `/demo#ten` opens one lesson as a page, for a projector.
-- **Recent documents:** People who come back see their last 12 documents, in the order they opened them, without times. Signing out clears that list, and losing access to a document takes it off. A link to a document asks only for a name.
+- **Recent documents:** People who come back see their last 12 documents, in the order they opened them, without times. Each is a small page with its first words, which are kept in the same list. Signing out clears that list, and losing access to a document takes it off. A link to a document asks only for a name.
 
 ### 6.14 Review
 The clash finder only speaks up when people could not see each other's edits. A line that somebody deletes online just goes. Review shows such changes to whoever decides.
