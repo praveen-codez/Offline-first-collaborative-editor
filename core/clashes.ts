@@ -155,12 +155,16 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
         z: joins(right) ? wordEnd(edit, right, 1) : right - 0.5,
       })
     }
-    // Join places that overlap, or that have no character between them.
+    // Join places that overlap, or that have no character between them. Only what this author could see counts:
+    // a deleted line stays one place, whatever others typed in it or had deleted there before.
+    const unseen = (i: number) => !before(edit, i) && !after(edit, i)
     places.sort((x, y) => x.a - y.a)
     const joined: Range[] = []
     for (const place of places) {
       const last = joined.at(-1)
-      if (last && Math.ceil(place.a) <= Math.floor(last.z) + 1) last.z = Math.max(last.z, place.z)
+      let end = last ? Math.floor(last.z) + 1 : 0
+      while (last && end < Math.ceil(place.a) && unseen(end)) end++
+      if (last && Math.ceil(place.a) <= end) last.z = Math.max(last.z, place.z)
       else joined.push({ ...place })
     }
     return joined
