@@ -55,34 +55,43 @@
 #recent { min-width: 0; padding: clamp(0.9rem, 2.5vw, 1.5rem); border-radius: 1.4rem; background: var(--sheet); box-shadow: var(--high); }
 #recent h2 { font-size: 1.7rem; font-variation-settings: 'SOFT' 80, 'WONK' 1; outline: none; }
 #recent-list { --tall: 11.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--tall); gap: 1.1rem 0.9rem; margin: 1rem 0 1.2rem; padding: 0; list-style: none; }
-#recent-list li { position: relative; min-width: 0; perspective: 900px; }
-#recent-list .latest { --ink: var(--main); --on-ink: var(--on-main); grid-column: span 2; grid-row: span 2; }
-#recent-list a { position: absolute; inset: 0.6rem 0 0; border-radius: 0.8rem; background: color-mix(in oklab, var(--ink) 74%, var(--desk)); text-decoration: none; transition: transform var(--spring), box-shadow var(--quick); outline-offset: 3px; }
+:is(#recent-list, .popping) li { position: relative; min-width: 0; perspective: 900px; }
+:is(#recent-list, .popping) .latest { --ink: var(--main); --on-ink: var(--on-main); grid-column: span 2; grid-row: span 2; }
+:is(#recent-list, .popping) a { position: absolute; inset: 0.6rem 0 0; border-radius: 0.8rem; background: color-mix(in oklab, var(--ink) 74%, var(--desk)); text-decoration: none; transition: transform var(--spring), box-shadow var(--quick); outline-offset: 3px; }
 /* The tab of the folder */
-#recent-list a::before { content: ''; position: absolute; top: -0.6rem; left: 0; width: 42%; height: 1.5rem; border-radius: 0.7rem 0.9rem 0 0; background: inherit; clip-path: polygon(0 0, 84% 0, 100% 45%, 100% 100%, 0 100%); }
+:is(#recent-list, .popping) a::before { content: ''; position: absolute; top: -0.6rem; left: 0; width: 42%; height: 1.5rem; border-radius: 0.7rem 0.9rem 0 0; background: inherit; clip-path: polygon(0 0, 84% 0, 100% 45%, 100% 100%, 0 100%); }
 .small-page { position: absolute; inset: 0.55rem 0.8rem 0; display: block; padding: 0.7rem 0.85rem; overflow: hidden; border-radius: 0.2rem; background: var(--sheet); box-shadow: 0 1px 5px rgb(var(--shade) / 0.3); overflow-wrap: anywhere; transition: transform var(--spring); }
 .small-page b { display: block; margin-bottom: 0.25rem; overflow: hidden; font-size: 0.74rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .small-page span { display: block; color: var(--quiet); font-size: 0.62rem; line-height: 1.5; white-space: pre-line; }
 .latest .small-page { inset: 0.9rem 1.4rem 0; padding: 1.2rem 1.4rem; }
 .latest .small-page b { font-size: 1.05rem; }
 .latest .small-page span { font-size: 0.82rem; }
-#recent-list .about { position: absolute; inset: 42% 0 0; display: grid; gap: 0.1rem; align-content: start; overflow: hidden; padding: 0.7rem 2.6rem 0.5rem 0.9rem; border-radius: 0.8rem; background: var(--ink); color: var(--on-ink); box-shadow: 0 -2px 8px rgb(var(--shade) / 0.22); transform-origin: 50% 100%; transition: transform var(--spring); }
-#recent-list .latest .about { inset: 48% 0 0; padding: 1.1rem 3rem 1rem 1.4rem; }
-#recent-list .about::after { content: attr(data-initial) / ''; position: absolute; right: 2.5rem; bottom: -0.3em; font: 650 5.6rem/1 var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; color: color-mix(in srgb, var(--on-ink) 22%, var(--ink)); transition: transform var(--spring); }
-#recent-list .latest .about::after { font-size: 11rem; }
-#recent-list .name { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font: 600 1.12rem/1.22 var(--display); font-variation-settings: 'SOFT' 60; }
-#recent-list .latest .name { font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.1; letter-spacing: -0.02em; }
-#recent-list .where { position: relative; z-index: 1; font-size: 0.85rem; }
-#recent-list li:is(:hover, :focus-within) { z-index: 1; }
-#recent-list li:is(:hover, :focus-within) a { transform: translateY(-3px); box-shadow: var(--high); }
-#recent-list li:is(:hover, :focus-within) .small-page { transform: translateY(-1.5rem) rotate(-2deg); }
-#recent-list li:nth-child(even):is(:hover, :focus-within) .small-page { transform: translateY(-1.5rem) rotate(2deg); }
-#recent-list li:is(:hover, :focus-within) .about { transform: rotateX(-24deg); }
-#recent-list li:is(:hover, :focus-within) .about::after { transform: translate(-0.1em, -0.12em) rotate(-7deg); }
-#recent-list .remove { position: absolute; right: 0.15rem; bottom: 0.15rem; z-index: 2; width: 2.6rem; min-height: 2.6rem; padding: 0; border-color: transparent; background: none; color: var(--on-ink); }
-#recent-list .remove:hover { background: color-mix(in srgb, currentColor 24%, transparent); }
-#recent-list .remove:focus-visible { outline-color: var(--on-ink); outline-offset: -4px; }
-#recent-list .remove::before { content: ''; display: block; width: 0.8rem; height: 0.8rem; margin: auto; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
+:is(#recent-list, .popping) .about { position: absolute; inset: 42% 0 0; display: grid; gap: 0.1rem; align-content: start; overflow: hidden; padding: 0.7rem 2.6rem 0.5rem 0.9rem; border-radius: 0.8rem; background: var(--ink); color: var(--on-ink); box-shadow: 0 -2px 8px rgb(var(--shade) / 0.22); transform-origin: 50% 100%; transition: transform var(--spring); }
+:is(#recent-list, .popping) .latest .about { inset: 48% 0 0; padding: 1.1rem 3rem 1rem 1.4rem; }
+:is(#recent-list, .popping) .about::after { content: attr(data-initial) / ''; position: absolute; right: 2.5rem; bottom: -0.3em; font: 650 5.6rem/1 var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; color: color-mix(in srgb, var(--on-ink) 22%, var(--ink)); transition: transform var(--spring); }
+:is(#recent-list, .popping) .latest .about::after { font-size: 11rem; }
+:is(#recent-list, .popping) .name { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font: 600 1.12rem/1.22 var(--display); font-variation-settings: 'SOFT' 60; }
+:is(#recent-list, .popping) .latest .name { font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.1; letter-spacing: -0.02em; }
+:is(#recent-list, .popping) .where { position: relative; z-index: 1; font-size: 0.85rem; }
+:is(#recent-list, .popping) li:is(:hover, :focus-within) { z-index: 1; }
+:is(#recent-list, .popping) li:is(:hover, :focus-within) a { transform: translateY(-3px); box-shadow: var(--high); }
+:is(#recent-list, .popping) li:is(:hover, :focus-within) .small-page { transform: translateY(-1.5rem) rotate(-2deg); }
+:is(#recent-list, .popping) li:nth-child(even):is(:hover, :focus-within) .small-page { transform: translateY(-1.5rem) rotate(2deg); }
+:is(#recent-list, .popping) li:is(:hover, :focus-within) .about { transform: rotateX(-24deg); }
+:is(#recent-list, .popping) li:is(:hover, :focus-within) .about::after { transform: translate(-0.1em, -0.12em) rotate(-7deg); }
+:is(#recent-list, .popping) .remove { position: absolute; right: 0.15rem; bottom: 0.15rem; z-index: 2; width: 2.6rem; min-height: 2.6rem; padding: 0; border-color: transparent; background: none; color: var(--on-ink); }
+:is(#recent-list, .popping) .remove:hover { background: color-mix(in srgb, currentColor 24%, transparent); }
+:is(#recent-list, .popping) .remove:focus-visible { outline-color: var(--on-ink); outline-offset: -4px; }
+:is(#recent-list, .popping) .remove::before { content: ''; display: block; width: 0.8rem; height: 0.8rem; margin: auto; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
+
+/* A folder that is taken off the list bursts. web/motion.ts moves the pieces. */
+.popping { position: fixed; z-index: 25; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.popping li { height: 100%; animation: none !important; }
+.popping i { position: absolute; opacity: 0; }
+.popping .ring { inset: 0; margin: auto; height: 100%; aspect-ratio: 1; border: 0.4rem solid var(--ink); border-radius: 50%; }
+.popping .bit { top: calc(50% - 0.45rem); left: calc(50% - 0.35rem); width: 0.7rem; height: 0.9rem; border-radius: 0.15rem; background: var(--ink); }
+.popping .bit:nth-child(3n) { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent); }
+.popping .bit:nth-child(4n) { background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
 
 @media (min-width: 40rem) { #recent-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 62rem) {
@@ -113,7 +122,7 @@
   .start { transform: translate(calc(var(--across) * 5px), calc(var(--down) * 4px)); transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); animation: land 0.95s linear(0, 0.35 12%, 0.92 28%, 1.08 40%, 1.03 55%, 0.99 72%, 1) 0.15s backwards; }
   .start::before { animation: fan-one 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) 0.6s backwards; }
   #recent { animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-  #recent-list li { animation: deal var(--spring) calc(120ms + min(var(--turn), 8) * 55ms) backwards; }
+  :is(#recent-list, .popping) li { animation: deal var(--spring) calc(120ms + min(var(--turn), 8) * 55ms) backwards; }
 }
 @keyframes come-down { from { transform: translate(-162px, -640px); } }
 @keyframes come-up { from { transform: translate(-162px, 640px); } }
