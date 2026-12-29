@@ -16,11 +16,13 @@ import { commitsPanel } from './commits.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
+import { closeHome, openHome } from './home.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
+import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
 import { Session } from './session.ts'
@@ -30,9 +32,9 @@ import { themePickers } from './theme.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
-const LAST = 'last-document'
 const SITE = document.title
 const session = new Session()
+const recent = new RecentDocuments(localStore)
 themePickers()
 
 function notice(text: string): void {
@@ -44,7 +46,7 @@ function notice(text: string): void {
 const linkedPlace = () => readPlace(location.hash.slice(1))
 
 async function start(author: string): Promise<void> {
-  show('join', false)
+  closeHome()
   let linked = linkedPlace()
   if (!linked) {
     linked = { docId: await createDocument(), branch: MAIN }
@@ -58,7 +60,6 @@ async function start(author: string): Promise<void> {
   const doc = createDoc()
   const stored = await keepOnDevice(place, doc)
   if (!stored) notice('This browser cannot save the document. Text typed offline is lost if you close this page.')
-  localStore.setItem(LAST, place)
 
   const recorder = new Recorder(doc, { author, docId, branch, storage: localStore })
   recorder.recover()
@@ -150,6 +151,17 @@ async function start(author: string): Promise<void> {
     const title = readable ? titleOf(withVersions(textOf(doc).toString(), open)) : ''
     setText('title', title || (readable ? 'Untitled document' : 'Variorum'))
     document.title = title ? `${title} - ${SITE}` : SITE
+    if (listed && title !== listedAs) recent.retitle(place, (listedAs = title))
+  }
+  /** Keeps the document on this device's list, for as long as this person may read it. */
+  let listed: boolean | null = null
+  let listedAs = ''
+  const list = () => {
+    const now = access.state ? canRead(access.state.you.role) && !access.state.noBranch : readable
+    if (now === listed) return
+    listed = now
+    if (now) recent.opened(place, (listedAs = titleOf(withVersions(textOf(doc).toString(), open))))
+    else recent.forget(place)
   }
   // While something clashes, wait for the next look at the clashes, as these places have moved.
   textOf(doc).observe(() => open.length || showTitle())
@@ -171,6 +183,7 @@ async function start(author: string): Promise<void> {
     // Text already on this device stays readable, but an empty page would look like an empty document.
     readable = access.mayRead || (!access.missing && textOf(doc).length > 0)
     for (const id of ['editor', 'tools', 'count']) show(id, readable)
+    list()
     showTitle()
     describe()
     panel.update()
@@ -312,8 +325,9 @@ const run = (author: string) =>
   })
 
 async function askName(): Promise<void> {
-  const { user, google } = await session.refresh(3000)
   const linked = linkedPlace()
+  openHome(recent, !!linked)
+  const { user, google } = await session.refresh(3000)
   const signedIn = !!user && !user.guest
   element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
   show('signed-in', signedIn)
@@ -323,12 +337,7 @@ async function askName(): Promise<void> {
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
   setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
-  if (!linked) {
-    setText('open', 'New document')
-    const last = localStore.getItem(LAST)
-    element<HTMLAnchorElement>('last-link').href = `#${last}`
-    show('last', !!last)
-  }
+  if (!linked) setText('open', 'New document')
   show('join')
 }
 
@@ -347,7 +356,13 @@ element('change-name').addEventListener('click', () => {
 for (const id of ['sign-out', 'sign-out-first']) {
   element(id).addEventListener('click', () => {
     localStore.removeItem(NAME)
-    session.signOut().then(() => location.reload(), () => notice('You can only sign out while you are online.'))
+    session.signOut().then(
+      () => {
+        recent.clear() // the next person at this computer should not see it
+        location.reload()
+      },
+      () => notice('You can only sign out while you are online.'),
+    )
   })
 }
 element('copy-link').addEventListener('click', () => {

@@ -170,6 +170,8 @@ async function waitingAndBlocked(): Promise<void> {
   await hasStatus(owner, SAVED)
   await ravi.waitForTimeout(300)
   check('and gets nothing new', await textIn(ravi), 'secret plans!')
+  check('nor is it on their list of documents', await listed(ravi), '')
+  check('unlike on the owner\'s', await listed(owner), 'secret plans! More')
 
   // Guests are turned away, with a way to sign in.
   await owner.click('#people-open')
@@ -192,6 +194,21 @@ async function waitingAndBlocked(): Promise<void> {
   await queue
   await isEditable(diya)
   check('someone invited can edit after signing in', await diya.locator('#account').innerText(), 'Signed in as diya@example.com')
+  check('and finds it on their list', await listed(diya), 'secret plans! More')
+  await diya.click('#account-open')
+  await diya.click('#sign-out')
+  await diya.waitForSelector('#join:not([hidden])')
+  check('signing out clears the list', await listed(diya), '')
+}
+
+/** The recent documents on this browser's opening page. */
+async function listed(page: Page): Promise<string> {
+  const home = await page.context().newPage()
+  await home.goto(server.site)
+  await home.waitForSelector('#join:not([hidden])')
+  const names = await home.locator('#recent-list .name').allInnerTexts()
+  await home.close()
+  return names.join()
 }
 
 async function offlineChanges(): Promise<void> {

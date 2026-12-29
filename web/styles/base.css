@@ -6,7 +6,7 @@ body { margin: 0; background: var(--desk); color: var(--text); }
 h1, h2, h3 { line-height: 1.15; margin: 0; text-wrap: balance; }
 h1, h2 { font-family: var(--display); font-variation-settings: 'SOFT' 60; font-weight: 600; letter-spacing: -0.015em; }
 h2 { font-size: 1.3rem; }
-p { margin: 0; }
+p { margin: 0; text-wrap: pretty; }
 a { color: inherit; text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
