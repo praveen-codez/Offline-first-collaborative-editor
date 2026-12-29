@@ -126,6 +126,8 @@ try {
   await boss.click('#merge-close-branch')
   await boss.click('#merge')
   await says(boss, 'merge-state', 'Merged.')
+  await boss.waitForTimeout(400)
+  check('the message stays, without the Merge button', `${(await boss.locator('#merge-state').innerText()).slice(0, 7)} ${await boss.locator('#merge').isVisible()}`, 'Merged. false')
   await boss.click('#merge-cancel')
   await hasText(boss, 'one two three')
   await boss.click('#branches-open')
