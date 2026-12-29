@@ -5,6 +5,7 @@ import * as Y from 'yjs'
 import { textOf } from '../core/doc.ts'
 import { toMarkdown, toPage } from '../core/export.ts'
 import { ALIGNS, BLOCKS, FONTS, runsOf, safeLink, SIZES, type Align, type Block } from '../core/format.ts'
+import { titleOf } from '../core/title.ts'
 import { element, make, setText } from './dom.ts'
 import { addPicture } from './pictures.ts'
 import { changePicture, clearFormatting, formatLines, formatText, indentLines, lookAt, selectWholeLink, toggleBlock, toggleScript, toggleText, type Look } from './rich.ts'
@@ -176,7 +177,7 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   })
 
   const runs = () => runsOf(textOf(doc))
-  const title = () => view.state.doc.line(1).text.trim().slice(0, 60) || 'Document'
+  const title = () => titleOf(view.state.doc.toString()) || 'Document'
   const saveCopy = () =>
     open('save', () => {
       const act = (label: string, work: () => void) => button(label, () => { work(); closePanel() }, document.createTextNode(label))

@@ -238,6 +238,7 @@ try {
   const old = await join(await newPage(), 'Praveen', oldLink, check)
   await old.waitForFunction(() => document.getElementById('guest-text')?.textContent?.startsWith('No owner found'))
   check('a document without an owner says so', await old.locator('#owner').isVisible(), false)
+  await old.click('#account-open')
   await old.click('#new-document')
   await old.click('#open')
   await old.waitForSelector('#owner:not([hidden])')

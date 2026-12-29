@@ -111,6 +111,20 @@ try {
   await hasStatus(owner, SAVED)
   await lookAt(owner, 'editor')
 
+  // The bar, the menu and the tools
+  check('the first line is the title', `${await owner.locator('#title').innerText()} / ${await owner.title()}`, 'Trip to the lake / Trip to the lake - Variorum')
+  const rows = () => owner.locator('#tools .group').evaluateAll((groups) => new Set(groups.map((group) => Math.round(group.getBoundingClientRect().top))).size)
+  check('the tools are in one row', await rows(), 1)
+  check('and all fit on a computer', await owner.locator('#tools').evaluate((tools) => tools.scrollWidth <= tools.clientWidth), true)
+  await owner.focus('#account-open')
+  await owner.keyboard.press('Enter')
+  await owner.keyboard.press('Tab')
+  check('the menu opens with the keyboard', await owner.evaluate(() => document.activeElement?.id), 'new-document')
+  await lookAt(owner, 'menu')
+  await owner.keyboard.press('Escape')
+  check('and closes again', await owner.locator('#account-menu').isVisible(), false)
+  check('which gives the focus back', await owner.evaluate(() => document.activeElement?.id), 'account-open')
+
   // Several people change the same number offline.
   const people = [['Asha', '6'], ['Ravi', '7 or maybe 8']] as const
   const pages = await Promise.all(people.map(async ([name]) => join(await newPage(), name, owner.url(), check)))
@@ -135,6 +149,30 @@ try {
   await owner.waitForSelector('.clash')
   check('both versions are there', await clashesOn(owner), 'Asha: 6 | Ravi: 7 or maybe 8')
   await lookAt(owner, 'clash')
+
+  // Ten people in the bar, on widths between a phone and a computer too
+  await owner.evaluate(() => {
+    const names = ['Asha', 'Ravi', 'Meera', 'Kabir', 'Diya', 'Omar', 'Zoya', 'Ichigo', 'Leela']
+    document.getElementById('people')!.replaceChildren(...names.map((name, i) => {
+      const person = document.createElement('li')
+      person.className = `ink-${i}`
+      person.dataset.initial = name[0]
+      person.textContent = name
+      return person
+    }))
+  })
+  for (const width of [1280, 1000, 760, 641, 360]) {
+    await owner.setViewportSize({ width, height: 780 })
+    check(`ten people fit at ${width}`, await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('title')!.clientWidth >= 100), true)
+    await owner.waitForTimeout(250) // the letters slide into place
+    if (shots) await owner.screenshot({ path: `${shots}/ten-${width}.png`, clip: { x: 0, y: 0, width, height: 200 } })
+  }
+  await owner.setViewportSize(SIZES.computer)
+  await owner.focus('#people')
+  await owner.waitForTimeout(250)
+  check('the title keeps its room', await owner.evaluate(() => document.getElementById('title')!.scrollWidth <= document.getElementById('title')!.clientWidth), true)
+  check('their names open for the keyboard', await owner.locator('#people li').last().evaluate((person) => getComputedStyle(person).fontSize !== '0px'), true)
+  if (shots) await owner.screenshot({ path: `${shots}/ten-names.png`, clip: { x: 0, y: 0, width: 1280, height: 200 } })
   await owner.click('#people-open')
   await lookAt(owner, 'people')
   await owner.click('#people-close')
@@ -143,6 +181,11 @@ try {
   await owner.press('#commit-message', 'Enter')
   await owner.waitForSelector('#commit-list .message')
   await lookAt(owner, 'commits')
+  await owner.click('#history > summary')
+  await owner.waitForSelector('#history li')
+  check('one folder closes the other', await owner.locator('#commits').getAttribute('open'), null)
+  await lookAt(owner, 'history')
+  await owner.click('#commits > summary')
   await typeAtEnd(owner, ' and paddles')
   await owner.click('#commit-list button:has-text("Restore...")')
   await lookAt(owner, 'compare')

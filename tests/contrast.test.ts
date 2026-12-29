@@ -34,7 +34,7 @@ const TEXT: [string, string[]][] = [
 const SHAPES: [string, string[]][] = [
   ['control', PAGES],
   ['focus', PAGES],
-  ...['main', '0', '1', '2', 'more'].map((name): [string, string[]] => [`lane-${name}`, ['desk']]),
+  ...['main', '0', '1', '2', 'more'].map((name): [string, string[]] => [`lane-${name}`, ['desk', 'sheet']]),
 ]
 
 test.each([['light', light], ['dark', dark]] as const)('the %s theme can be read', (_name, colours) => {

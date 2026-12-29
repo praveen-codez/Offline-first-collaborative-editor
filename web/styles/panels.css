@@ -1,5 +1,5 @@
 /* What this person may do, and offline changes waiting for the owner */
-#banner, #proposals section, #requests section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: var(--tint); border-left: 4px solid var(--text); border-radius: var(--round-small); }
+#banner, #proposals section, #requests section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--control); border-radius: var(--round); box-shadow: var(--low); }
 #banner p, #proposals section > p, #requests section > p { flex: 1 1 22rem; }
 #proposals strong, #requests strong { color: var(--ink); }
 .preview { flex-basis: 100%; }
@@ -38,33 +38,65 @@
 .rows .about { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
 .rows .details { font-size: 0.9rem; }
 #author { color: var(--ink); }
-.side { display: grid; gap: 1.5rem; align-content: start; }
-.side section { display: grid; gap: 0.6rem; justify-items: start; }
+.side { display: grid; gap: 1.25rem; align-content: start; min-width: 0; }
+.side section { display: grid; gap: 0.6rem; justify-items: start; padding: 0 0.25rem; color: var(--quiet); font-size: 0.95rem; }
 .side input[type='file'] { max-width: 100%; }
 #backup-part { display: grid; gap: 0.6rem; justify-items: start; }
+#back-up { color: var(--text); }
 #account:empty { display: none; }
 #tools.view-only .group:not(.reading) { display: none; }
 #tools.view-only .reading { border: 0; padding: 0; }
 #guest details p { margin-bottom: 0.6rem; }
 
+/* Two folders, one lying on the other. Only one is open at a time. */
+.folders { display: grid; }
+.folders > details { position: relative; min-width: 0; padding: 0 1rem; border: 1px solid var(--line); border-radius: calc(var(--round) + 0.3rem); background: var(--sheet); box-shadow: var(--low); }
+.folders > details + details { margin-top: -0.6rem; }
+.folders > details[open] { z-index: 1; padding-bottom: 1rem; box-shadow: var(--high); }
+.folders > details:not([open]) + details { z-index: 1; }
+.folders > details[open] + details { padding-top: 0.6rem; }
+.folders summary { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; padding: 0.4rem 0; font: 600 1.15rem/1.2 var(--display); font-variation-settings: 'SOFT' 60; list-style: none; }
+.folders summary::-webkit-details-marker { display: none; }
+.folders summary::after { content: ''; flex: none; width: 0.6rem; height: 0.6rem; margin: 0 0.3rem 0.25rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--quick); }
+.folders details[open] > summary::after { margin-bottom: -0.25rem; transform: rotate(225deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .folders { interpolate-size: allow-keywords; }
+  .folders > details::details-content { height: 0; overflow: clip; transition: height var(--calm), content-visibility var(--calm) allow-discrete; }
+  .folders > details[open]::details-content { height: auto; }
+}
+@media (max-width: 57.99rem) {
+  /* On a small screen they wait at the bottom, and open upwards over the text. */
+  .desk { padding-bottom: 5.5rem; }
+  .folders { position: fixed; inset: auto 0 0; z-index: 6; grid-template-columns: 1fr auto; padding-bottom: env(safe-area-inset-bottom); background: var(--sheet); border-top: 1px solid var(--line); box-shadow: 0 -4px 20px rgb(var(--shade) / 0.14); }
+  .folders > details, .folders > details[open] { margin: 0; padding: 0 1rem; border: 0; border-radius: 0; box-shadow: none; }
+  .folders > details + details { margin: 0; border-left: 1px solid var(--line); }
+  .folders summary { gap: 0.6rem; min-height: 3rem; font-size: 1rem; white-space: nowrap; }
+  .folders summary::after { margin-bottom: -0.25rem; transform: rotate(225deg); }
+  .folders details[open] > summary::after { margin-bottom: 0.25rem; transform: rotate(45deg); }
+  .folders:has(> details[open]) { grid-template-columns: 1fr; border-radius: 1rem 1rem 0 0; }
+  .folders > details[open] { order: -1; max-height: min(70dvh, 36rem); padding-bottom: 1rem; overflow-y: auto; border: 0; }
+  .folders > details[open] > summary { position: sticky; top: 0; z-index: 1; background: var(--sheet); }
+  .folders:has(> details[open]) > details:not([open]) { padding-top: 0; border: 0; border-top: 1px solid var(--line); }
+  .folders > details[open] :is(#commit-graph, #history-list) { max-height: none; overflow: visible; }
+}
+
 /* Commits */
-#commits { min-width: 0; }
-#commits > summary { font-size: 1.125rem; font-weight: 700; }
 #commit-form { display: grid; gap: 0.4rem; margin: 0.75rem 0; justify-items: start; }
 #commit-form input { width: 100%; }
 #commit-result:not(:empty) { margin-bottom: 0.75rem; }
 .commit-list { margin: 0; padding: 0 0 0 calc(var(--graph, 0px) + 0.4rem); list-style: none; display: grid; gap: 0.75rem; overflow-wrap: anywhere; }
-.commit-list li { min-width: 0; padding: 0.6rem 0.75rem; background: var(--raised); }
+.commit-list li { min-width: 0; padding: 0.6rem 0.75rem; border-radius: var(--round); background: var(--tint); }
 .commit-list .message { font-weight: 650; }
 .commit-list strong { color: var(--ink); }
 .commit-list .buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.commit-list .buttons button { min-height: 2.4rem; padding: 0.2rem 0.7rem; font-size: 0.95rem; }
 /* The branch graph, in the margin of the list. Three colours that also differ for colour-blind people, then grey. */
 .graph { position: relative; }
 #commit-graph { max-height: 60vh; overflow-y: auto; }
 .graph svg { position: absolute; top: 0; left: 0; }
 .graph path { fill: none; stroke: var(--lane); stroke-width: 2; }
-.graph circle { fill: var(--lane); stroke: var(--desk); stroke-width: 2; }
-.graph circle.merge { fill: var(--desk); stroke: var(--lane); }
+.graph circle { fill: var(--lane); stroke: var(--sheet); stroke-width: 2; }
+.graph circle.merge { fill: var(--sheet); stroke: var(--lane); }
 .graph-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0 0 0.6rem; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .graph-legend li::before { content: ''; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.4rem; border-radius: 50%; background: var(--lane); }
 #graph-note { margin-top: 0.6rem; color: var(--quiet); }
@@ -84,12 +116,10 @@
 #merge-note { color: var(--quiet); }
 
 /* History */
-#history { min-width: 0; }
-#history > summary { font-size: 1.125rem; font-weight: 700; }
 #history-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.9rem; max-height: 60vh; overflow-y: auto; }
 #history li { overflow-wrap: anywhere; }
 #history strong { color: var(--ink); }
-#history .settled { padding: 0.6rem 0.75rem; background: var(--raised); border: 2px solid var(--text); border-radius: var(--round); }
+#history .settled { padding: 0.6rem 0.75rem; background: var(--raised); border: 1px solid var(--control); border-radius: var(--round); }
 #history .offline { padding: 0 0.35rem; background: var(--offline); color: var(--on-offline); border-radius: var(--round-small); }
 #history ins, #history del { white-space: pre-wrap; background: var(--raised); padding: 0 0.2rem; }
 #history ins { text-decoration: none; }

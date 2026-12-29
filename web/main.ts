@@ -7,6 +7,7 @@ import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { canRead, canSettle, type Ask } from '../core/roles.ts'
+import { titleOf, withVersions } from '../core/title.ts'
 import { Access } from './access.ts'
 import { branchesPanel } from './branches.ts'
 import { setClashes, setPicker, type OnPick } from './clash-box.ts'
@@ -30,6 +31,7 @@ import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
 const LAST = 'last-document'
+const SITE = document.title
 const session = new Session()
 themePickers()
 
@@ -65,6 +67,8 @@ async function start(author: string): Promise<void> {
   show('app')
   setText('author', author)
   element('author').className = inkOf(author)
+  element('account-open').className = inkOf(author)
+  element('account-open').dataset.initial = initialOf(author)
   const presence = new PresenceClient(doc, author)
   presence.watch(() => showPeople(presence))
   const access = new Access({
@@ -88,6 +92,8 @@ async function start(author: string): Promise<void> {
     signer: () => access.signer,
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
+      open = found
+      showTitle()
       setText('clash-count', countText(found, !!access.signer))
     },
   })
@@ -134,6 +140,16 @@ async function start(author: string): Promise<void> {
       location.reload()
     },
   })
+  let readable = false
+  let open: Clash[] = []
+  /** The first line is the title, in the bar and on the browser tab. */
+  const showTitle = () => {
+    const title = readable ? titleOf(withVersions(textOf(doc).toString(), open)) : ''
+    setText('title', title || (readable ? 'Untitled document' : 'Variorum'))
+    document.title = title ? `${title} - ${SITE}` : SITE
+  }
+  // While something clashes, wait for the next look at the clashes, as these places have moved.
+  textOf(doc).observe(() => open.length || showTitle())
   let picking = false
   /** Makes the whole page match what this person may do. */
   function applyAccess(): void {
@@ -150,8 +166,9 @@ async function start(author: string): Promise<void> {
       void renewSession(access.state.you.id)
     }
     // Text already on this device stays readable, but an empty page would look like an empty document.
-    const readable = access.mayRead || (!access.missing && textOf(doc).length > 0)
+    readable = access.mayRead || (!access.missing && textOf(doc).length > 0)
     for (const id of ['editor', 'tools', 'count']) show(id, readable)
+    showTitle()
     describe()
     panel.update()
     commits.update()
@@ -231,8 +248,13 @@ function showPeople(presence: PresenceClient): void {
   const names = [...new Set([...presence.others.values()].map(({ name }) => name))].sort()
   const shown = [...element('people').children].map((person) => person.textContent)
   if (names.join('\n') === shown.join('\n')) return // screen readers would announce it again
-  element('people').replaceChildren(...names.map((name) => make('li', inkOf(name), name)))
+  element('people').replaceChildren(...names.map((name) => {
+    const person = make('li', inkOf(name), name)
+    person.dataset.initial = initialOf(name) // shown instead of the name while many are here
+    return person
+  }))
 }
+const initialOf = (name: string): string => [...name.trim()][0]?.toUpperCase() ?? '?'
 
 function countText(clashes: Clash[], maySettle: boolean): string {
   const count = clashes.filter((clash) => !clash.duplicates).length
@@ -331,10 +353,20 @@ element('copy-link').addEventListener('click', () => {
   navigator.clipboard.writeText(link.href).then(
     () => {
       setText('copy-link', 'Link copied')
-      setTimeout(() => setText('copy-link', 'Copy link'), 2000)
+      element('copy-link').classList.add('done')
+      setTimeout(() => {
+        setText('copy-link', 'Copy link')
+        element('copy-link').classList.remove('done')
+      }, 2000)
     },
     () => prompt('Copy this link:', link.href), // the browser refused
   )
+})
+element<HTMLAnchorElement>('home').href = location.pathname + location.search
+element('account-menu').addEventListener('beforetoggle', () => {
+  // Under its button, wherever the bar is now.
+  const button = element('account-open').getBoundingClientRect()
+  element('account-menu').style.inset = `${button.bottom + 8}px ${document.documentElement.clientWidth - button.right}px auto auto`
 })
 element('new-document').addEventListener('click', () => {
   history.pushState(null, '', location.pathname + location.search) // the back button returns to this document
