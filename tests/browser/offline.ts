@@ -85,6 +85,20 @@ try {
   await hasText(second, 'There are 5 boats today or 6!')
   check('the tab opens once the first one closes', await second.locator('#author').innerText(), 'Asha')
 
+  // A slow device: the page stops for two seconds just after it asked whether another tab has the document.
+  await second.addInitScript(() => {
+    const ask = LockManager.prototype.request
+    LockManager.prototype.request = function (this: LockManager, ...all: unknown[]) {
+      const answer = (ask as (...all: unknown[]) => unknown).apply(this, all)
+      LockManager.prototype.request = ask
+      for (const end = performance.now() + 2000; performance.now() < end; );
+      return answer
+    } as typeof ask
+  })
+  await second.reload()
+  await second.waitForSelector('#app:not([hidden]), #notice:not([hidden])')
+  check('a page that is slow to start is not told that another tab has the document', await second.locator('#notice').isVisible(), false)
+
   server.stop()
   await hasStatus(other, OFFLINE)
   await other.reload()
