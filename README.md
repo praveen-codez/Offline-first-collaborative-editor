@@ -23,7 +23,7 @@ A variorum is an edition that prints every version of a text beside the name of 
 - It looks and works like the text editors people know: menus, tools, a page like paper, line numbers if you want them, and keyboard shortcuts.
 - A bar at the bottom always says whether your text is on this device and whether it is on the server.
 - The opening page shows the documents you opened last, each as a small page with its first words. Only your browser keeps that list, and signing out clears it.
-- A light and a dark theme, on computers and phones. It follows the device until you choose.
+- A light and a dark theme, on computers and phones. It follows the device until you choose. Going dark pours ink over the page, and an eraser brings the light back.
 
 And features like git's, for text and without a command line:
 
