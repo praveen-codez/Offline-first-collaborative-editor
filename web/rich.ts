@@ -379,6 +379,11 @@ const undoSteps = new WeakMap<EditorView, Y.UndoManager>()
 export const useUndo = (view: EditorView, undo: Y.UndoManager): void => void undoSteps.set(view, undo)
 /** After a pick: it is not part of undo, so an undo would otherwise take back something typed long before it. */
 export const forgetUndo = (view: EditorView): void => undoSteps.get(view)?.clear()
+/** Changes the shared text from outside the editor, as one step that can be undone. */
+export function editText(view: EditorView, work: (text: Y.Text) => void): void {
+  if (view.state.readOnly) return
+  separately(view, () => view.plugin(richText)!.change(work))
+}
 function separately(view: EditorView, work: () => void): void {
   const undo = undoSteps.get(view)
   undo?.stopCapturing()

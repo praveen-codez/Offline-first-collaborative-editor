@@ -30,6 +30,7 @@ From the root:
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
 - `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:people`: the same in browsers. A folder as argument saves screenshots.
+- `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
 - `npm run test:demo`: the demo page, its "nothing lost" check, and opening it offline.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Counts can move by one or two for the same seed, because client IDs are random.
@@ -51,6 +52,7 @@ From `reference/`:
 - `Recorder` watches local changes and writes the notes. `SyncClient` calls `closeNote()` before it sends or applies anything.
 - `PresenceClient` shares cursors and unsent letters over the same socket. Others see those letters only as a drawing (`web/cursors.ts`) until the real change arrives with its note. The server passes presence on and never stores it.
 - Formatting is `Y.Text` attributes; a line's look (heading, list) sits on its line break and a picture is one U+FFFC character. The finder and history therefore still see plain characters. `web/rich.ts` binds the editor to the text and replaces `ySync`.
+- Commits (`core/commits.ts`) are Yjs snapshots in the add-only map `commits`, written with origin `NOTE`. Restoring is an ordinary edit through `editText` in `web/rich.ts`: with no origin, `isTidying` could take it for clean-up and it would get no note.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users and sessions, and the Worker tells a room who is connecting.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.

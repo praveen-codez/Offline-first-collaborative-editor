@@ -9,6 +9,7 @@ import { canRead, canSettle } from '../core/roles.ts'
 import { Access } from './access.ts'
 import { setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
+import { commitsPanel } from './commits.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
@@ -16,7 +17,7 @@ import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
-import { forgetUndo } from './rich.ts'
+import { editText, forgetUndo } from './rich.ts'
 import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -84,6 +85,7 @@ async function start(author: string): Promise<void> {
     },
   })
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
+  const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, edit: (work) => editText(view, work) })
   if (owner) {
     announceOwner(doc, owner, author, NOTE)
     offerBackup(owner)
@@ -124,6 +126,7 @@ async function start(author: string): Promise<void> {
     for (const id of ['editor', 'tools', 'count']) show(id, readable)
     describe()
     panel.update()
+    commits.update()
     notes.update()
     showStatus(status)
   }

@@ -25,7 +25,8 @@
     "backup": "node scripts/backup.ts",
     "test:pick": "vite build && node tests/browser/pick.ts",
     "test:access": "vite build && node tests/server/access.ts",
-    "test:people": "vite build && node tests/browser/people.ts"
+    "test:people": "vite build && node tests/browser/people.ts",
+    "test:commits": "vite build && node tests/browser/commits.ts"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
