@@ -20,7 +20,9 @@ A variorum is an edition that prints every version of a text beside the name of 
 - Only the document's owner and co-owners can choose a version, or type a new one.
 - **Review**, for the owner and co-owners: what everyone added (green) and removed (red) since they last looked, to keep or to undo. People are told when a change of theirs is undone.
 - The history lists every edit, including deleted text and versions that were not chosen.
-- The opening page lists the documents you opened last. Only your browser keeps that list, and signing out clears it.
+- It looks and works like the text editors people know: menus, tools, a page like paper, line numbers if you want them, and keyboard shortcuts.
+- A bar at the bottom always says whether your text is on this device and whether it is on the server.
+- The opening page shows the documents you opened last, each as a small page with its first words. Only your browser keeps that list, and signing out clears it.
 - A light and a dark theme, on computers and phones. It follows the device until you choose.
 
 And features like git's, for text and without a command line:
