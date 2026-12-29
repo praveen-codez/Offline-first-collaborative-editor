@@ -27,7 +27,7 @@ const texts = async (page: Page) => {
         await new Promise(requestAnimationFrame)
       }
       const copy = one.cloneNode(true) as HTMLElement
-      for (const extra of copy.querySelectorAll('.own, .waiting')) extra.remove()
+      for (const extra of copy.querySelectorAll('.own, .waiting, .was')) extra.remove()
       return copy.textContent
     }))
   }

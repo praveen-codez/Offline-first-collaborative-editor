@@ -141,7 +141,7 @@ class ClashBox extends WidgetType {
     super()
     this.clash = clash
     this.onPick = onPick
-    this.key = JSON.stringify([clash.versions, clash.duplicates, !!onPick])
+    this.key = JSON.stringify([clash.versions, clash.duplicates, clash.before, !!onPick])
     this.fresh = fresh
   }
   /** Keeps the box, and anything half typed in it, while the clash is the same. */
@@ -182,19 +182,29 @@ class ClashBox extends WidgetType {
     const names = options.map(({ authors }) => authors.join(', '))
     const before = new Set<string | null>()
     let focused: string | null = null
+    box.querySelector('.was')?.remove()
     for (const old of box.querySelectorAll('.version')) {
       before.add(old.textContent)
       if (old === document.activeElement) focused = old.textContent
       old.remove()
     }
     const last = box.lastElementChild
+    // Whoever chooses also sees what stood here before, and which words are new.
+    const old = this.onPick ? this.clash.before : null
+    if (old) {
+      const was = make('span', 'was', 'Was ')
+      was.append(make('del', '', old))
+      box.insertBefore(was, last)
+    }
     const letters = options.reduce((sum, { text }, i) => sum + Math.max(text.length, names[i]!.length), 0)
     box.classList.toggle('many', options.length > MOST_BESIDE || letters > ROOM || options.some(({ text }) => text.includes('\n')))
     box.setAttribute('aria-label', `Different versions from ${names.join(' and ')}`)
     let turn = 0
     options.forEach(({ text, authors }, i) => {
       const version = make(this.onPick ? 'button' : 'span', `version ${inkOf(authors[0]!)}`)
-      version.append(make('span', 'by', `${names[i]}: `), make('span', text ? 'words' : 'words none', text || '(deleted)'))
+      const words = make('span', text ? 'words' : 'words none', text || '(deleted)')
+      if (old && text) words.replaceChildren(...markNew(text, old))
+      version.append(make('span', 'by', `${names[i]}: `), words)
       if (this.onPick) {
         version.setAttribute('type', 'button')
         version.setAttribute('aria-label', `Use ${names[i]}'s version: ${text || '(deleted)'}`)
@@ -230,4 +240,20 @@ class ClashBox extends WidgetType {
     form.append(input, use)
     return form
   }
+}
+
+const LETTER = /[\p{L}\p{N}\p{M}_'’]/u
+/** A version with its new words marked. If nothing of the old text is left at either end, all of it is new, and marks would say nothing. */
+function markNew(text: string, old: string): (string | HTMLElement)[] {
+  const splitsWord = (words: string, at: number) => LETTER.test(words[at - 1] ?? '') && LETTER.test(words[at] ?? '')
+  const most = Math.min(text.length, old.length)
+  let start = 0
+  while (start < most && text[start] === old[start]) start++
+  while (start && (splitsWord(text, start) || splitsWord(old, start))) start--
+  let end = 0
+  while (end < most - start && text.at(-1 - end) === old.at(-1 - end)) end++
+  while (end && (splitsWord(text, text.length - end) || splitsWord(old, old.length - end))) end--
+  const added = text.slice(start, text.length - end)
+  if (!added.trim() || !(text.slice(0, start) + text.slice(text.length - end)).trim()) return [text]
+  return [text.slice(0, start), make('ins', '', added), text.slice(text.length - end)]
 }
