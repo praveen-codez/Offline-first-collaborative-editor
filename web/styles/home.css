@@ -1,124 +1,71 @@
-/* The opening page: what this is, and a place to start. */
-#welcome { --across: 0; --down: 0; position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: 100dvh; padding: 1.25rem max(1.25rem, (100% - 82rem) / 2 + 1.25rem) 2.5rem; }
-.page-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+/* The opening page: a blank page to start on, and the pages that this device opened before. */
+#welcome { display: flex; flex-direction: column; min-height: 100dvh; }
+#welcome .foot { position: sticky; bottom: 0; }
+#welcome .foot:has(#ready:empty) { display: none; }
+.page-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.45rem 1rem; background: var(--bar); color: var(--on-bar); }
+.page-top .logo { font-size: 1.3rem; }
+.page-top svg { padding: 0.2rem; border-radius: var(--round); background: color-mix(in srgb, var(--on-bar) 92%, transparent); }
+[data-theme='dark'] .page-top svg { background: var(--raised); }
+.page-top .theme-picker { background: color-mix(in srgb, var(--on-bar) 14%, transparent); }
+.page-top .theme-picker button { min-height: 2rem; color: inherit; }
+.page-top .theme-picker button:hover { background: color-mix(in srgb, var(--on-bar) 14%, transparent); color: inherit; }
+.page-top .theme-picker button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
+.page-top :focus-visible { outline-color: var(--on-bar); }
 #welcome:not([data-kind='new']) .for-new, #welcome:not([data-kind='returning']) .for-returning, #welcome:not([data-kind='linked']) .for-linked, #welcome[data-kind='linked'] #tour-line { display: none; }
 
-/* Two versions of a story run down the strokes of the logo and meet at the point. */
-.streams { z-index: -1; display: block; width: min(100%, 24rem); height: auto; margin: 0.75rem auto 1.75rem; overflow: visible; }
-.streams .one > .stroke > path { fill: var(--stroke-one); }
-.streams .other > .stroke > path { fill: var(--stroke-other); }
-.streams .both { fill: var(--stroke-both); }
-.streams text { font: 600 47px var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; letter-spacing: -0.03em; }
-.streams .one text { fill: var(--words-one); }
-.streams .other text { fill: var(--words-other); }
-
-.stage { flex: 1; display: grid; gap: 2rem; align-content: end; grid-template-columns: minmax(0, 1fr); }
-.intro { display: grid; gap: 1.1rem; align-content: end; min-width: 0; }
-.intro h1 { font-size: clamp(3rem, 14vw, 6.4rem); font-weight: 650; line-height: 0.98; letter-spacing: -0.045em; font-variation-settings: 'SOFT' 100, 'WONK' 1; }
-[data-kind='linked'] .intro h1 { font-size: clamp(2.6rem, 11vw, 4.6rem); }
-.intro > p { max-width: 27rem; font-size: 1.15rem; }
-#tour-line { color: var(--quiet); font-size: 1.0625rem; }
+.stage { flex: 1; display: grid; gap: 2rem; padding: 1rem 0.75rem 2.5rem; grid-template-columns: minmax(0, 1fr); }
+.start { justify-self: center; display: grid; gap: 1.1rem; align-content: start; width: min(48rem, 100%); padding: clamp(1.5rem, 6vw, 4.5rem) clamp(1.25rem, 7vw, 5.5rem); background: var(--sheet); box-shadow: var(--paper); }
+.start h1 { font-size: 2.1rem; }
+.start .hint { max-width: 32rem; }
+.hint, #tour-line { color: var(--quiet); font-size: 0.95rem; }
 #tour-line a { color: var(--text); font-weight: 650; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
 
-/* The last word of the headline has been other words, as if somebody changed it twice. The first and the last are the same. */
-.turns { display: grid; }
-.turns > * { grid-area: 1 / 1; justify-self: start; }
-.turns > [aria-hidden] { padding: 0 0.12em 0.05em; margin-left: -0.12em; border-radius: 0.14em; background: var(--ink); color: var(--on-ink); opacity: 0; }
-
 #join { display: grid; gap: 1rem; }
-#join .fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; max-width: 28rem; }
+#join .fields { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; max-width: 30rem; }
 #join .fields > div { flex: 1 1 12rem; display: grid; gap: 0.25rem; }
 #join input { width: 100%; }
-#join :is(input, .main) { min-height: 3.1rem; }
 #sign-in { display: grid; gap: 0.75rem; justify-items: start; }
 #signed-in { overflow-wrap: anywhere; }
 #signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
 
-/* Documents: the last one large, the others around it, each in one full colour. */
-#recent { min-width: 0; padding: clamp(0.9rem, 2.5vw, 1.4rem); border-radius: 1.6rem; background: var(--sheet); box-shadow: var(--high); }
-#recent h2 { font-size: 1.5rem; font-variation-settings: 'SOFT' 80, 'WONK' 1; outline: none; }
-#recent .hint { color: var(--quiet); font-size: 0.9rem; }
-#recent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 7.4rem; gap: 0.6rem; margin: 0.9rem 0; padding: 0; list-style: none; }
-#recent-list li { position: relative; overflow: clip; border-radius: 1.1rem; background: var(--ink); color: var(--on-ink); transition: transform var(--spring), box-shadow var(--quick); }
-#recent-list .latest { background: var(--main); color: var(--on-main); }
-#recent-list .latest a::before { color: var(--accent); }
-#recent-list li:first-child { grid-column: span 2; grid-row: span 2; }
-#recent-list li:is(:hover, :focus-within) { z-index: 1; transform: translateY(-4px) rotate(-0.8deg); box-shadow: var(--high); }
-#recent-list li:nth-child(even):is(:hover, :focus-within) { transform: translateY(-4px) rotate(0.8deg); }
-#recent-list a { position: absolute; inset: 0; padding: 0.8rem 3rem 0.8rem 1rem; border-radius: inherit; text-decoration: none; }
-#recent-list a:focus-visible { outline: 3px solid var(--on-ink); outline-offset: -6px; }
-#recent-list a::before { content: attr(data-initial); position: absolute; right: 0.4rem; bottom: -0.26em; font: 650 6.5rem/1 var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; color: color-mix(in srgb, var(--on-ink) 24%, var(--ink)); transition: transform var(--spring); }
-#recent-list li:first-child a::before { font-size: 15rem; }
-#recent-list li:is(:hover, :focus-within) a::before { transform: translate(-0.12em, -0.14em) rotate(-6deg); }
-#recent-list .about { position: relative; display: grid; gap: 0.15rem; min-width: 0; }
-#recent-list .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font: 600 1.15rem/1.25 var(--display); font-variation-settings: 'SOFT' 60; }
-#recent-list li:first-child .name { -webkit-line-clamp: 3; font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.1; letter-spacing: -0.02em; }
-#recent-list .where { font-size: 0.9rem; }
-#recent-list .remove { position: absolute; top: 0.2rem; right: 0.2rem; width: 2.75rem; padding: 0; border-color: transparent; background: none; }
-#recent-list .remove:hover { background: color-mix(in srgb, currentColor 20%, transparent); }
-#recent-list .remove:focus-visible { outline-color: var(--on-ink); outline-offset: -4px; }
-#recent-list .remove::before { content: ''; display: block; width: 0.9rem; height: 0.9rem; margin: auto; background: linear-gradient(45deg, transparent 45%, currentColor 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, currentColor 45% 55%, transparent 55%); }
+/* Documents, each as a small page with its first words */
+#recent { min-width: 0; }
+#recent h2 { font-size: 1.3rem; outline: none; }
+#recent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 44%), 1fr)); gap: 1.4rem 1.2rem; margin: 1rem 0 1.4rem; padding: 0; list-style: none; }
+#recent-list li { position: relative; min-width: 0; }
+#recent-list a { display: grid; gap: 0.6rem; border-radius: var(--round); text-decoration: none; outline-offset: 6px; }
+.small-page { display: block; height: 11.5rem; padding: 1.1rem 1.1rem 0; overflow: hidden; border-top: 3px solid var(--ink); background: linear-gradient(transparent 70%, var(--sheet)) var(--sheet); box-shadow: var(--paper); overflow-wrap: anywhere; transition: transform var(--spring), box-shadow var(--quick); }
+.small-page b { display: block; margin-bottom: 0.35rem; font-size: 0.78rem; line-height: 1.3; }
+.small-page span { display: block; color: var(--quiet); font-size: 0.62rem; line-height: 1.55; white-space: pre-line; }
+#recent-list a:is(:hover, :focus-visible) .small-page { transform: translateY(-4px); box-shadow: 0 0 0 1px var(--control), var(--high); }
+#recent-list .about { display: grid; gap: 0.1rem; min-width: 0; min-height: 2.75rem; align-content: start; padding-right: 2.4rem; }
+#recent-list .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 650; line-height: 1.3; }
+#recent-list .where { color: var(--quiet); font-size: 0.85rem; }
+#recent-list .remove { position: absolute; top: 11.5rem; right: -0.4rem; width: 2.75rem; padding: 0; border-color: transparent; background: none; color: var(--quiet); }
+#recent-list .remove:hover { background: var(--tint); color: var(--text); }
+#recent-list .remove::before { content: ''; display: block; width: 0.75rem; height: 0.75rem; margin: auto; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
 
-@media (min-width: 40rem) { #recent-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 62rem) {
-  .streams { position: absolute; top: -1px; right: max(-6rem, (100% - 82rem) / 2 - 6rem); width: auto; height: max(100dvh, 46rem); margin: 0; }
-  .stage { padding-bottom: 3vh; }
-  .intro { max-width: 34rem; }
-  .intro h1 { font-size: clamp(4.2rem, 7.4vw, 6.8rem); }
-  [data-kind='returning'] .stage { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; align-content: center; padding: 2rem 0; }
-  [data-kind='returning'] .intro h1 { font-size: clamp(3.6rem, 6vw, 5.4rem); }
-}
-@media (max-width: 61.99rem) {
-  [data-kind='returning'] .streams { position: absolute; top: 0; right: -2.5rem; width: 15rem; margin: 0; }
-  [data-kind='returning'] .stage { align-content: start; padding-top: 10rem; }
+@media (max-width: 40rem) { [data-kind='returning'] .start { padding-block: 1.25rem; } [data-kind='returning'] .start h1 { font-size: 1.6rem; } }
+@media (min-width: 58rem) {
+  .stage { padding: 2rem 2rem 0; }
+  /* The page goes on below the window, like any page that has just been opened. */
+  .start { min-height: 100%; box-shadow: var(--paper); }
+  [data-kind='returning'] .stage { grid-template-columns: 21rem minmax(0, 1fr); gap: 3rem; width: min(78rem, 100%); margin: 0 auto; }
+  [data-kind='returning'] .start { width: 100%; min-height: 29.5rem; align-self: start; padding: 2.75rem 2.25rem; }
+  #recent { padding-bottom: 2rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .streams .layer { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .streams .one.layer { transform: translate(calc(var(--across) * -9px), calc(var(--down) * -7px)); }
-  .streams .other.layer { transform: translate(calc(var(--across) * 13px), calc(var(--down) * 9px)); }
-  .streams .stroke { animation: 1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  .streams .one .stroke { animation-name: come-down; }
-  .streams .other .stroke { animation-name: come-up; animation-delay: 90ms; }
-  .streams .both { animation: appear 0.3s 0.75s backwards; }
-  .streams .lines { animation: 4.8s cubic-bezier(0.25, 0.45, 0.15, 1) backwards; transition: transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  /* Moving the pointer up and down pulls the two stories past each other. */
-  .streams .one .lines { transform: translate(calc(var(--down) * 24px), calc(var(--down) * 59px)); }
-  .streams .other .lines { transform: translate(calc(var(--down) * 16px), calc(var(--down) * -59px)); }
-  .streams .one .lines { animation-name: run-up; }
-  .streams .other .lines { animation-name: run-down; }
-  .turns > :first-child { animation: a-turn 1.25s 1.3s; }
-  .turns > :nth-child(2) { animation: a-turn 1.25s 2.5s; }
-  .turns > :last-child { animation: away-and-back 3.9s; }
-  .intro > * { animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-  .intro > :nth-child(n + 4) { animation-delay: 90ms; }
-  .intro > :nth-child(n + 6) { animation-delay: 160ms; }
-  .intro > :last-child { animation-delay: 230ms; }
-  #recent-list li { animation: deal var(--spring) calc(120ms + min(var(--turn), 8) * 55ms) backwards; }
-  @supports (animation-timeline: scroll()) {
-    #welcome[data-kind='returning'] .streams { animation: lag linear both; animation-timeline: scroll(root); }
-  }
+  .start { animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  #recent-list li { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(80ms + min(var(--turn), 8) * 45ms) backwards; }
 }
-@keyframes come-down { from { transform: translate(-162px, -640px); } }
-@keyframes come-up { from { transform: translate(-162px, 640px); } }
-@keyframes run-up { from { transform: translate(483px, 1180px); } }
-@keyframes run-down { from { transform: translate(161px, -590px); } }
-@keyframes appear { from { opacity: 0; } }
-@keyframes a-turn {
-  from { opacity: 0; transform: translateY(0.5em) rotate(8deg); }
-  14%, 86% { opacity: 1; transform: rotate(-2deg); }
-  to { opacity: 0; transform: translateY(-0.5em) rotate(-8deg); }
-}
-@keyframes away-and-back { from, 32% { opacity: 1; transform: none; } 37% { opacity: 0; transform: translateY(-0.4em); } 38%, 92% { opacity: 0; transform: translateY(0.4em); } to { opacity: 1; transform: none; } }
-@keyframes deal { from { opacity: 0; transform: translateY(5rem) rotate(9deg) scale(0.8); } 30% { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(1.2rem); } }
-@keyframes lag { to { transform: translateY(9rem); } }
 
 #starting, #update, #notice { margin: 1rem auto; max-width: 46rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--text); border-radius: var(--round); }
 #notice p { margin-bottom: 0.6rem; }
 
 /* The tour is a page of its own in a window. */
-#tour { width: min(80rem, 100vw - 1.5rem); height: calc(100dvh - 1.5rem); max-height: none; overflow: hidden; border-radius: 1.2rem; }
+#tour { width: min(80rem, 100vw - 1.5rem); height: calc(100dvh - 1.5rem); max-height: none; overflow: hidden; }
 #tour[open] { display: flex; flex-direction: column; }
 #tour-page { flex: 1; display: grid; min-height: 0; background: var(--desk); }
 #tour iframe { width: 100%; height: 100%; border: 0; color-scheme: auto; }

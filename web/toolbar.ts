@@ -29,7 +29,22 @@ const ICONS = {
   save: 'M10 3v9M6.500 9l3.500 3.500L13.500 9M4 16h12',
 }
 
-export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager): { update: () => void; onProblem: (text: string) => void; editLink: () => void } {
+/** What the menu bar can ask of the toolbar. */
+export interface Toolbar {
+  update: () => void
+  onProblem: (text: string) => void
+  editLink: () => void
+  addPicture: () => void
+  undo: () => void
+  redo: () => void
+  canUndo: () => boolean
+  canRedo: () => boolean
+  saveAsPage: () => void
+  saveAsMarkdown: () => void
+  print: () => void
+}
+
+export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager): Toolbar {
   const bar = element('tools')
   const panel = element('tool-panel')
   const states: ((look: Look) => void)[] = []
@@ -178,13 +193,16 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
 
   const runs = () => runsOf(textOf(doc))
   const title = () => titleOf(view.state.doc.toString()) || 'Document'
+  const saveAsPage = () => download(toPage(runs(), title()), 'text/html', `${fileName(title())}.html`)
+  const saveAsMarkdown = () => download(toMarkdown(runs()), 'text/markdown', `${fileName(title())}.md`)
+  const printIt = () => print(toPage(runs(), title()))
   const saveCopy = () =>
     open('save', () => {
       const act = (label: string, work: () => void) => button(label, () => { work(); closePanel() }, document.createTextNode(label))
       return [
-        act('Web page (.html)', () => download(toPage(runs(), title()), 'text/html', `${fileName(title())}.html`)),
-        act('Markdown (.md)', () => download(toMarkdown(runs()), 'text/markdown', `${fileName(title())}.md`)),
-        act('Print or save as PDF', () => print(toPage(runs(), title()))),
+        act('Web page (.html)', saveAsPage),
+        act('Markdown (.md)', saveAsMarkdown),
+        act('Print or save as PDF', printIt),
       ]
     })
 
@@ -248,6 +266,14 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   return {
     editLink,
     onProblem: problem,
+    addPicture: () => chooser.click(),
+    undo: () => void undo.undo(),
+    redo: () => void undo.redo(),
+    canUndo: () => undo.undoStack.length > 0,
+    canRedo: () => undo.redoStack.length > 0,
+    saveAsPage,
+    saveAsMarkdown,
+    print: printIt,
     update: () => {
       const look = lookAt(view)
       for (const state of states) state(look)
@@ -261,6 +287,9 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
           queueMicrotask(() => focused?.focus()) // choosing a picture must not move the cursor out of the text
         } else if (shown === 'picture') closePanel()
       }
+      const { main } = view.state.selection
+      const line = view.state.doc.lineAt(main.head)
+      setText('place', main.empty ? `Line ${line.number}, column ${main.head - line.from + 1}` : `${plural(main.to - main.from, 'character')} selected`)
       const text = view.state.doc.toString()
       setText('count', `${plural(text.match(/[\p{L}\p{N}\p{M}'’_-]+/gu)?.length ?? 0, 'word')}, ${plural([...text.replace(/[\n\ufffc]/g, '')].length, 'character')}`)
     },

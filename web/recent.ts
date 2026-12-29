@@ -9,7 +9,9 @@ const MOST = 12
 export interface RecentDocument {
   place: string // as after "#" in a link, so with the branch that was open
   title: string // '' while there are no words in it
+  words?: string // what follows the title, for a small picture of the page
 }
+const entry = (place: string, title: string, words?: string): RecentDocument => ({ place, title, ...(words && { words }) })
 const sameDocument = (x: string, y: string): boolean => readPlace(x)?.docId === readPlace(y)?.docId
 
 export class RecentDocuments {
@@ -28,20 +30,20 @@ export class RecentDocuments {
     }
     try {
       const list = JSON.parse(kept) as RecentDocument[]
-      return list.filter(({ place, title }) => typeof title === 'string' && readPlace(place))
+      return list.filter(({ place, title, words = '' }) => typeof title === 'string' && typeof words === 'string' && readPlace(place))
     } catch {
       return [] // damaged
     }
   }
 
-  opened(place: string, title: string): void {
+  opened(place: string, title: string, words?: string): void {
     const { all } = this
-    const known = all.find((one) => sameDocument(one.place, place))?.title ?? ''
-    this.keep([{ place, title: title || known }, ...all.filter((one) => !sameDocument(one.place, place))])
+    const known = all.find((one) => sameDocument(one.place, place))
+    this.keep([entry(place, title || known?.title || '', words || known?.words), ...all.filter((one) => !sameDocument(one.place, place))])
   }
   /** Leaves the order alone, as another document may have been opened since. */
-  retitle(place: string, title: string): void {
-    this.keep(this.all.map((one) => (one.place === place ? { place, title } : one)))
+  retitle(place: string, title: string, words?: string): void {
+    this.keep(this.all.map((one) => (one.place === place ? entry(place, title, words) : one)))
   }
   forget(place: string): void {
     this.keep(this.all.filter((one) => !sameDocument(one.place, place)))

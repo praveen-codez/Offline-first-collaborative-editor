@@ -4,12 +4,12 @@ import { make } from './dom.ts'
 import { isStill } from './motion.ts'
 
 const KEY = 'theme' // the scripts in index.html and demo.html read it too
-const THEMES = { system: 'Auto', light: 'Light', dark: 'Dark' } as const
-type Theme = keyof typeof THEMES
+export const THEMES = { system: 'Auto', light: 'Light', dark: 'Dark' } as const
+export type Theme = keyof typeof THEMES
 
 const deviceIsDark = matchMedia('(prefers-color-scheme: dark)')
 
-function chosen(): Theme {
+export function chosenTheme(): Theme {
   try {
     const kept = localStorage.getItem(KEY)
     return kept === 'light' || kept === 'dark' ? kept : 'system'
@@ -24,7 +24,7 @@ function apply(theme: Theme): void {
   for (const button of document.querySelectorAll<HTMLElement>('.theme-picker button')) button.setAttribute('aria-pressed', String(button.dataset.choice === theme))
 }
 
-function choose(theme: Theme, button: HTMLElement): void {
+export function chooseTheme(theme: Theme, button: HTMLElement): void {
   try {
     if (theme === 'system') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, theme)
@@ -49,12 +49,12 @@ export function themePickers(): void {
         const button = make('button', '', THEMES[theme])
         button.setAttribute('type', 'button')
         button.dataset.choice = theme
-        button.addEventListener('click', () => choose(theme, button))
+        button.addEventListener('click', () => chooseTheme(theme, button))
         return button
       }),
     )
   }
-  apply(chosen())
-  deviceIsDark.addEventListener('change', () => apply(chosen()))
-  addEventListener('storage', ({ key }) => key === KEY && apply(chosen())) // chosen in another tab
+  apply(chosenTheme())
+  deviceIsDark.addEventListener('change', () => apply(chosenTheme()))
+  addEventListener('storage', ({ key }) => key === KEY && apply(chosenTheme())) // chosen in another tab
 }

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { PICTURE } from '../core/format.ts'
-import { titleOf, withVersions } from '../core/title.ts'
+import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 
 test('the title is the first line with words in it', () => {
   expect(titleOf('Trip to the lake\nmore')).toBe('Trip to the lake')
@@ -22,4 +22,9 @@ test('a clash in the title shows every version', () => {
   expect(withVersions('Boats: 67 and oars', [clash(7, 2, '6', '7')])).toBe('Boats: 6 / 7 and oars')
   expect(withVersions('Boats: 6 and 89', [clash(13, 2, '8', '9'), clash(7, 1, '6', '')])).toBe('Boats: 6 and 8 / 9')
   expect(withVersions('Boats', [])).toBe('Boats')
+})
+test('the words after the title are kept for a small picture of the page', () => {
+  expect(wordsAfterTitle(`\n---\nTrip\n\n${PICTURE}\nEveryone  brings\tsomething\n- tents`)).toBe('Everyone brings something\n- tents')
+  for (const text of ['', '---', 'Trip', 'Trip\n\n']) expect(wordsAfterTitle(text)).toBe('')
+  expect([...wordsAfterTitle(`Trip\n${'🚣'.repeat(500)}`)]).toHaveLength(240)
 })

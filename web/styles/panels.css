@@ -41,57 +41,77 @@
 .rows .about { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
 .rows .details { font-size: 0.9rem; }
 #author { color: var(--ink); }
-.side { display: grid; gap: 1.25rem; align-content: start; min-width: 0; }
-.side section { display: grid; gap: 0.6rem; justify-items: start; padding: 0 0.25rem; color: var(--quiet); font-size: 0.95rem; }
-.side input[type='file'] { max-width: 100%; }
-#backup-part { display: grid; gap: 0.6rem; justify-items: start; }
+#key-file { max-width: 100%; }
+#backup-part { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+#spare { flex: 1 1 20rem; }
 #back-up { color: var(--text); }
 #account:empty { display: none; }
 #tools.view-only .group:not(.reading) { display: none; }
 #tools.view-only .reading { border: 0; padding: 0; }
 #guest details p { margin-bottom: 0.6rem; }
 
-/* Two folders, one lying on the other. Only one is open at a time. */
-.folders { display: grid; }
-.folders > details { position: relative; min-width: 0; padding: 0 1rem; border: 1px solid var(--line); border-radius: calc(var(--round) + 0.3rem); background: var(--sheet); box-shadow: var(--low); }
-.folders > details:not([hidden]) + details { margin-top: -0.6rem; }
-.folders > details[open] { z-index: 1; padding-bottom: 1rem; box-shadow: var(--high); }
-.folders > details:not([open]) + details { z-index: 1; }
-.folders > details[open] + details { padding-top: 0.6rem; }
-.folders summary { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; padding: 0.4rem 0; font: 600 1.15rem/1.2 var(--display); font-variation-settings: 'SOFT' 60; list-style: none; }
+#keys-list { display: grid; gap: 0 2.5rem; margin: 0; padding: 0.75rem 1.25rem 1.25rem; }
+#keys-list div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+#keys-list dd { margin: 0; }
+@media (min-width: 40rem) { #keys-list { grid-template-columns: 1fr 1fr; } }
+
+/* The folders: buttons down the right edge, and the open one is a panel beside them. Only one is open at a time. */
+.folders summary { cursor: pointer; list-style: none; }
 .folders summary::-webkit-details-marker { display: none; }
-.folders summary::after { content: ''; flex: none; width: 0.6rem; height: 0.6rem; margin: 0 0.3rem 0.25rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--quick); }
-.folders details[open] > summary::after { margin-bottom: -0.25rem; transform: rotate(225deg); }
-@media (prefers-reduced-motion: no-preference) {
-  .folders { interpolate-size: allow-keywords; }
-  .folders > details::details-content { height: 0; overflow: clip; transition: height var(--calm), content-visibility var(--calm) allow-discrete; }
-  .folders > details[open]::details-content { height: auto; }
+#review { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3H4.500v14h11V9M7.500 10l2.200 2.200L17 4.500'/%3E%3C/svg%3E"); }
+#commits { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='3.500'/%3E%3Cpath d='M10 2v4.500M10 13.500V18'/%3E%3C/svg%3E"); }
+#history { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.500 10a6.500 6.500 0 1 0 2-4.700M3.500 3v3.300h3.300M10 6.500V10l2.500 1.700'/%3E%3C/svg%3E"); }
+@media (min-width: 58rem) {
+  .side { --rail: 4.6rem; --panel: 20rem; position: relative; flex: none; width: var(--rail); overflow: clip; border-left: 1px solid var(--line); background: var(--sheet); }
+  .side:has(.folders > [open]:not([hidden])) { width: calc(var(--rail) + var(--panel)); }
+  .side:has(#review[open]:not([hidden])) { --panel: 22.5rem; } /* reviewing needs more room */
+  .folders { display: grid; align-content: start; gap: 0.25rem; width: var(--rail); margin-left: auto; padding: 0.5rem 0.35rem; }
+  .folders summary { position: relative; display: grid; justify-items: center; gap: 0.2rem; padding: 0.55rem 0 0.45rem; border-radius: var(--round); color: var(--quiet); font-size: 0.8rem; font-weight: 600; line-height: 1.3; transition: background-color var(--quick), color var(--quick); }
+  .folders summary::before { content: ''; width: 1.4rem; height: 1.4rem; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+  .folders summary:hover { background: var(--tint); color: var(--text); }
+  .folders [open] > summary { background: var(--main); color: var(--on-main); }
+  .folders .rest { display: none; }
+  .folders #review-count { position: absolute; top: 0.2rem; right: 0.2rem; }
+  .panel { position: absolute; inset: 0 var(--rail) 0 0; overflow-y: auto; padding: 1.1rem 1.1rem 2rem; border-right: 1px solid var(--line); }
+  .panel > h2 { margin-bottom: 0.7rem; font: 650 1.15rem/1.3 var(--reading); letter-spacing: 0; }
+  .panel :is(#commit-graph, #history-list) { max-height: none; overflow: visible; }
 }
+@media (min-width: 58rem) and (prefers-reduced-motion: no-preference) {
+  .folders > [open] > .panel { animation: panel-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes panel-in { from { opacity: 0; transform: translateX(1.25rem); } }
 @media (max-width: 57.99rem) {
   /* On a small screen they wait at the bottom, and open upwards over the text. */
-  .desk { padding-bottom: 5.5rem; }
-  .folders { position: fixed; inset: auto 0 0; z-index: 6; grid-template-columns: 1fr; grid-auto-columns: auto; grid-auto-flow: column; padding-bottom: env(safe-area-inset-bottom); background: var(--sheet); border-top: 1px solid var(--line); box-shadow: 0 -4px 20px rgb(var(--shade) / 0.14); }
-  .folders > details, .folders > details[open] { margin: 0; padding: 0 1rem; border: 0; border-radius: 0; box-shadow: none; }
-  .folders > details:not([hidden]) + details { margin: 0; border-left: 1px solid var(--line); }
+  #foot { padding-bottom: calc(3.6rem + env(safe-area-inset-bottom)); }
+  #foot button { min-height: 2.75rem; }
+  .panel > h2 { display: none; } /* the button above it says it */
+  .folders { display: grid; position: fixed; inset: auto 0 0; z-index: 6; grid-template-columns: 1fr; grid-auto-columns: auto; grid-auto-flow: column; padding-bottom: env(safe-area-inset-bottom); background: var(--sheet); border-top: 1px solid var(--line); box-shadow: 0 -4px 20px rgb(var(--shade) / 0.14); }
+  .folders > details { position: relative; min-width: 0; padding: 0 1rem; }
+  .folders > details:not([hidden]) + details { border-left: 1px solid var(--line); }
   .folders:has(> #review:not([hidden])) > details:not([open]) { padding: 0 0.55rem; }
   .folders:has(> #review:not([hidden])) summary { gap: 0.4rem; }
   .folders #review-count { margin: 0 auto 0 0; }
   .folders:has(> #review:not([hidden])) .rest { display: none; }
-  .folders summary { gap: 0.6rem; min-height: 3rem; font-size: 1rem; white-space: nowrap; }
-  .folders summary::after { margin-bottom: -0.25rem; transform: rotate(225deg); }
+  .folders summary { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 3rem; font-weight: 650; line-height: 1.2; white-space: nowrap; }
+  .folders summary::after { content: ''; flex: none; width: 0.6rem; height: 0.6rem; margin: 0 0.3rem -0.25rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(225deg); transition: transform var(--quick); }
   .folders details[open] > summary::after { margin-bottom: 0.25rem; transform: rotate(45deg); }
-  .folders:has(> details[open]) { grid-auto-flow: row; border-radius: 1rem 1rem 0 0; }
+  .folders:has(> details[open]) { grid-auto-flow: row; border-radius: 0.8rem 0.8rem 0 0; }
   .folders > details[open] { order: -1; max-height: min(70dvh, 36rem); padding-bottom: 1rem; overflow-y: auto; border: 0; }
   .folders > details[open] > summary { position: sticky; top: 0; z-index: 1; background: var(--sheet); }
   .folders:has(> details[open]) > details:not([open]) { padding-top: 0; border: 0; border-top: 1px solid var(--line); }
   .folders > details[open] :is(#commit-graph, #history-list) { max-height: none; overflow: visible; }
 }
 
+@media (max-width: 57.99rem) and (prefers-reduced-motion: no-preference) {
+  .folders { interpolate-size: allow-keywords; }
+  .folders > details::details-content { height: 0; overflow: clip; transition: height var(--calm), content-visibility var(--calm) allow-discrete; }
+  .folders > details[open]::details-content { height: auto; }
+}
+
 /* Review: what others changed, for whoever decides. Struck words are red and new ones green, but the lines through them say so too. */
 #role { flex: none; }
 #role:empty, #review-count:empty { display: none; }
-.decides .folders { order: -1; }
-#review-count { margin: 0 auto 0 0.6rem; min-width: 1.7rem; padding: 0.15rem 0.5rem; border-radius: 1rem; background: var(--main); color: var(--on-main); font: 700 0.9rem/1.4 var(--reading); text-align: center; }
+#review-count { min-width: 1.35rem; padding: 0.05rem 0.35rem; border-radius: 1rem; background: var(--bad); color: var(--on-ink); font: 700 0.8rem/1.4 var(--reading); text-align: center; }
 #review-note { margin-bottom: 0.9rem; color: var(--quiet); font-size: 0.95rem; }
 #review-list { display: grid; gap: 1.1rem; }
 #review-list section { min-width: 0; padding: 0; color: inherit; font-size: 1rem; display: grid; gap: 0.5rem; justify-items: stretch; }
@@ -115,7 +135,7 @@
 .changed-by::before { content: attr(data-name); margin: 0 0.25rem 0 0.1rem; padding: 0.05rem 0.4rem; border-radius: 0.7rem 0.7rem 0 0.7rem; background: var(--ink); color: var(--on-ink); font-size: 0.72rem; font-weight: 700; line-height: 1.4; vertical-align: 0.15em; white-space: nowrap; }
 
 /* What became of somebody's own words */
-#news { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 7; display: grid; gap: 0.6rem; width: min(22rem, 100vw - 1.5rem); }
+#news { position: fixed; right: 5.9rem; bottom: 3rem; z-index: 7; display: grid; gap: 0.6rem; width: min(22rem, 100vw - 1.5rem); }
 #news > div { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.75rem 0.75rem 1rem; border-radius: var(--round); border-left: 0.35rem solid var(--ink); background: var(--raised); box-shadow: 0 0 0 1px var(--line), var(--high); animation: strip var(--spring) backwards; }
 #news p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #news strong { color: var(--ink); }

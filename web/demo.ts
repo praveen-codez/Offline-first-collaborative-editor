@@ -22,7 +22,6 @@ function open(lesson: string): void {
     else link.removeAttribute('aria-current')
     link.classList.toggle('past', i < now)
   })
-  element('lessons').style.setProperty('--now', `${now}`)
   scrollTo({ top: 0, behavior: 'instant' })
   if (started.has(lesson)) return
   started.add(lesson)

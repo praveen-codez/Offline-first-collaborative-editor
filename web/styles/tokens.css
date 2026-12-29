@@ -34,11 +34,6 @@
   --logo-a: #6b3a7a;
   --logo-b: #f2a71b;
   --logo-both: #3b1a45;
-  --stroke-one: #3b1a45; /* the two streams of the opening page */
-  --stroke-other: #f2a71b;
-  --stroke-both: #24152b;
-  --words-one: #a27ab0;
-  --words-other: #9a5f00;
 
   --ink-0: #1f3fa8;
   --ink-1: #b0201f;
@@ -93,11 +88,6 @@
   --logo-a: #e7e1d8;
   --logo-b: #c2263f;
   --logo-both: #7d1428;
-  --stroke-one: #e7e1d8; /* the two streams of the opening page */
-  --stroke-other: #c2263f;
-  --stroke-both: #6d1023;
-  --words-one: #8f8a8c;
-  --words-other: #ff8797;
 
   --ink-0: #9db4ff;
   --ink-1: #ff9a94;
@@ -118,10 +108,11 @@
 }
 
 :root {
-  --round: 0.6rem;
-  --round-small: 0.4rem;
+  --round: 0.35rem;
+  --round-small: 0.2rem;
   --low: 0 1px 2px rgb(var(--shade) / 0.08), 0 3px 10px rgb(var(--shade) / 0.07);
   --high: 0 4px 12px rgb(var(--shade) / 0.12), 0 18px 48px rgb(var(--shade) / 0.18);
+  --paper: 0 0 0 1px var(--line), 0 1px 3px rgb(var(--shade) / 0.1), 0 8px 24px rgb(var(--shade) / 0.08);
   --quick: 0.16s cubic-bezier(0.2, 0.7, 0.2, 1);
   --calm: 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Goes a little too far and comes back, like something with weight. */

@@ -37,6 +37,16 @@ test('the last document of an older version is not lost, and does not come back 
   recent.clear()
   expect(recent.all).toEqual([])
 })
+test('the first words of a document are kept with it, and go with it', () => {
+  const recent = new RecentDocuments(storage())
+  recent.opened(id(1), 'One', 'first words')
+  recent.opened(id(1), 'One')
+  expect(recent.all).toEqual([{ place: id(1), title: 'One', words: 'first words' }])
+  recent.retitle(id(1), 'Uno', 'other words')
+  expect(recent.all).toEqual([{ place: id(1), title: 'Uno', words: 'other words' }])
+  recent.retitle(id(1), '', '')
+  expect(recent.all).toEqual([{ place: id(1), title: '' }])
+})
 test('a damaged list is empty', () => {
   expect(new RecentDocuments(storage({ 'recent-documents': '{' })).all).toEqual([])
   expect(new RecentDocuments(storage({ 'recent-documents': '[{"place":"javascript:x","title":"x"}]' })).all).toEqual([])

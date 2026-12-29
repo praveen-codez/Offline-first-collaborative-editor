@@ -2,7 +2,7 @@
 import { defaultKeymap } from '@codemirror/commands'
 import { search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state'
-import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view'
+import { drawSelection, EditorView, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import { yCollab, ySync, yUndoManagerKeymap } from 'y-codemirror.next'
 import * as Y from 'yjs'
 import { textOf } from '../core/doc.ts'
@@ -12,7 +12,8 @@ import { clipboard } from './clipboard.ts'
 import { cursors } from './cursors.ts'
 import type { PresenceClient } from './presence.ts'
 import { backspace, enter, lookAt, quickStarts, richState, richText, tab, toggleBlock, toggleText, useUndo } from './rich.ts'
-import { createToolbar } from './toolbar.ts'
+import { localStore } from './store.ts'
+import { createToolbar, type Toolbar } from './toolbar.ts'
 
 const editing = new Compartment()
 const editable = (on: boolean): Extension =>
@@ -23,16 +24,26 @@ export const setEditable = (view: EditorView, on: boolean): void => {
   if (view.state.readOnly === on) view.dispatch({ effects: editing.reconfigure(editable(on)) })
 }
 
+const NUMBERS = 'line-numbers'
+const numbers = new Compartment()
+export const areLinesNumbered = (view: EditorView): boolean => (numbers.get(view.state) as Extension[]).length > 0
+/** Numbers the lines, or stops. This device remembers it. */
+export function numberLines(view: EditorView, on: boolean): void {
+  view.dispatch({ effects: numbers.reconfigure(on ? [lineNumbers()] : []) })
+  if (on) localStore.setItem(NUMBERS, 'yes')
+  else localStore.removeItem(NUMBERS)
+}
+
 export interface EditorOptions {
   onPick: OnPick | null
   presence: PresenceClient
-  toolbar?: boolean
+  onToolbar?: (view: EditorView, tools: Toolbar) => void // only the page of a document has a toolbar
 }
 
-export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence, toolbar = false }: EditorOptions): EditorView {
+export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence, onToolbar }: EditorOptions): EditorView {
   const text = textOf(doc)
   const undo = new Y.UndoManager(text)
-  let tools: ReturnType<typeof createToolbar> | undefined
+  let tools: Toolbar | undefined
   const style = (block: Parameters<typeof toggleBlock>[1]) => (view: EditorView) => toggleBlock(view, block)
   const keys = keymap.of([
     { key: 'Enter', run: enter },
@@ -59,6 +70,7 @@ export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence
         // stopped here for people who may only read.
         keymap.of(yUndoManagerKeymap.map((key) => ({ ...key, run: (view) => view.state.readOnly || key.run!(view) }))),
         editing.of([]),
+        numbers.of(onToolbar && localStore.getItem(NUMBERS) ? [lineNumbers()] : []),
         Prec.high(keys),
         quickStarts,
         keymap.of([...searchKeymap, ...defaultKeymap]),
@@ -80,9 +92,10 @@ export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence
     }),
   })
   useUndo(view, undo)
-  if (toolbar) {
+  if (onToolbar) {
     tools = createToolbar(view, doc, undo)
     tools.update()
+    onToolbar(view, tools)
   }
   return view
 }

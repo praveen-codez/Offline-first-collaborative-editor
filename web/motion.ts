@@ -2,19 +2,6 @@
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
 export const isStill = (): boolean => lessMotion.matches
 
-/** Tells the style sheet where the pointer is, from -1 to 1, so that layers can move at different speeds. */
-export function followPointer(area: HTMLElement): void {
-  let frame = 0
-  area.addEventListener('pointermove', ({ clientX, clientY, pointerType }) => {
-    if (pointerType !== 'mouse' || isStill()) return
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => {
-      area.style.setProperty('--across', ((clientX / innerWidth) * 2 - 1).toFixed(3))
-      area.style.setProperty('--down', ((clientY / innerHeight) * 2 - 1).toFixed(3))
-    })
-  })
-}
-
 /** The cards that were not chosen drop out of the page. They are only pictures of them: the choice is made already. */
 export function dropCards(cards: Iterable<HTMLElement>): void {
   if (isStill()) return
