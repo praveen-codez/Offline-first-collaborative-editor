@@ -67,6 +67,9 @@ function show(clashes: Clash[], onPick: OnPick | null): Shown {
   return { locked, boxes: Decoration.set(boxes, true) }
 }
 
+/** The clash each box shows now. A box outlives the widget that made it, so its buttons must look here. */
+const showing = new WeakMap<HTMLElement, Clash>()
+
 /** Names and text come from other people, so they are only ever set as plain text. */
 class ClashBox extends WidgetType {
   private readonly clash: Clash
@@ -88,16 +91,34 @@ class ClashBox extends WidgetType {
   }
 
   override toDOM(): HTMLElement {
-    const options = choices(this.clash)
-    const names = options.map(({ authors }) => authors.join(', '))
     if (this.clash.duplicates) {
+      const options = choices(this.clash)
       const same = make('span', 'agreed', options[0]!.text)
-      same.title = `${names[0]} made the same change`
+      same.title = `${options[0]!.authors.join(', ')} made the same change`
       return same
     }
 
     const box = make('span', 'clash')
     box.setAttribute('role', 'group')
+    box.append(this.onPick ? this.ownText(box, this.onPick) : make('span', 'waiting', 'Waiting for the owner'))
+    this.fill(box)
+    return box
+  }
+
+  /** When a version arrives or changes, only the versions are replaced, so a half typed answer and its cursor stay. */
+  override updateDOM(box: HTMLElement, _view: EditorView, from: ClashBox): boolean {
+    if (this.clash.duplicates || from.clash.duplicates || this.onPick !== from.onPick) return false
+    this.fill(box)
+    return true
+  }
+
+  /** Puts the versions in front of the last part of the box. */
+  private fill(box: HTMLElement): void {
+    showing.set(box, this.clash)
+    const options = choices(this.clash)
+    const names = options.map(({ authors }) => authors.join(', '))
+    for (const old of box.querySelectorAll('.version')) old.remove()
+    const last = box.lastElementChild
     box.setAttribute('aria-label', `Different versions from ${names.join(' and ')}`)
     options.forEach(({ text, authors }, i) => {
       const version = make(this.onPick ? 'button' : 'span', `version ${inkOf(authors[0]!)}`)
@@ -107,13 +128,11 @@ class ClashBox extends WidgetType {
         version.setAttribute('aria-label', `Use ${names[i]}'s version: ${text || '(deleted)'}`)
         version.addEventListener('click', () => this.onPick?.(this.clash, text))
       }
-      box.append(version)
+      box.insertBefore(version, last)
     })
-    box.append(this.onPick ? this.ownText(this.onPick) : make('span', 'waiting', 'Waiting for the owner'))
-    return box
   }
 
-  private ownText(onPick: OnPick): HTMLElement {
+  private ownText(box: HTMLElement, onPick: OnPick): HTMLElement {
     const form = make('span', 'own')
     const input = document.createElement('input')
     input.placeholder = 'Or type your own'
@@ -121,7 +140,7 @@ class ClashBox extends WidgetType {
     const use = make('button', 'use', 'Use')
     use.setAttribute('type', 'button')
     const submit = () => {
-      if (input.value) onPick(this.clash, input.value)
+      if (input.value) onPick(showing.get(box)!, input.value)
       else input.focus()
     }
     use.addEventListener('click', submit)
