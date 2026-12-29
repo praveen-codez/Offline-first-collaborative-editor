@@ -188,11 +188,11 @@ Two versions clash when all of these are true:
 Then:
 - A later note replaces the parts of older notes that its author had seen. Untouched parts of the older note stay as they were.
 - If that place was an open clash for the author, only a settling note replaces everyone's version. Anyone else replaces only their own, and the clash stays open even if they are online by then. (The prototype closed it in that case.)
-- Each person is listed once, with their newest version, however many notes they typed it in. If someone else's version arrived while they were typing, theirs is still only what they wrote, not the mix on their screen.
+- Each person is listed once, with their newest version, however many notes they typed it in. If someone else's version arrived while they were typing, theirs is still only what they wrote, not the mix on their screen. A letter of theirs that someone else deleted counts until they write the place anew, which includes replacing all of their own letters there.
 - Places changed in one note are separate if any character lies between them, so changing two neighbouring words one at a time gives two places. A replacement that everyone in the clash had already seen does not widen it. (The prototype joined them, and a pick could then drop an undisputed change.)
 - If nothing is left in the text (one person deleted "boats", another shortened it), a pick of "deleted" lists the already deleted characters in `dels`. Otherwise the note would not say which clash it settles. (In the prototype such a pick did nothing.)
 - Versions with the same text are one choice, listing everyone who wrote it. Capitals and spaces count as differences.
-- If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked.
+- If all versions are the same, `duplicates` lists the extra characters. The owner's page deletes them with a signed note that types nothing, so two owner devices doing it at once cannot write the text twice. Until then the place is shown once and stays locked. If someone changes it before their page has locked it, that is an ordinary edit and not a clash with the people who agreed.
 - Every visible character inside a clash belongs to at least one listed version. If needed, whoever typed it is listed too. (In the prototype, about 1% of random clashes hid such text, and a pick would have deleted it.)
 - A clash covers a whole replacement, never part of one: "6 ships" against "7 boats", not "6" against "7 boats".
 

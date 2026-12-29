@@ -95,3 +95,34 @@ test('text retyped after clearing the page does not widen a later clash', async 
   expect(clash!.versions.map((v) => `${v.author}: ${v.text}`)).toEqual(['Asha: 6', 'Ravi: 7'])
   expect(others).toEqual([])
 })
+
+test('a letter someone else deleted does not come back when its author writes the word anew', async () => {
+  for (let run = 0; run < 40; run++) {
+    const [asha, ravi, meera] = start('five boats', 'Asha', 'Ravi', 'Meera') as [Person, Person, Person]
+    ravi.replace('boats', 'ship')
+    asha.replace('boats', 'I')
+    asha.recorder.isAware = () => false // the box has not appeared yet
+    swap(asha, ravi)
+    swap(asha, meera)
+    asha.splice(asha.text.indexOf('I') + 1, 0, 'gxyz')
+    meera.replace('I', '')
+    swap(asha, meera)
+    asha.replace('gxyz', 'In')
+    swap(asha, ravi)
+    const versions = (await ravi.clashes()).flatMap((clash) => clash.versions)
+    expect(versions.find((v) => v.author === 'Asha')?.text, `run ${run}`).toBe('In')
+  }
+})
+test('changing words that two people had made the same is not a clash with them', async () => {
+  const [asha, ravi, meera] = start('five boats', 'Asha', 'Ravi', 'Meera') as [Person, Person, Person]
+  ravi.replace('boats', 'ships')
+  meera.replace('boats', 'ships')
+  swap(asha, ravi)
+  swap(asha, meera)
+  expect((await asha.clashes())[0]!.duplicates).not.toBeNull()
+  asha.replace('shipsships', 'canoes') // before the extra copy was removed, and before the word was locked
+  swap(asha, ravi)
+  swap(asha, meera)
+  for (const person of [asha, ravi, meera]) expect(await shown(person)).toEqual([])
+  expect(asha.text).toBe('five canoes')
+})
