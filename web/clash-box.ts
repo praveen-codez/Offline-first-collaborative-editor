@@ -120,7 +120,8 @@ function show(clashes: Clash[], onPick: OnPick | null, before: Shown, doc: Text)
     locked: places.filter(({ from, to }) => from < to).map(({ from, to }) => ({ from, to })),
     boxes: Decoration.set(boxes, true),
     places,
-    glowing: before.glowing.update({ add: settled, sort: true }),
+    // Not around a new clash: its box would be drawn again when the glow ends, without what was typed in it.
+    glowing: before.glowing.update({ add: settled, sort: true, filter: (from, to) => !places.some((place) => touch({ from, to }, place)) }),
     visited: before.visited,
   }
 }

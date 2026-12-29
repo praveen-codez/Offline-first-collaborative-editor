@@ -215,9 +215,29 @@ try {
   await many.waitForSelector('.chosen', { state: 'detached' })
   check('one clash is left', await many.locator('.clash').count(), 1)
   check('with nothing to go back to', await many.locator('#clash-previous').isVisible(), false)
-  await many.locator('.clash .version').nth(3).click()
+  const two = others.slice(0, 2)
+  for (const { sync } of two) sync.connect()
+  await many.fill('.clash input', 'about 13')
+  await many.press('.clash input', 'Enter')
   await many.waitForFunction(() => !document.querySelector('.clash'))
   check('and then the strip is gone', await many.locator('#clash-strip').evaluate((strip) => strip.clientHeight), 0)
+
+  // One of the chosen words clashes again while they still glow. The end of the glow must not take a half typed answer with it.
+  while (two.some(({ text }) => !text.toString().startsWith('Boats: about 13\n'))) await many.waitForTimeout(20)
+  for (const { sync } of two) sync.disconnect()
+  for (const [i, { doc, text }] of two.entries()) {
+    doc.transact(() => {
+      text.delete(14, 1)
+      text.insert(14, `${i}`)
+    })
+  }
+  const glowed = await many.locator('.chosen').count()
+  for (const { sync } of two) sync.connect()
+  await many.fill('.clash input', 'half an answer')
+  check('new versions came while the words glowed', glowed, 1)
+  await many.waitForTimeout(2000)
+  check('a half typed answer outlives the glow', await many.inputValue('.clash input'), 'half an answer')
+  for (const { sync } of two) sync.disconnect()
 
   // Ten people in the bar, on widths between a phone and a computer too
   await owner.evaluate(() => {
