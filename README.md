@@ -1,6 +1,8 @@
-# Offline-first collaborative editor
+# Variorum
 
-Up to 10 people edit one document with rich text, with or without internet. Made for HackAstra problem statement 2.1.
+An offline-first collaborative editor. Up to 10 people edit one document with rich text, with or without internet. Made for HackAstra problem statement 2.1.
+
+A variorum is an edition that prints every version of a text beside the name of who wrote it. That is what this editor does when people change the same words.
 
 - **Live site:** https://offline-editor.praveencodez.workers.dev
 - **Demo with ten simulated people:** https://offline-editor.praveencodez.workers.dev/demo
@@ -14,9 +16,11 @@ Up to 10 people edit one document with rich text, with or without internet. Made
 - Headings, fonts, sizes, colours, highlighting, lists, checklists, quotes, code, links, pictures, alignment, find and replace, and saving as a web page, Markdown or PDF.
 - Everything works offline, including closing the page and opening it again.
 - After reconnecting, edits that fit together merge by themselves.
-- If people changed the same words without seeing each other's change, and at least one of them was offline, everyone sees each version with its author's name. Nobody's version is silently dropped.
+- If people changed the same words without seeing each other's change, and at least one of them was offline, everyone sees each version on a card in its author's colour, with the name. Nobody's version is silently dropped.
 - Only the document's owner and co-owners can choose a version, or type a new one.
 - The history lists every edit, including deleted text and versions that were not chosen.
+- The opening page lists the documents you opened last. Only your browser keeps that list, and signing out clears it.
+- A light and a dark theme, on computers and phones. It follows the device until you choose.
 
 And features like git's, for text and without a command line:
 
@@ -27,6 +31,8 @@ And features like git's, for text and without a command line:
 - **Branch graph:** shows where branches left and came back.
 
 ## Try it in two minutes
+
+The [opening page](https://offline-editor.praveencodez.workers.dev) has a clash you can settle at once. For more:
 
 1. Open the demo and choose **Run the demo**. Ten people edit, five of them go offline, and then they reconnect.
 2. The page compares all ten copies and the server's with its own separate record of every edit, and shows the result.
@@ -66,6 +72,7 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 | `npm run check` | Type check |
 | `npm run test:access` | Sign-in and roles, against the server itself |
 | `npm run test:demo` | The demo page in a real browser |
+| `npm run test:look` | Both themes on a computer and a phone, and whether all text can be read |
 | `npm run test:merge` | Merging a branch in real browsers |
 | `npm run backup` | Runs the last build on a laptop with no internet |
 

@@ -16,6 +16,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
+- A designed interface with a light and a dark theme, under the name Variorum (section 6.13). *(added 29 December 2026)*
 - Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
@@ -40,6 +41,11 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Git's features on top of Yjs, not git's own storage | Decided | Git merges by line and needs someone to run the merge; live typing and automatic offline merging have to stay |
 | Two edits on different branches can clash even if both were made online | Decided | Nobody sees what is typed on another branch, so without this a merge would mix words silently |
 | Text from someone who lost access goes to the owner | Decided | Nothing disappears silently, and nothing gets in without permission |
+| Named Variorum | Decided | An edition that prints every version of a text beside who wrote it. The Worker keeps its first name, `offline-editor`: a new one would mean a new address and empty storage |
+| Clashes are overlapping cards | Decided | The project owner's choice, instead of a box with columns |
+| Plain CSS, with no interface or animation library | Decided | Fewer parts to load and keep up to date |
+| The title is the first line of the text | Decided | A title of its own would be one more thing that can clash |
+| Recent documents are kept in the browser only | Decided | The server need not know who opened what |
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
 
@@ -344,6 +350,15 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - Main is dark, the first three branches have colours that colour-blind people can tell apart, and later ones are grey. Every branch is also named, in the legend and beside its commits.
 - It is worked out from the commits in the open document, so it works offline. Commits on another branch appear once they are merged here, and the panel says so. A branch started from text that nobody had committed has no commit to leave from, so its line starts by itself.
 - The demo page tells a short story in steps: a branch, edits on both sides, one clash settled in the preview, and the merge. It uses the same documents, commits and preview as the editor, and then looks in main for every edit in its own separate record. There the graph shows both branches before the merge too, as the page holds both.
+
+### 6.13 Look
+- **Themes:** light is ice silver, aubergine and marigold; dark is midnight navy, warm stone and a little crimson. The page follows the device until somebody chooses, and shows the right theme from its first moment. Colours that people gave their text are stored as they are and only drawn lighter in the dark theme.
+- **Readable:** text has a contrast of at least 4.5:1 and the edges of controls 3:1, in both themes. Marigold as a filled area only ever means "offline". Nothing is said by colour alone.
+- **Typefaces:** Fraunces for the logo, headings, titles and names on cards; Atkinson Hyperlegible for everything people write or press.
+- **Clash cards:** one card for each version, in its author's ink, with the name and the words. Cards overlap only over empty edges, never over words. Up to three short versions lie beside each other; more, or longer ones, lie below each other. This has to stay clear with 10 versions.
+- **Around a clash:** a strip says how many are open and goes to each. Chosen words glow for a moment. The glow ends at once if the same words clash again: a half typed answer must never be lost.
+- **Movement:** it never delays typing or moves the text for decoration, and `prefers-reduced-motion` turns it off.
+- **Opening page:** new visitors can settle a real clash, made with the app's own recorder, finder and signed picks. People who come back see their last 12 documents, in the order they opened them, without times. Signing out clears that list, and losing access to a document takes it off. A link to a document asks only for a name.
 
 ## 7. Start-up order
 

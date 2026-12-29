@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-# Offline-first collaborative editor
+# Variorum, an offline-first collaborative editor
 
 A website where up to 10 people edit one rich-text document, online or offline. Edits that fit together merge silently. When people changed the same words without seeing each other's change, everyone sees each version with its author, and only the document's owner and co-owners can pick one.
 
@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story on the demo page. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The demo is at `/demo`. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story on the demo page. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, clash cards and the opening page. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -68,6 +68,9 @@ From `reference/`:
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
 - A document has no stored title: `core/title.ts` takes the first line with words, for the bar and the browser tab. An open clash there shows every version.
 - Layout: the account menu is a `popover`, and Commits and History are `<details name="folder">`, of which one is open at a time. On small screens CSS alone turns them into a sheet at the bottom. Icons of the bar are CSS masks, so the buttons hold only text.
+- Clash cards (`web/clash-box.ts`) are widgets that must keep their input while versions come and go: `updateDOM` replaces only the cards. A decoration that touches an open clash and changes later draws its box again and loses a half typed answer, so the glow after a pick is taken off there.
+- `web/home.ts` is the opening page. Its example is a real editor, so `closeHome()` must run before the document's own editor is made. `web/recent.ts` is the list of recent documents.
+- An editor draws only the lines near the screen. A test that reads a long one has to scroll to it first.
 - `web/ledger.ts` is the demo's independent record of every edit. It must not rely on the notes it checks.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
 - The server and browser never exchange clash data.
