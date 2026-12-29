@@ -13,12 +13,26 @@ if (!deployed) await server.start()
 const site = deployed ?? server.site
 const browser = await launch()
 const picture = async (page: Page, name: string) => void (shots && (await page.locator('#story').screenshot({ path: `${shots}/${name}.png` })))
-/** The text of each window, without the clash boxes' buttons mattering: every window shows the same versions. */
-const texts = (page: Page) => page.locator('.person .cm-content').evaluateAll((all) => all.map((one) => {
-  const copy = one.cloneNode(true) as HTMLElement
-  for (const extra of copy.querySelectorAll('.own, .waiting')) extra.remove()
-  return copy.textContent
-}))
+/**
+ * The text of each window, without the clash boxes' buttons mattering: every window shows the same versions. An
+ * editor only draws the lines near the screen, so each window is brought there first, and again if the windows above
+ * it change their height.
+ */
+const texts = async (page: Page) => {
+  const all: (string | null)[] = []
+  for (const text of await page.locator('.person .cm-content').all()) {
+    all.push(await text.evaluate(async (one) => {
+      for (let frame = 0; frame < 5 || (frame < 200 && one.querySelector('.cm-gap')); frame++) {
+        one.scrollIntoView({ block: 'center', behavior: 'instant' })
+        await new Promise(requestAnimationFrame)
+      }
+      const copy = one.cloneNode(true) as HTMLElement
+      for (const extra of copy.querySelectorAll('.own, .waiting')) extra.remove()
+      return copy.textContent
+    }))
+  }
+  return all
+}
 const verdict = async (page: Page) => {
   await page.waitForSelector('#result:not([hidden])', { timeout: 40_000 })
   return page.locator('#verdict').innerText()

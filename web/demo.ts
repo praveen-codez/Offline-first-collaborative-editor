@@ -20,7 +20,11 @@ const sim = await Simulation.create()
 const switches = new Map<SimPerson, HTMLInputElement>()
 let sendTimer: ReturnType<typeof setTimeout> | undefined
 
-for (const person of sim.people) element('people').append(windowOf(person))
+for (const [i, person] of sim.people.entries()) {
+  const box = windowOf(person)
+  box.style.setProperty('--turn', `${i}`)
+  element('people').append(box)
+}
 showHistory(element<HTMLDetailsElement>('history'), element('history-list'), sim.people[0]!.doc, sim.people[0]!.policy)
 
 function windowOf(person: SimPerson): HTMLElement {
@@ -29,7 +33,7 @@ function windowOf(person: SimPerson): HTMLElement {
   const top = make('header')
   const heading = make('h2', inkOf(person.name), person.name)
   if (person.owner) heading.append(make('span', 'role', ' (owner)'))
-  const label = make('label', '', 'Online ')
+  const label = make('label')
   const toggle = document.createElement('input')
   toggle.type = 'checkbox'
   toggle.checked = true
@@ -37,7 +41,7 @@ function windowOf(person: SimPerson): HTMLElement {
   toggle.setAttribute('aria-label', `${person.name} is online`)
   toggle.addEventListener('change', () => setOnline(person, toggle.checked))
   switches.set(person, toggle)
-  label.append(toggle)
+  label.append(make('span', 'state', 'Online'), toggle)
   const page = make('div', 'page')
   top.append(heading, label)
   box.append(top, page)
@@ -70,7 +74,9 @@ function setOnline(person: SimPerson, online: boolean): void {
   sim.setOnline(person, online)
   const toggle = switches.get(person)!
   toggle.checked = online
-  toggle.closest('.person')!.classList.toggle('is-offline', !online)
+  const box = toggle.closest('.person')!
+  box.classList.toggle('is-offline', !online)
+  box.querySelector('.state')!.textContent = online ? 'Online' : 'Offline'
 }
 
 const hideResult = () => show('result', false) // it describes the documents as they were
@@ -97,6 +103,7 @@ async function edits(count: number): Promise<void> {
 }
 
 async function play(): Promise<void> {
+  element('controls').parentElement!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   for (const person of sim.people) if (!person.online) setOnline(person, true)
   setText('stage', 'Everyone is online and editing. Changes appear everywhere.')
   await edits(20)
@@ -125,6 +132,11 @@ async function verify(): Promise<void> {
     `${copies - 1} people and the server hold ${sameText ? 'exactly the same text' : 'different texts'}. ` +
       `This page kept its own list of ${edits} edits, ${typed} typed characters in all, and looked for each one in all ${copies} copies, including text deleted since.`,
   )
+  element('figures').replaceChildren(...[[edits, 'edits'], [typed, 'characters'], [copies, 'copies']].map(([number, of]) => {
+    const figure = make('div')
+    figure.append(make('dt', '', `${of}`), make('dd', '', `${number}`))
+    return figure
+  }))
   element('problems').replaceChildren(...[...new Set(problems)].slice(0, 10).map((problem) => make('li', '', problem)))
   element('result').classList.toggle('failed', !passed)
   show('result')
