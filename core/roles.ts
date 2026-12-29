@@ -1,5 +1,6 @@
 // Who may do what in a document, and the messages about it. The server decides; pages only show the result.
 import type { BranchId, BranchInfo } from './branches.ts'
+import type { RequestInfo } from './requests.ts'
 import type { Grant } from './doc.ts'
 
 /** Roles an owner can give. Without one, a person gets whatever the document's `access` says. */
@@ -36,7 +37,7 @@ export function roleOf(
   return ({ edit: 'editor', view: 'viewer', ask: 'waiting', invited: 'uninvited' } as const)[access]
 }
 
-// `look`, `accept`, `reject`, `seen`, `branch` and `update` are about the branch the page has open.
+// `look`, `accept`, `reject`, `seen`, `branch`, `update` and `request` are about the branch the page has open.
 
 /** What happened to changes the server did not accept from someone. */
 export type Review = 'pending' | 'accepted' | 'rejected' | 'too-big'
@@ -58,6 +59,8 @@ export interface RoomState {
   guests: boolean
   here: { connection: number; name: string; role: Role }[] // on the same branch
   branches: BranchInfo[]
+  requests: RequestInfo[] // merge requests, oldest first
+  protectedMain: boolean // only the owner and co-owners change main directly
   noBranch: boolean // the address names a branch that this document does not have
   people: PersonInfo[] // only for the owner and co-owners
   proposals: { id: string; name: string; size: number; branch: BranchId }[] // only for the owner and co-owners
@@ -78,12 +81,18 @@ export type Ask =
   | { ask: 'update' } // brings in what is new on the branch this one was copied from
   | { ask: 'fetch'; id: BranchId } // the whole text of a branch, to merge it into the open one
   | { ask: 'close'; id: BranchId; closed: boolean }
+  | { ask: 'protect'; on: boolean }
+  | { ask: 'request'; message: string } // to merge the branch this page has open
+  | { ask: 'withdraw'; n: number }
+  | { ask: 'decline'; n: number; reason: string }
+  | { ask: 'merged'; id: BranchId; close: boolean } // the server checks that it is so
 
 export type FromServer =
   | { state: RoomState }
   | { grant: Grant }
   | { branched: BranchId } // it is ready to open
   | { refused: 'name' | 'many' } // why there is no new or reopened branch
+  | { unmerged: BranchId } // it holds something that the branch it was merged into lacks, so it stays open
   | { updated: boolean } // false: there was nothing new
 
 const isText = (value: unknown, most = 1000): value is string => typeof value === 'string' && value.length <= most
@@ -91,7 +100,7 @@ const isText = (value: unknown, most = 1000): value is string => typeof value ==
 /** Reads what a page asks for. Null if it is not something a page may ask. */
 export function readAsk(data: Uint8Array): Ask | null {
   try {
-    const { ask, pub, sig, roomSig, id, role, email, access, guests, size, name, closed } = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>
+    const { ask, pub, sig, roomSig, id, role, email, access, guests, size, name, closed, on, message, n, reason, close } = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>
     const isRole = GIVEN_ROLES.includes(role as GivenRole)
     switch (ask) {
       case 'claim': return isText(pub) && isText(sig) && isText(roomSig) ? { ask, pub, sig, roomSig } : null
@@ -103,6 +112,11 @@ export function readAsk(data: Uint8Array): Ask | null {
       case 'accept': case 'reject': return isText(id) && typeof size === 'number' ? { ask, id, size } : null
       case 'seen': case 'update': return { ask }
       case 'branch': return isText(name) ? { ask, name } : null
+      case 'protect': return typeof on === 'boolean' ? { ask, on } : null
+      case 'request': return isText(message) ? { ask, message } : null
+      case 'withdraw': return typeof n === 'number' ? { ask, n } : null
+      case 'decline': return typeof n === 'number' && isText(reason) ? { ask, n, reason } : null
+      case 'merged': return isText(id) && typeof close === 'boolean' ? { ask, id, close } : null
       case 'close': return isText(id) && typeof closed === 'boolean' ? { ask, id, closed } : null
       default: return null
     }

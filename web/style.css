@@ -123,9 +123,9 @@ summary { cursor: pointer; padding: 0.4rem 0; }
   #tools { padding-block: 0; }
 }
 /* What this person may do, and offline changes waiting for the owner */
-#banner, #proposals section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: #e8eef6; border-left: 4px solid var(--text); border-radius: 0.2rem; }
-#banner p, #proposals section > p { flex: 1 1 22rem; }
-#proposals strong { color: var(--ink); }
+#banner, #proposals section, #requests section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: #e8eef6; border-left: 4px solid var(--text); border-radius: 0.2rem; }
+#banner p, #proposals section > p, #requests section > p { flex: 1 1 22rem; }
+#proposals strong, #requests strong { color: var(--ink); }
 .preview { flex-basis: 100%; }
 .preview ul { margin: 0 0 0.75rem; padding: 0; list-style: none; display: grid; gap: 0.5rem; max-height: 40vh; overflow-y: auto; }
 .preview li { overflow-wrap: anywhere; }
@@ -149,8 +149,11 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 #owner-email, .rows .details, #rules-note, #invite-result, #branch-start { color: var(--quiet); }
 #rules-note:empty, #invite-result:empty, #branch-result:empty, #your-role:empty { display: none; }
 .window select { min-height: 2.75rem; max-width: 100%; padding: 0.3rem 0.5rem; border: 1px solid var(--quiet); border-radius: 0.3rem; background: #fff; font: inherit; color: inherit; }
-#guests-row { display: flex; gap: 0.5rem; align-items: center; }
-#guests-row input { width: 1.25rem; height: 1.25rem; accent-color: var(--text); }
+#requests { overflow-wrap: anywhere; }
+#requests .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tick-row { display: flex; gap: 0.5rem; align-items: center; }
+.tick-row input { flex: none; }
+.tick-row input { width: 1.25rem; height: 1.25rem; accent-color: var(--text); }
 .window .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
 .window .fields input { flex: 1 1 14rem; min-width: 0; }
 .rows { width: 100%; margin: 0; padding: 0; list-style: none; }
@@ -245,8 +248,6 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 #merge-state { padding: 1rem 1.25rem; background: #e8eef6; }
 #merge-clashes .cm-editor { max-height: 45vh; }
 #merge-result { font-weight: 650; }
-#merge-close-row { display: flex; gap: 0.5rem; align-items: center; }
-#merge-close-row input { width: 1.25rem; height: 1.25rem; accent-color: var(--text); }
 .parts .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 #merge-note { color: var(--quiet); }
 

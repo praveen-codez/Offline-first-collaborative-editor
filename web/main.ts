@@ -21,6 +21,7 @@ import { backUp, createDocument, restore } from './owner.ts'
 import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
 import { editText, forgetUndo } from './rich.ts'
+import { requestsPanel } from './requests.ts'
 import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -117,6 +118,7 @@ async function start(author: string): Promise<void> {
     settled,
     merge: merging.start,
   })
+  const requests = requestsPanel({ here: branch, access, ask: askAfterSending, review: branches.review })
   const notes = messages({
     doc,
     docId,
@@ -152,6 +154,7 @@ async function start(author: string): Promise<void> {
     panel.update()
     commits.update()
     branches.update()
+    requests.update()
     notes.update()
     showStatus(status)
   }
@@ -169,6 +172,7 @@ async function start(author: string): Promise<void> {
     element('bar').dataset.status = now
     access.online = now === 'saving' || now === 'saved'
     branches.update()
+    requests.update()
   }
   const address = new URL(`/ws/${docId}${location.search}`, location.href)
   address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
