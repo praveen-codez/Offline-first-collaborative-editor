@@ -377,6 +377,8 @@ export function insertPieces(view: EditorView, pieces: Piece[], userEvent = 'inp
 /** Makes sure that undo takes back this step alone, not the typing before it. */
 const undoSteps = new WeakMap<EditorView, Y.UndoManager>()
 export const useUndo = (view: EditorView, undo: Y.UndoManager): void => void undoSteps.set(view, undo)
+/** After a pick: it is not part of undo, so an undo would otherwise take back something typed long before it. */
+export const forgetUndo = (view: EditorView): void => undoSteps.get(view)?.clear()
 function separately(view: EditorView, work: () => void): void {
   const undo = undoSteps.get(view)
   undo?.stopCapturing()

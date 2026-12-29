@@ -76,6 +76,17 @@ try {
   check('and keeps the version not picked', story.includes('6 (Asha)'), true)
   check('and is the same for everyone', await newest(ravi), story)
 
+  // A pick is not part of undo, and undo must not reach past it to what the owner typed before.
+  await owner.locator('.cm-content').focus()
+  await owner.keyboard.press('Control+z')
+  await owner.waitForTimeout(800)
+  check('undo right after a pick changes nothing', String(await Promise.all(everyone.map(textIn))), [before, before, before].join())
+  await typeAtEnd(owner, ' more')
+  await hasText(asha, `${before} more`)
+  await owner.keyboard.press('Control+z')
+  await allHave(before)
+  check('what is typed after a pick can still be undone', await textIn(asha), before)
+
   await disagree('X', 'Y')
   await allClash()
   await owner.fill('.clash input', 'their own words')

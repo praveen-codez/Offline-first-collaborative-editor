@@ -16,6 +16,7 @@ import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
+import { forgetUndo } from './rich.ts'
 import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
@@ -69,7 +70,7 @@ async function start(author: string): Promise<void> {
   })
   await access.load()
 
-  const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).catch(console.error)
+  const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
   const view = createEditor(element('editor'), doc, { onPick: null, presence, toolbar: true })
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
