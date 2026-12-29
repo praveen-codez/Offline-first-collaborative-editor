@@ -178,6 +178,12 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     return rivals.some((edit) => textIn(range, (i) => after(edit, i)) !== merged)
   }
 
+  /** Everyone here had written the same text, so there was nothing to choose, only an extra copy to remove. */
+  function isAgreed(pieces: Piece[]): boolean {
+    const range = wholeRange(pieces)
+    return new Set(editsToShow(pieces).map((edit) => textIn(range, (i) => after(edit, i)))).size === 1
+  }
+
   // Go through the edits, oldest first, and let each take over what its author had seen.
   const versions: Version[] = []
   for (const edit of edits) {
@@ -186,7 +192,7 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
       const hasDeletions = edit.deleted.some((i) => i >= range.a && i <= range.z)
       // If this was an open clash when the author edited it, only a settling note replaces everyone's
       // version. Anyone else replaces only their own.
-      const open = edit.settles ? [] : overlapping(replaced).filter((group) => isClash(group, (i) => before(edit, i)))
+      const open = edit.settles ? [] : overlapping(replaced).filter((group) => isClash(group, (i) => before(edit, i)) && !isAgreed(group))
       // Someone who could not see the box yet was still typing their own version.
       const next = open.length && !hasDeletions && !edit.unaware ? typedBeside(edit, place, open) : null
       if (next) {
@@ -353,14 +359,21 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
     return (i) => held.has(i)
   }
 
-  /** Whether an edit started a place afresh: it deleted someone else's text there, or found nothing there. */
+  /** Whether an edit started a place afresh: it deleted someone else's text or all of its author's own, or found nothing there. */
   function rewrote(area: Range, step: Edit): boolean {
     let empty = true
+    let deletedOwn = false
+    let keptOwn = false
     for (let i = area.a; i <= area.z; i++) {
-      if (chars[i]!.client !== step.client && chars[i]!.deletedBy.includes(step) && before(step, i)) return true
-      if (before(step, i)) empty = false
+      if (!before(step, i)) continue
+      empty = false
+      const deleted = chars[i]!.deletedBy.includes(step)
+      if (chars[i]!.client !== step.client) {
+        if (deleted) return true
+      } else if (deleted) deletedOwn = true
+      else keptOwn = true
     }
-    return empty
+    return empty || (deletedOwn && !keptOwn)
   }
 
   function findDuplicates(area: Range, rivals: OwnVersion[]): DeletedRun[] | null {
