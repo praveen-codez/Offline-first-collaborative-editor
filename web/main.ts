@@ -10,7 +10,7 @@ import { canRead, canSettle, type Ask } from '../core/roles.ts'
 import { titleOf, withVersions } from '../core/title.ts'
 import { Access } from './access.ts'
 import { branchesPanel } from './branches.ts'
-import { setClashes, setPicker, type OnPick } from './clash-box.ts'
+import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { commitsPanel } from './commits.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
@@ -95,8 +95,11 @@ async function start(author: string): Promise<void> {
       open = found
       showTitle()
       setText('clash-count', countText(found, !!access.signer))
+      show('clash-previous', found.filter((clash) => !clash.duplicates).length > 1)
     },
   })
+  element('clash-previous').addEventListener('click', () => goToClash(view, -1))
+  element('clash-next').addEventListener('click', () => goToClash(view, 1))
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
   const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, branches: () => access.branches, edit: (work) => editText(view, work) })
   if (owner) {

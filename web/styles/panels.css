@@ -13,8 +13,11 @@
 /* People and roles */
 
 .window { background: var(--sheet); box-shadow: var(--high); width: min(38rem, 100vw - 1.5rem); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid var(--line); border-radius: var(--round); color: var(--text); }
+/* Whole texts need more room than lists do. */
+#merge-window, #compare { width: min(46rem, 100vw - 1.5rem); }
+.window header button { flex: none; }
 .window::backdrop { background: var(--veil); }
-.window header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: var(--sheet); border-bottom: 1px solid var(--line); }
+.window header { position: sticky; top: 0; display: flex; gap: 0.75rem; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: var(--sheet); border-bottom: 1px solid var(--line); }
 #people-window h3 { margin: 0; font-size: 1rem; }
 #people-offline { padding: 1.25rem; }
 .parts { display: grid; }
@@ -103,14 +106,16 @@
 .choose { display: grid; gap: 0.6rem; padding: 1rem 1.25rem; background: var(--tint); }
 .choose label { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; }
 .changes { padding: 1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
-.changes ins { background: var(--added); text-decoration: none; border-bottom: 2px solid var(--good); }
+.changes :is(ins, del) { padding: 0.1rem 0.25rem; border-radius: var(--round-small); box-decoration-break: clone; }
+.changes ins { background: var(--added); text-decoration: none; box-shadow: inset 0 -2px 0 var(--good); }
 .changes del { background: var(--removed); }
 .changes mark { background: none; color: inherit; border-bottom: 2px dotted currentColor; }
 .changes .by { margin-right: 0.35em; font-size: 0.875em; color: var(--quiet); }
 .last-part { position: sticky; bottom: 0; display: grid; gap: 0.6rem; justify-items: start; padding: 1rem 1.25rem; background: var(--sheet); border-top: 1px solid var(--line); }
 #compare-result:empty, #merge-result:empty { display: none; }
 #merge-state { padding: 1rem 1.25rem; background: var(--tint); }
-#merge-clashes .cm-editor { max-height: 45vh; }
+#merge-clashes { border-bottom: 1px solid var(--line); }
+#merge-clashes .cm-editor { max-height: 52vh; border-radius: 0; }
 #merge-result { font-weight: 650; }
 .parts .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 #merge-note { color: var(--quiet); }
