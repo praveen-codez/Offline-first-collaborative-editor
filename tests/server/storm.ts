@@ -50,23 +50,27 @@ function wordOf(doc: Y.Doc, note: Note): number {
   return before.split(' ').length - 1
 }
 
-/** A connection with lag in both directions, that can also go silent without closing. */
+/** Does something after a random lag, but never before what is already waiting. Separate timers can overtake each other. */
+function inTurn(waiting: Promise<void>, work: () => void): Promise<void> {
+  const due = Date.now() + upTo(200)
+  return waiting.then(() => wait(Math.max(0, due - Date.now()))).then(work)
+}
+
+/** A connection with lag in both directions, that can also go silent without closing. Like a real one, it keeps messages in order. */
 class BadSocket extends WebSocket {
   silent = false
-  private sending = 0
-  private arriving = 0
+  private sending = Promise.resolve()
+  private arriving = Promise.resolve()
   private handler: ((event: MessageEvent<ArrayBuffer>) => void) | null = null
   constructor(address: string) {
     super(address)
     super.addEventListener('message', (event) => {
-      this.arriving = Math.max(Date.now() + upTo(200), this.arriving + 1)
-      setTimeout(() => !this.silent && this.handler?.(event as MessageEvent<ArrayBuffer>), this.arriving - Date.now())
+      this.arriving = inTurn(this.arriving, () => !this.silent && this.handler?.(event as MessageEvent<ArrayBuffer>))
     })
   }
   override set onmessage(handler: never) { this.handler = handler }
   override send(data: never): void {
-    this.sending = Math.max(Date.now() + upTo(200), this.sending + 1)
-    setTimeout(() => !this.silent && this.readyState === 1 && super.send(data), this.sending - Date.now())
+    this.sending = inTurn(this.sending, () => !this.silent && this.readyState === 1 && super.send(data))
   }
 }
 
