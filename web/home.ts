@@ -3,7 +3,7 @@
 import { MAIN, readPlace } from '../core/branches.ts'
 import { element, make, show } from './dom.ts'
 import { playHeadline } from './headline.ts'
-import { followPointer } from './motion.ts'
+import { followPointer, popAway, slideFrom } from './motion.ts'
 import type { RecentDocument, RecentDocuments } from './recent.ts'
 
 /** One story in two versions, which run down the strokes of the logo. */
@@ -48,10 +48,17 @@ function drawRecent(recent: RecentDocuments): void {
   show('recent', all.length > 0)
   element('recent-list').replaceChildren(...all.map((one, i) => {
     const row = rowOf(one, i ? `ink-${INKS[(i - 1) % INKS.length]}` : 'latest', () => {
+      const others = [...element('recent-list').children].filter((other) => other !== row) as HTMLElement[]
+      const at = [...element('recent-list').children].indexOf(row)
       recent.forget(one.place)
-      drawRecent(recent)
-      const left = element('recent-list').querySelectorAll('button')
-      ;(left[Math.min(i, left.length - 1)] ?? element('name')).focus()
+      popAway(row)
+      // The others keep their colours and slide into the gap. The first one is always the large folder.
+      slideFrom(others, () => {
+        row.remove()
+        if (others[0]) others[0].className = 'latest'
+        else drawRecent(recent)
+      })
+      ;(others[Math.min(at, others.length - 1)]?.querySelector('button') ?? element('name')).focus({ preventScroll: true })
     })
     row.style.setProperty('--turn', `${i}`)
     return row
