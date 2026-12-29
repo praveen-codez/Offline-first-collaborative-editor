@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, clash cards, the opening page and the tour. Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, clash cards, the opening page and the tour, and for Review (`SPEC.md` 6.14). Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -34,6 +34,7 @@ From the root:
 - `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:requests`: merge requests and Protect main, against the server and then in browsers.
 - `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
+- `npm run test:review`: the owner's Review in browsers: marks, keeping, undoing, messages to editors. A folder as argument to `tests/browser/review.ts` saves screenshots.
 - `npm run test:look`: both themes on a computer and a phone, and whether all text can be read. A folder as argument to `tests/browser/look.ts` saves screenshots of every screen.
 - `npm run test:demo`: the tour's ten people, their "nothing lost" check, the branch story, and opening it offline. `node tests/browser/demo.ts - <folder>` saves screenshots.
 - `npm run test:update`: how open pages move to a new version of the app.
@@ -62,6 +63,7 @@ From `reference/`:
 - The branch graph is worked out from the commits in the open document (`core/graph.ts`) and drawn beside the commit list (`web/graph.ts`). `web/branch-story.ts` is a lesson of the tour; it must keep using the app's own `MergePreview` and `Recorder`.
 - "Protect main" is one check in `mayEdit` of `server/room.ts`. Refused edits to main become a proposal, like those of someone who lost access. A branch is marked merged only after the server has checked that its parent holds everything on it.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
+- Review (`core/review.ts`, `web/review.ts`) is worked out from the text, its notes and what this device has kept in `reviewed:<place>`. It has to leave out exactly the characters of open clashes (`charactersOf`), or a change could be in neither place. `web/marks.ts` draws in the text only while the folder is open, as most browser tests read the text from the page.
 - `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users and sessions, and the Worker tells a room who is connecting.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
 - Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.

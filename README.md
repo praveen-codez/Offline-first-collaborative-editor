@@ -18,6 +18,7 @@ A variorum is an edition that prints every version of a text beside the name of 
 - After reconnecting, edits that fit together merge by themselves.
 - If people changed the same words without seeing each other's change, and at least one of them was offline, everyone sees each version on a card in its author's colour, with the name. Nobody's version is silently dropped.
 - Only the document's owner and co-owners can choose a version, or type a new one.
+- **Review**, for the owner and co-owners: what everyone added (green) and removed (red) since they last looked, to keep or to undo. People are told when a change of theirs is undone.
 - The history lists every edit, including deleted text and versions that were not chosen.
 - The opening page lists the documents you opened last. Only your browser keeps that list, and signing out clears it.
 - A light and a dark theme, on computers and phones. It follows the device until you choose.
@@ -72,6 +73,7 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 | `npm run check` | Type check |
 | `npm run test:access` | Sign-in and roles, against the server itself |
 | `npm run test:demo` | The tour's ten people and branch lesson in a real browser |
+| `npm run test:review` | Review in browsers: marks, keeping, undoing and the messages to editors |
 | `npm run test:look` | Both themes on a computer and a phone, and whether all text can be read |
 | `npm run test:merge` | Merging a branch in real browsers |
 | `npm run backup` | Runs the last build on a laptop with no internet |
