@@ -16,7 +16,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
-- Features like git's: commits, comparing and restoring (section 6.8). Branches, merging and merge requests follow, one milestone at a time. *(added 29 December 2026)*
+- Features like git's: commits, comparing and restoring (section 6.8), and branches (section 6.9). Merging into main and merge requests follow, one milestone at a time. *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
@@ -38,6 +38,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Ownership proven by a signing key, linked to an account | Default | Any device can still check a pick offline, and the owner's other devices need no key file |
 | Accounts in one Durable Object | Default | No extra database service |
 | Git's features on top of Yjs, not git's own storage | Decided | Git merges by line and needs someone to run the merge; live typing and automatic offline merging have to stay |
+| Two edits on different branches can clash even if both were made online | Decided | Nobody sees what is typed on another branch, so without this a merge would mix words silently |
 | Text from someone who lost access goes to the owner | Decided | Nothing disappears silently, and nothing gets in without permission |
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
@@ -51,6 +52,7 @@ core/        pure logic, shared by the app, demo and tests
   doc.ts       createDoc, textOf, notesOf, noteKey, typedText
   recorder.ts  Recorder: closeNote, recover, pick
   history.ts   historyOf: every edit, in order, with typed and removed text
+  branches.ts  branch IDs, names and addresses
   commits.ts   commits, comparing two of them, and restoring one
   clashes.ts   findClashes(doc, canSettle)
   policy.ts    OwnerPolicy: who may close a clash
@@ -70,7 +72,7 @@ web/
   presence.ts  sends and receives presence
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
-  history.ts   history view; commits.ts the Commits panel and the Compare window
+  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   demo.ts      demo page: 10 windows, one per simulated person
@@ -80,7 +82,8 @@ web/
   main.ts      start-up order (section 7)
 server/
   worker.ts    the Worker entry
-  room.ts      Room Durable Object: one document
+  room.ts      Room Durable Object: one document with all its branches
+  text.ts      the stored text of one branch; branches.ts the list of branches
   access.ts    that document's people, roles and rules
   accounts.ts  Accounts Durable Object: users and sessions
   sign-in.ts   Google sign-in, guests, cookies
@@ -117,7 +120,7 @@ One `Y.Doc` per document:
   Formatting is stored as attributes on the characters. What a whole line looks like (heading, list, alignment) is on its line break, so the last line is always plain. A picture is one U+FFFC character with its data in attributes.
 - `getMap('notes')`: key `"<client>:<n>"`, value `Note`. Notes are added and never changed or deleted.
 - `getMap('meta')`: key `owner`, value `{pub, name}`, written by the owner's page. It counts only if `pub` hashes to the document ID. It tells others who can settle clashes; it grants nothing.
-- `getMap('commits')`: key `"<client>:<clock>"`, value `{message, author, kind, parents, snapshot}` (section 6.8). Added and never changed. Unlike notes, they are optional: text without a commit is still safe.
+- `getMap('commits')`: key `"<client>:<clock>"`, value `{message, author, branch?, kind, parents, snapshot}` (section 6.8). Added and never changed. Unlike notes, they are optional: text without a commit is still safe.
 
 ```ts
 interface Note {
@@ -130,6 +133,7 @@ interface Note {
   sv: Record<string, number>        // Yjs state vector when the note opened
   dels: [client: number, clock: number, length: number][]
   online: boolean                   // connected when the note opened
+  branch?: string                   // the branch it was made on; absent on main
   unaware?: true                    // others' changes had arrived, but the page had not shown their clashes yet
   pub?: string                      // picks only: public key of the owner, or of a device with a grant, base64 SPKI
   sig?: string                      // picks only: base64 signature
@@ -158,11 +162,11 @@ interface Clash {
 **Example.** The line came from client 1. Asha, client 22, offline, changes "5" to "6":
 `{author:"Asha", client:22, n:0, seen:{}, from:0, to:1, sv:{"1":17}, dels:[[1,10,1]], online:false}`
 
-**Owner key:** ECDSA P-256 through Web Crypto. The document ID is the first 16 bytes of SHA-256 of the public key, as 32 hex characters. The signature covers every note field and the picked text, in the fixed order in `reference/core/owner.mjs`.
+**Owner key:** ECDSA P-256 through Web Crypto. The document ID is the first 16 bytes of SHA-256 of the public key, as 32 hex characters. The signature covers every note field and the picked text, in the fixed order in `reference/core/owner.mjs`. `branch` comes last, and only if the note has one, so older signatures stay valid.
 
 **Chain for co-owners, and for the owner's other devices:** document ID → owner key → room key → device key → pick. Each arrow is a hash or a signature inside the note, so every device can check it offline.
 
-**Browser storage**
+**Browser storage.** For a branch, `<docId>/<branchId>` takes the place of `<docId>` in the first two rows and in the lock's name.
 
 | Where | What |
 |---|---|
@@ -186,7 +190,7 @@ interface Clash {
 Two versions clash when all of these are true:
 1. They touch the same word, or their edits touch or overlap.
 2. Neither author had seen the other's note.
-3. At least one of them was made offline.
+3. At least one of them was made offline, or they were made on different branches.
 4. The merged text differs from at least one version.
 
 Then:
@@ -210,7 +214,7 @@ Then:
 | Late offline version after a pick | New clash: the pick against the late version |
 | Owner picks differently on two offline devices | New clash between the picks |
 | Fake or altered pick | Counts as one more version; the clash stays open |
-| Everyone online | No clash box |
+| Everyone online, on the same branch | No clash box |
 | Two people make exactly the same change | Shown once, with no choice to make. The owner's page removes the extra copy |
 | New text typed right beside an open clash | Stays out of the clash, unless the author's page had not shown the clash yet (`unaware`). Then it continues their version |
 
@@ -255,7 +259,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 
 ### 6.5 Room
 - Use the WebSocket Hibernation API. Memory is lost when the room sleeps, so the constructor rebuilds the document from SQLite.
-- Tables: `changes(id, data)` and `snapshot(part, data)`. After 500 changes, merge them into a snapshot in one storage transaction.
+- Tables: `changes(id, data)` and `snapshot(part, data)` for main. Branches have `branch_changes` and `branch_snapshot`, with a `branch` column. They are separate so that documents made before branches need no conversion. After 500 changes, merge them into a snapshot in one storage transaction.
 - Refuse text frames, frames over 16 MB, and changes that cannot be decoded. Cloudflare's own limit is 32 MiB. A change over 1 MB does not fit in one SQLite row, so it is stored by writing a new snapshot.
 - Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
 - Declare the class under `new_sqlite_classes` in the Wrangler migration.
@@ -299,6 +303,16 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Restoring** is an ordinary edit with a note: it deletes what was not there and types what is missing. Nothing is erased, it can be undone, and it can clash with someone's offline change like any other edit. It starts from the comparison, so people see what will change. Uncommitted work is committed first. It is refused while a clash is open, as it would change locked words.
 - Commits come from other people, so damaged ones are ignored.
 
+### 6.9 Branches
+- A branch is a document of its own that starts as a full copy of another one: text, notes and commits. People on it type together live, exactly as on main. The address is `#<docId>/<branchId>`, and `/ws/<docId>?branch=<branchId>` for the server. Main has no ID, so old links stay the same.
+- One room holds all branches, so people, roles and rules are shared. Changes, cursors and "who is here" go only to people on the same branch. A branch's text is in the room's memory only while somebody has it open.
+- Whoever may edit may start a branch and update one from the branch it was copied from. **The server makes the copy**, as the text can hold a co-owner's picks, which an editor may not send. It copies and decides nothing: the clash finder on every device marks words that both sides changed, and the owner or a co-owner picks as usual.
+- Whoever made a branch, the owner and co-owners can close it and open it again. A closed branch is read-only on the page and out of the list. Nothing is deleted. The server still takes text that somebody typed on it while offline, so that nothing is lost.
+- At most 20 branches are open and 100 stored. Open branches have different names.
+- Refused changes (section 6.7) belong to the branch they were made on, and are looked at and decided there. A decision that waits on one branch does not stop that person on another.
+- Starting, updating and closing need internet. Everything else works offline on a branch that the device has opened before. One that it has not opened shows a message and cannot be typed in, as it would look like an empty document.
+- Each branch has its own storage and lock on the device. Changing branch loads the page again, which gives a new client ID (rule 7 in section 4).
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -328,6 +342,9 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Frequent remote changes close notes often, so notes add up. 1,000 notes on 10,000 words took 271 KB, and the finder took 0.13 seconds.
 
 - A commit's message and author are not verified, like the names in history.
+
+- Each branch is a full copy, so documents with many pictures use more storage for each one.
+- Merging a branch into main is the next milestone. Until then text can only go from main to a branch.
 
 ## 9. Milestones
 

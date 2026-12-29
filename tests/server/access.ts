@@ -77,7 +77,7 @@ function join(browser: Browser | null, docId: string, name: string, doc = create
     onProposal: (change) => (got.proposal = change),
     onServer: (message: FromServer) => {
       if ('grant' in message) got.grant = message.grant
-      else {
+      else if ('state' in message) {
         got.state = message.state
         sync.setHeld(!['owner', 'coowner', 'editor', 'viewer'].includes(message.state.you.role))
       }

@@ -49,9 +49,9 @@ export class Session {
     this.keep(await call('sign-out', {}))
   }
 
-  /** Where to go to sign in, and then come back to a document. */
-  signInLink(docId: string | null): string {
-    return `/auth/google?${new URLSearchParams({ ...(docId && { to: docId }), ...(deviceName && { device: deviceName }) })}`
+  /** Where to go to sign in, and then come back to a document or branch. */
+  signInLink(place: string | null): string {
+    return `/auth/google?${new URLSearchParams({ ...(place && { to: place }), ...(deviceName && { device: deviceName }) })}`
   }
 
   private keep(account: Account): void {

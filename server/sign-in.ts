@@ -1,5 +1,6 @@
 // Cookies, guests, and signing in with Google (OpenID Connect, authorization code flow with PKCE).
 // https://developers.google.com/identity/openid-connect/openid-connect
+import { readPlace } from '../core/branches.ts'
 import type { User } from '../core/roles.ts'
 import { randomToken, SESSION_DAYS, sha256, toBase64Url } from './accounts.ts'
 import type { Env } from './worker.ts'
@@ -13,7 +14,7 @@ interface Flow {
   state: string // proves that this browser asked to sign in
   nonce: string // ties Google's answer to this attempt
   verifier: string // proves to Google that we are the one who asked
-  to: string // the document to return to
+  to: string // the document, and maybe branch, to return to
 }
 
 export const googleReady = (env: Env): boolean => !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET
@@ -58,7 +59,7 @@ export async function startSignIn(request: Request, env: Env): Promise<Response>
   if (!googleReady(env)) return new Response('Google sign-in is not set up', { status: 404 })
   const url = new URL(request.url)
   const to = url.searchParams.get('to') ?? ''
-  const flow: Flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), to: /^[0-9a-f]{32}$/.test(to) ? to : '' }
+  const flow: Flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), to: readPlace(to) ? to : '' }
   const google = new URL(env.GOOGLE_AUTH_URL ?? 'https://accounts.google.com/o/oauth2/v2/auth')
   google.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID!,

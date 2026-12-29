@@ -17,7 +17,7 @@
     "deploy": "npm run check && npm test && vite build && wrangler deploy",
     "test:offline": "vite build && node tests/browser/offline.ts",
     "test:deployed": "node tests/browser/deployed.ts https://offline-editor.praveencodez.workers.dev/ && node tests/browser/clash.ts https://offline-editor.praveencodez.workers.dev/",
-    "test:clashes": "node tests/clashes/rounds.ts 40 1 && node tests/clashes/fuzz.ts 60 1 && node tests/clashes/speed.ts",
+    "test:clashes": "node tests/clashes/rounds.ts 40 1 && node tests/clashes/fuzz.ts 60 1 && node tests/clashes/rounds.ts 20 2 branches && node tests/clashes/fuzz.ts 40 2 branches && node tests/clashes/speed.ts",
     "test:clash": "vite build && node tests/browser/clash.ts",
     "test:rich": "vite build && node tests/browser/rich.ts",
     "test:update": "vite build && node tests/browser/update.ts",
@@ -26,6 +26,7 @@
     "test:pick": "vite build && node tests/browser/pick.ts",
     "test:access": "vite build && node tests/server/access.ts",
     "test:people": "vite build && node tests/browser/people.ts",
+    "test:branches": "vite build && node tests/server/branches.ts && node tests/browser/branches.ts",
     "test:commits": "vite build && node tests/browser/commits.ts"
   },
   "dependencies": {

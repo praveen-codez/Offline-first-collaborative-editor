@@ -64,6 +64,7 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 #people { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
 #people li { padding: 0.15rem 0.6rem; border-radius: 0.3rem; background: #fff; color: var(--ink); font-weight: 650; }
 #bar button { background: transparent; border-color: currentColor; }
+#branches-open { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bar button:hover { background: rgb(255 255 255 / 0.15); }
 #bar[data-status='offline'] { background: var(--offline); color: var(--text); }
 
@@ -110,6 +111,17 @@ summary { cursor: pointer; padding: 0.4rem 0; }
   #tools button { min-width: 2.75rem; min-height: 2.75rem; }
   #tools select { min-height: 2.75rem; }
 }
+@media (max-width: 40rem) {
+  /* One row for the status and buttons, and a thin one for people only while somebody else is here. */
+  #bar { gap: 0.3rem; padding: 0.3rem 0.6rem; font-size: 0.875rem; }
+  #bar #status { flex: 1 1 4rem; line-height: 1.2; }
+  #bar button { min-height: 2.75rem; padding: 0.2rem 0.5rem; }
+  #branches-open { max-width: 8.5rem; }
+  #bar #people { order: 1; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #bar #people:empty { display: none; }
+  #bar #people li { flex: none; padding: 0 0.4rem; }
+  #tools { padding-block: 0; }
+}
 /* What this person may do, and offline changes waiting for the owner */
 #banner, #proposals section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: #e8eef6; border-left: 4px solid var(--text); border-radius: 0.2rem; }
 #banner p, #proposals section > p { flex: 1 1 22rem; }
@@ -129,23 +141,23 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 .window header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: var(--sheet); border-bottom: 1px solid var(--line); }
 #people-window h3 { margin: 0; font-size: 1rem; }
 #people-offline { padding: 1.25rem; }
-#people-online { display: grid; }
-#people-online > * { display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem; justify-items: start; }
-#people-online > * + * { border-top: 1px solid var(--line); }
+.parts { display: grid; }
+.parts > * { display: grid; gap: 0.6rem; padding: 1.1rem 1.25rem; justify-items: start; }
+.parts > * + * { border-top: 1px solid var(--line); }
 .owner-card { background: #e8eef6; }
-#owner-name, #everyone strong { color: var(--ink, inherit); }
-#owner-email, #everyone .details, #rules-note, #invite-result { color: var(--quiet); }
-#rules-note:empty, #invite-result:empty, #your-role:empty { display: none; }
+#owner-name, .rows strong { color: var(--ink, inherit); }
+#owner-email, .rows .details, #rules-note, #invite-result, #branch-start { color: var(--quiet); }
+#rules-note:empty, #invite-result:empty, #branch-result:empty, #your-role:empty { display: none; }
 .window select { min-height: 2.75rem; max-width: 100%; padding: 0.3rem 0.5rem; border: 1px solid var(--quiet); border-radius: 0.3rem; background: #fff; font: inherit; color: inherit; }
 #guests-row { display: flex; gap: 0.5rem; align-items: center; }
 #guests-row input { width: 1.25rem; height: 1.25rem; accent-color: var(--text); }
-#invite .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
-#invite input { flex: 1 1 14rem; min-width: 0; }
-#everyone { width: 100%; margin: 0; padding: 0; list-style: none; }
-#everyone li { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: center; padding: 0.55rem 0; }
-#everyone li + li { border-top: 1px solid var(--line); }
-#everyone .about { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
-#everyone .details { font-size: 0.9rem; }
+.window .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
+.window .fields input { flex: 1 1 14rem; min-width: 0; }
+.rows { width: 100%; margin: 0; padding: 0; list-style: none; }
+.rows li { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: center; padding: 0.55rem 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows .about { flex: 1 1 12rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.rows .details { font-size: 0.9rem; }
 
 #count { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--quiet); }
 .print-frame { position: fixed; width: 0; height: 0; border: 0; }

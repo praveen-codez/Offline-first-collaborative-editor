@@ -1,12 +1,14 @@
 // Random edits anywhere in real sentences. Every device must agree, the owner must be able to clear every clash,
 // and no text inside a clash may be missing from all of its versions.
-// Usage: node tests/clashes/fuzz.ts [runs] [seed]
+// Usage: node tests/clashes/fuzz.ts [runs] [seed] [branches]. With "branches", whoever would be offline is online on one
+// of three branches instead, and everyone else is on main.
 import { textOf } from '../../core/doc.ts'
 import { createOwnerKey } from '../../core/owner.ts'
 import { Person, randomFrom, swap } from './person.ts'
 
 const RUNS = Number(process.argv[2] ?? 100)
 const SEED = Number(process.argv[3] ?? 1)
+const BRANCHES = process.argv[4] === 'branches'
 const TYPED = ['x', 'new ', ' ', '\n', 'two words', 'é']
 const key = await createOwnerKey()
 const count = { clashes: 0, differ: 0, badRange: 0, stuck: 0, unowned: 0 }
@@ -24,9 +26,10 @@ for (let run = 0; run < RUNS; run++) {
   const upTo = (n: number) => Math.floor(random() * n)
   const owner = new Person('A', key.docId)
   textOf(owner.doc).insert(0, 'There are 5 boats in the harbour.\nTwo of them leave today.\n\nThe rest stay.')
-  const people = [owner, ...[...'BCDEFGHIJ'].map((name) => new Person(name, key.docId, owner.send()))]
+  const people = [owner, ...[...'BCDEFGHIJ'].map((name, i) => new Person(name, key.docId, owner.send(), BRANCHES, BRANCHES && (run % 2 === 0 || i % 2 === 0) ? `b${i % 3}` : ''))]
   // In every second run, half of the people are online.
-  if (run % 2) people.forEach((person, i) => (person.online = i % 2 === 0))
+  if (BRANCHES) owner.online = true
+  else if (run % 2) people.forEach((person, i) => (person.online = i % 2 === 0))
 
   for (let step = 0; step < 60; step++) {
     const person = people[upTo(10)]!

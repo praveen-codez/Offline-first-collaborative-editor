@@ -15,6 +15,7 @@ export const LONGEST_MESSAGE = 200
 interface StoredCommit {
   message: string
   author: string // display name, not verified
+  branch?: string // the branch it was made on; absent on main
   kind: CommitKind
   parents: string[] // two after people committed without seeing each other's commit
   snapshot: Uint8Array
@@ -52,12 +53,13 @@ export function commitsOf(doc: Y.Doc): Commit[] {
 
 /** Commits come from other people, so everything in them is checked. */
 function readCommit(id: string, stored: Partial<StoredCommit> | null): Commit | null {
-  const { message, author, kind, parents, snapshot } = stored ?? {}
+  const { message, author, branch, kind, parents, snapshot } = stored ?? {}
   if (typeof message !== 'string' || typeof author !== 'string' || !KINDS.includes(kind)) return null
+  if (branch !== undefined && typeof branch !== 'string') return null
   if (!Array.isArray(parents) || !(snapshot instanceof Uint8Array)) return null
   try {
     const moment = Y.decodeSnapshot(snapshot)
-    return { id, message: message.slice(0, LONGEST_MESSAGE), author, kind: kind!, parents: parents.filter((parent) => typeof parent === 'string'), moment }
+    return { id, message: message.slice(0, LONGEST_MESSAGE), author, ...(branch && { branch }), kind: kind!, parents: parents.filter((parent) => typeof parent === 'string'), moment }
   } catch {
     return null
   }
@@ -78,10 +80,10 @@ export function hasUncommitted(doc: Y.Doc): boolean {
 
 export function addCommit(recorder: Recorder, message: string, kind: CommitKind = 'commit'): string {
   recorder.closeNote() // the commit must come after the note for everything in it
-  const { doc, author } = recorder
+  const { doc, author, branch } = recorder
   const id = `${doc.clientID}:${Y.getState(doc.store, doc.clientID)}`
   const parents = newest(commitsOf(doc)).map((commit) => commit.id)
-  const stored: StoredCommit = { message: message.slice(0, LONGEST_MESSAGE), author, kind, parents, snapshot: Y.encodeSnapshot(Y.snapshot(doc)) }
+  const stored: StoredCommit = { message: message.slice(0, LONGEST_MESSAGE), author, ...(branch && { branch }), kind, parents, snapshot: Y.encodeSnapshot(Y.snapshot(doc)) }
   doc.transact(() => storedIn(doc).set(id, stored), NOTE) // it is not an edit, so the recorder must not note it
   return id
 }

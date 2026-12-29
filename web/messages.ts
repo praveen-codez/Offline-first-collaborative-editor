@@ -1,6 +1,7 @@
 // The messages above the text: why someone cannot type, what became of their offline changes, and for the owner,
 // offline changes that wait for a decision.
 import type * as Y from 'yjs'
+import { MAIN, branchName, placeOf, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
 import { PICTURE } from '../core/format.ts'
 import { readProposal } from '../core/proposal.ts'
@@ -11,6 +12,8 @@ import { describeEdit } from './history.ts'
 
 export interface MessageOptions {
   doc: Y.Doc
+  docId: string
+  branch: BranchId
   access: Access
   ask: (ask: Ask) => void
   /** Deletes this device's copy, and opens the document again as the server has it. */
@@ -19,7 +22,7 @@ export interface MessageOptions {
   signInLink: () => string | null
 }
 
-export function messages({ doc, access, ask, startAgain, signInLink }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
+export function messages({ doc, docId, branch, access, ask, startAgain, signInLink }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
   let shown = ''
   let looking: { id: string; size: number } | null = null
 
@@ -28,6 +31,13 @@ export function messages({ doc, access, ask, startAgain, signInLink }: MessageOp
     made.setAttribute('type', 'button')
     made.addEventListener('click', act)
     return made
+  }
+  const linkTo = (place: BranchId) => {
+    const link = document.createElement('a')
+    link.className = 'button'
+    link.textContent = `Go to ${branchName(access.branches, place)}`
+    link.href = `#${placeOf(docId, place)}`
+    return link
   }
   const copyText = () => {
     const made = button('Copy my text', () => {
@@ -45,7 +55,7 @@ export function messages({ doc, access, ask, startAgain, signInLink }: MessageOp
     const review = state?.you.review ?? null
     const link = signInLink()
     // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
-    const now = JSON.stringify([role, owner, review, link])
+    const now = JSON.stringify([role, owner, review, link, access.missing, access.isClosed])
     if (now !== shown) {
       shown = now
       const [text, ...actions] = describe()
@@ -56,6 +66,8 @@ export function messages({ doc, access, ask, startAgain, signInLink }: MessageOp
 
     function describe(): [string, ...HTMLElement[]] {
       const leave = button(access.mayRead ? 'Go back to the shared version' : 'Remove this copy', () => void startAgain())
+      if (access.missing === 'gone') return ['This document has no such branch. The link may be incomplete.', linkTo(MAIN)]
+      if (access.missing) return ['Getting this branch. It has not been opened on this device before, so that needs internet.', linkTo(MAIN)]
       if (review === 'pending') return [`You changed this document after your access to it changed. ${owner} has been sent those changes, and will accept or reject them. Until then you can read and copy, but not type.`, copyText()]
       if (review === 'rejected') return [`${owner} did not accept the changes you made after your access changed. They are only on this device now. Copy what you want to keep.`, copyText(), leave]
       if (review === 'too-big') return ['The changes you made after your access changed are too big to send to the owner. They are only on this device. Copy what you want to keep.', copyText(), leave]
@@ -70,6 +82,7 @@ export function messages({ doc, access, ask, startAgain, signInLink }: MessageOp
       if (role === 'uninvited') return [`Only people invited by ${owner} can open this document.${link ? ' If you were invited, sign in with that email address.' : ''}`, ...maybeSignIn]
       if (role === 'guest-refused') return [`${owner} asks everyone to sign in before opening this document.`, ...maybeSignIn]
       if (role === 'blocked') return [`${owner} has removed your access to this document. Text that was on this device already stays here.`]
+      if (access.isClosed) return ['This branch is closed. You can read it, but not change it. The owner, or whoever made it, can open it again under "Branch".']
       return ['']
     }
   }
@@ -78,15 +91,20 @@ export function messages({ doc, access, ask, startAgain, signInLink }: MessageOp
   function showProposals(): void {
     const box = element('proposals')
     const waiting = access.state?.proposals ?? []
-    const now = JSON.stringify(waiting)
+    const now = JSON.stringify([waiting, access.branches.map(({ name }) => name)])
     if (box.dataset.shown === now) return
     box.dataset.shown = now
     looking = null
     box.replaceChildren(
-      ...waiting.map(({ id, name, size }) => {
+      ...waiting.map(({ id, name, size, branch: where }) => {
         const item = make('section')
         const line = make('p')
         line.append(make('strong', inkOf(name), name), ' changed this document after losing the right to edit it, probably while offline.')
+        if (where !== branch) {
+          line.append(` It was on ${branchName(access.branches, where)}, so decide about it there.`)
+          item.append(line, linkTo(where))
+          return item
+        }
         const look = button('Look at the changes', () => {
           box.querySelectorAll('.preview').forEach((preview) => preview.remove())
           item.append(make('div', 'preview', 'Loading...'))

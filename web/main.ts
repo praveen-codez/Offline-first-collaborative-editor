@@ -1,12 +1,14 @@
 // Start-up. The order matters: a wrong order loses notes or creates false clashes.
 import type * as Y from 'yjs'
+import { branchName, MAIN, placeOf, readPlace } from '../core/branches.ts'
 import type { Clash } from '../core/clashes.ts'
-import { createDoc, metaOf, textOf } from '../core/doc.ts'
+import { createDoc, metaOf, notesOf, textOf } from '../core/doc.ts'
 import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
 import { canRead, canSettle } from '../core/roles.ts'
 import { Access } from './access.ts'
+import { branchesPanel } from './branches.ts'
 import { setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { commitsPanel } from './commits.ts'
@@ -32,27 +34,27 @@ function notice(text: string): void {
   show('notice')
 }
 
-/** The document ID is in the link after "#". */
-function linkedDocument(): string | null {
-  const id = location.hash.slice(1)
-  return /^[0-9a-f]{32}$/.test(id) ? id : null
-}
+/** The document, and maybe a branch, is in the link after "#". */
+const linkedPlace = () => readPlace(location.hash.slice(1))
 
 async function start(author: string): Promise<void> {
   show('join', false)
-  let docId = linkedDocument()
-  if (!docId) {
-    docId = await createDocument()
-    history.replaceState(null, '', `#${docId}`)
+  let linked = linkedPlace()
+  if (!linked) {
+    linked = { docId: await createDocument(), branch: MAIN }
+    history.replaceState(null, '', `#${linked.docId}`)
   }
-  if (!(await claimDocument(docId))) return notice('Already open in another tab. Close that tab, then try again.')
+  const { docId, branch } = linked
+  // Every branch has its own copy, unfinished note and lock on this device.
+  const place = placeOf(docId, branch)
+  if (!(await claimDocument(place))) return notice('Already open in another tab. Close that tab, then try again.')
 
   const doc = createDoc()
-  const stored = await keepOnDevice(docId, doc)
+  const stored = await keepOnDevice(place, doc)
   if (!stored) notice('This browser cannot save the document. Text typed offline is lost if you close this page.')
-  localStore.setItem(LAST, docId)
+  localStore.setItem(LAST, place)
 
-  const recorder = new Recorder(doc, { author, docId, storage: localStore })
+  const recorder = new Recorder(doc, { author, docId, branch, storage: localStore })
   recorder.recover()
   const owner = (await ownerKeys.get(docId).catch(() => undefined)) ?? null
 
@@ -63,8 +65,9 @@ async function start(author: string): Promise<void> {
   presence.watch(() => showPeople(presence))
   const access = new Access({
     docId,
+    branch,
     ownerKey: owner,
-    opened: textOf(doc).length > 0,
+    opened: textOf(doc).length > 0 || (branch !== MAIN && notesOf(doc).size > 0),
     ask: (ask) => sync.ask(ask),
     mayClaim: () => !(session.account.google && session.account.user?.guest !== false),
     onChange: () => applyAccess(),
@@ -85,7 +88,7 @@ async function start(author: string): Promise<void> {
     },
   })
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
-  const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, edit: (work) => editText(view, work) })
+  const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, branchName: (id) => branchName(access.branches, id), edit: (work) => editText(view, work) })
   if (owner) {
     announceOwner(doc, owner, author, NOTE)
     offerBackup(owner)
@@ -95,11 +98,28 @@ async function start(author: string): Promise<void> {
   metaOf(doc).observe(describe)
 
   const panel = peoplePanel(access, (ask) => sync.ask(ask), () => session.account.google)
+  /** Waits a moment for the server to have everything typed so far. It stays on this device either way. */
+  const settled = async () => {
+    sync.flush()
+    for (let tries = 0; status === 'saving' && tries < 30; tries++) await new Promise((r) => setTimeout(r, 100))
+  }
+  const branches = branchesPanel({
+    docId,
+    here: branch,
+    access,
+    ask: (ask) => {
+      sync.flush()
+      sync.ask(ask)
+    },
+    settled,
+  })
   const notes = messages({
     doc,
+    docId,
+    branch,
     access,
     ask: (ask) => sync.ask(ask),
-    signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.signInLink(docId) : null),
+    signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.signInLink(place) : null),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
       sync.ask({ ask: 'seen' })
@@ -118,21 +138,22 @@ async function start(author: string): Promise<void> {
     }
     if (access.state) {
       presence.names = new Map(access.state.here.map(({ connection, name }) => [connection, name]))
-      sync.setHeld(!canRead(access.state.you.role))
+      sync.setHeld(!canRead(access.state.you.role) || access.state.noBranch)
       void renewSession(access.state.you.id)
     }
     // Text already on this device stays readable, but an empty page would look like an empty document.
-    const readable = access.mayRead || textOf(doc).length > 0
+    const readable = access.mayRead || (!access.missing && textOf(doc).length > 0)
     for (const id of ['editor', 'tools', 'count']) show(id, readable)
     describe()
     panel.update()
     commits.update()
+    branches.update()
     notes.update()
     showStatus(status)
   }
 
   const statusText = (now: SyncStatus): string => {
-    if (now === 'held') return 'No access'
+    if (now === 'held') return access.missing ? 'No such branch' : 'No access'
     if (now === 'offline') return stored ? 'Offline, saved on this device' : 'Offline, not saved'
     if (!access.mayWrite) return 'View only'
     return now === 'saving' ? 'Saving...' : 'All changes saved'
@@ -142,12 +163,19 @@ async function start(author: string): Promise<void> {
     status = now
     setText('status', statusText(now))
     element('bar').dataset.status = now
+    access.online = now === 'saving' || now === 'saved'
+    branches.update()
   }
-  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  const sync = new SyncClient(doc, recorder, `${scheme}://${location.host}/ws/${docId}${location.search}`, {
+  const address = new URL(`/ws/${docId}${location.search}`, location.href)
+  address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  if (branch !== MAIN) address.searchParams.set('branch', branch)
+  const sync = new SyncClient(doc, recorder, address.href, {
     presence,
     prepare: () => session.ensure(author),
-    onServer: (message) => access.receive(message),
+    onServer: (message) => {
+      access.receive(message)
+      branches.receive(message)
+    },
     onProposal: (change) => notes.preview(change),
     onStatus: (now) => {
       showStatus(now)
@@ -167,10 +195,10 @@ async function start(author: string): Promise<void> {
       sync.disconnect()
       sync.connect() // as a new guest
     } else notice('You have been signed out. Sign in again to use your own access to this document.')
-    showAccount(docId)
+    showAccount(place)
   }
   applyAccess()
-  showAccount(docId)
+  showAccount(place)
   addEventListener('offline', () => sync.networkLost())
   addEventListener('online', () => sync.networkBack())
   sync.connect()
@@ -178,13 +206,13 @@ async function start(author: string): Promise<void> {
 }
 
 /** Who this person is to the server, beside the text. */
-function showAccount(docId: string | null): void {
+function showAccount(place: string | null): void {
   const { user, google } = session.account
   const signedIn = !!user && !user.guest
   setText('account', signedIn ? `Signed in as ${user.email}` : google ? 'You are a guest.' : '')
   show('sign-out', signedIn)
   show('account-sign-in', google && !signedIn)
-  element<HTMLAnchorElement>('account-sign-in').href = session.signInLink(docId)
+  element<HTMLAnchorElement>('account-sign-in').href = session.signInLink(place)
 }
 
 /** Who else has the document open now. */
@@ -249,13 +277,13 @@ const run = (author: string) =>
 
 async function askName(): Promise<void> {
   const { user, google } = await session.refresh(3000)
-  const linked = linkedDocument()
+  const linked = linkedPlace()
   const signedIn = !!user && !user.guest
   element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
   show('signed-in', signedIn)
   setText('signed-in-email', user?.email ?? '')
   show('sign-in', google && !signedIn)
-  element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked)
+  element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked && placeOf(linked.docId, linked.branch))
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
   setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
@@ -322,7 +350,7 @@ async function open(): Promise<void> {
     }
   }
   const known = localStore.getItem(NAME)
-  if (known && linkedDocument()) return run(known)
+  if (known && linkedPlace()) return run(known)
   await askName()
 }
 void open()

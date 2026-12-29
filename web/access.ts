@@ -1,5 +1,6 @@
 // What this person may do in the open document, as the server last said, and the key they settle clashes with.
 // Kept on the device, so the page knows it while offline too.
+import { MAIN, type BranchId, type BranchInfo } from '../core/branches.ts'
 import type { Grant } from '../core/doc.ts'
 import { createKey, signClaim, type KeyPair, type Signer } from '../core/owner.ts'
 import { canRead, canSettle, canWrite, type Ask, type FromServer, type Review, type Role, type RoomState } from '../core/roles.ts'
@@ -10,10 +11,13 @@ interface Kept {
   owner: string | null // their name
   review: Review | null // what became of changes the server did not accept
   grant: Grant | null
+  branches: BranchInfo[] // so that they can be opened offline
 }
+const NOTHING: Kept = { role: null, owner: null, review: null, grant: null, branches: [] }
 
 export interface AccessOptions {
   docId: string
+  branch: BranchId
   ownerKey: KeptOwner | null
   /** The document was on this device already. */
   opened: boolean
@@ -25,18 +29,21 @@ export interface AccessOptions {
 
 export class Access {
   state: RoomState | null = null // null while offline since the page opened
+  online = false
   signer: Signer | null
   private kept: Kept
   private device: KeyPair | null = null
   private readonly options: AccessOptions
   private readonly slot: string
+  private readonly reviewSlot: string // for a branch: each has its own, while the rest is about the whole document
 
   constructor(options: AccessOptions) {
     this.options = options
     this.slot = `access:${options.docId}`
     this.signer = options.ownerKey
-    const stored = localStore.getItem(this.slot)
-    this.kept = stored ? (JSON.parse(stored) as Kept) : { role: null, owner: null, review: null, grant: null }
+    this.reviewSlot = `review:${options.docId}/${options.branch}`
+    this.kept = this.stored()
+    if (options.branch !== MAIN) this.kept.review = localStore.getItem(this.reviewSlot) as Review | null
   }
 
   /** Reads this device's own key, for settling clashes offline with an earlier grant. */
@@ -50,12 +57,25 @@ export class Access {
   get ownerName(): string | null {
     return this.kept.owner
   }
+  get branches(): readonly BranchInfo[] {
+    return this.kept.branches
+  }
+  /** Why there is no text to show for this branch, if so. An empty page would look like an empty document. */
+  get missing(): 'gone' | 'not-here-yet' | null {
+    if (this.state) return this.state.noBranch ? 'gone' : null
+    return this.options.branch !== MAIN && !this.options.opened ? 'not-here-yet' : null
+  }
+  get isClosed(): boolean {
+    return this.kept.branches.some(({ id, closed }) => id === this.options.branch && closed)
+  }
   get mayRead(): boolean {
+    if (this.missing) return false
     return !this.kept.role || canRead(this.kept.role)
   }
   /** Changes that the owner has yet to accept, or has rejected, must be dealt with before typing more. */
   get mayWrite(): boolean {
     const { review, role } = this.kept
+    if (this.missing || this.isClosed) return false
     if (review && review !== 'accepted') return false
     return role ? canWrite(role) : !!this.options.ownerKey || this.options.opened
   }
@@ -66,9 +86,10 @@ export class Access {
       void this.useGrant(message.grant).then(this.options.onChange, console.error)
       return
     }
+    if (!('state' in message)) return
     const { state } = message
     this.state = state
-    this.keep({ role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review })
+    this.keep({ role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(canRead(state.you.role) && { branches: state.branches }) })
     void this.prepareToSettle(state).catch(console.error)
     this.options.onChange()
   }
@@ -106,6 +127,15 @@ export class Access {
 
   private keep(change: Partial<Kept>): void {
     this.kept = { ...this.kept, ...change }
-    localStore.setItem(this.slot, JSON.stringify(this.kept))
+    // Another tab can have another branch open, so only what changed is written.
+    const { review, ...shared } = change
+    const onMain = this.options.branch === MAIN
+    localStore.setItem(this.slot, JSON.stringify({ ...this.stored(), ...(onMain ? change : shared) }))
+    if (onMain || review === undefined) return
+    if (review) localStore.setItem(this.reviewSlot, review)
+    else localStore.removeItem(this.reviewSlot)
+  }
+  private stored(): Kept {
+    return { ...NOTHING, ...(JSON.parse(localStore.getItem(this.slot) ?? '{}') as Partial<Kept>) }
   }
 }

@@ -1,5 +1,6 @@
 // 10 people, many rounds of editing, owner picks, fake picks and syncing, checked against a separate model.
-// Usage: node tests/clashes/rounds.ts [runs] [seed]
+// Usage: node tests/clashes/rounds.ts [runs] [seed] [branches]. With "branches", everyone is online but on a branch of
+// their own, which must give the same clashes as everyone being offline.
 import type { Clash } from '../../core/clashes.ts'
 import { textOf } from '../../core/doc.ts'
 import { createOwnerKey } from '../../core/owner.ts'
@@ -7,6 +8,7 @@ import { Person, randomFrom, swap } from './person.ts'
 
 const RUNS = Number(process.argv[2] ?? 40)
 const SEED = Number(process.argv[3] ?? 5)
+const BRANCHES = process.argv[4] === 'branches'
 const ROUNDS = 40
 const WORDS = 8
 const key = await createOwnerKey()
@@ -59,7 +61,7 @@ for (let run = 0; run < RUNS; run++) {
   writer.doc.clientID = 1
   textOf(writer.doc).insert(0, Array.from({ length: WORDS }, (_, i) => `s${i}`).join(' '))
   const start = writer.send()
-  const players: Player[] = [...'ABCDEFGHIJ'].map((name) => ({ person: new Person(name, key.docId, start), known: new Map() }))
+  const players: Player[] = [...'ABCDEFGHIJ'].map((name) => ({ person: new Person(name, key.docId, start, BRANCHES, BRANCHES ? name : ''), known: new Map() }))
   const boss = players[0]!
   const anyone = () => players[Math.floor(random() * 10)]!
   let lastId = 0
