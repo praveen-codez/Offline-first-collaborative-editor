@@ -9,6 +9,7 @@ import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { canRead, canSettle, canWrite, packJson, readAsk, type Ask, type FromServer, type RoomState, type User } from '../core/roles.ts'
 import { DocumentAccess } from './access.ts'
 import { BranchList, type Branch } from './branches.ts'
+import { RequestList } from './requests.ts'
 import { createTextTables, StoredText } from './text.ts'
 import type { Env } from './worker.ts'
 
@@ -33,6 +34,7 @@ export class Room extends DurableObject<Env> {
   /** The text of main, and of every branch that somebody has open. */
   private readonly texts = new Map<BranchId, StoredText>()
   private readonly branches: BranchList
+  private readonly requests: RequestList
   private readonly access: DocumentAccess
 
   // Memory is lost whenever the room sleeps, so everything is rebuilt from SQLite each time it wakes.
@@ -41,6 +43,7 @@ export class Room extends DurableObject<Env> {
     createTextTables(ctx.storage.sql)
     this.access = new DocumentAccess(ctx.storage.sql)
     this.branches = new BranchList(ctx.storage.sql)
+    this.requests = new RequestList(ctx.storage.sql)
   }
 
   /** A branch's text, read from storage the first time it is needed. */
@@ -63,7 +66,8 @@ export class Room extends DurableObject<Env> {
     server.serializeAttachment({ ...visitor, id: crypto.getRandomValues(new Uint32Array(1))[0]! } satisfies Connection)
     if (visitor.user) {
       this.access.arrive(visitor.user)
-      if (visitor.user.was) this.branches.changeMaker(visitor.user.was, visitor.user.id)
+      const { id, was } = visitor.user
+      if (was) for (const list of [this.branches, this.requests]) list.changeMaker(was, id)
     }
     this.tellOthers(server)
     return new Response(null, { status: 101, webSocket: client })
@@ -107,7 +111,7 @@ export class Room extends DurableObject<Env> {
   private stateFor(socket: WebSocket, leaving?: WebSocket): RoomState {
     const { user, branch } = connectionOf(socket)
     const role = this.access.roleOf(user)
-    const { owners, access, guests, roomSig } = this.access.settings
+    const { owners, access, guests, roomSig, protectedMain } = this.access.settings
     const boss = this.access.owner()
     const others = canRead(role) ? this.ctx.getWebSockets().filter((other) => other !== leaving && connectionOf(other).branch === branch) : []
     return {
@@ -118,6 +122,8 @@ export class Room extends DurableObject<Env> {
       guests,
       here: others.map((other) => ({ connection: connectionOf(other).id, name: this.nameOf(other), role: this.roleOf(other) })),
       branches: canRead(role) ? [...this.branches.all.values()].map((one) => ({ id: one.id, name: one.name, parent: one.parent, by: one.by, closed: one.closed, mayClose: this.mayClose(one, user) })) : [],
+      requests: canRead(role) ? this.requests.listFor(user) : [],
+      protectedMain,
       noBranch: canRead(role) && !this.branches.has(branch),
       people: canSettle(role) && owners.length ? this.access.list() : [],
       proposals: canSettle(role) ? this.access.proposals() : [],
@@ -195,7 +201,7 @@ export class Room extends DurableObject<Env> {
         access.setReview(user.id, branch, null)
         break
       case 'branch': {
-        if (!this.mayEdit(user, branch)) return
+        if (!canWrite(role)) return // also where they may not type, such as on a protected main
         const made = this.branches.add(ask.name, branch, user, this.nameOf(socket))
         if (typeof made === 'string') return this.reply(socket, { refused: made })
         // Copied here and not by the page: an editor may not send the picks of a co-owner, which the text can hold.
@@ -231,6 +237,38 @@ export class Room extends DurableObject<Env> {
         const problem = ask.closed ? null : this.branches.problem(chosen.name)
         if (problem) return this.reply(socket, { refused: problem })
         this.branches.setClosed(chosen, ask.closed)
+        const open = this.requests.openFor(ask.id)
+        if (open) this.requests.decide(open, 'withdrawn', this.nameOf(socket)) // nobody could merge it now
+        break
+      }
+      case 'protect':
+        if (role !== 'owner') return
+        access.change({ protectedMain: ask.on })
+        break
+      case 'request': {
+        const about = this.branches.all.get(branch)
+        if (!about || about.closed || !this.mayEdit(user, branch) || this.requests.openFor(branch)) return
+        this.requests.add(branch, ask.message, user, this.nameOf(socket))
+        break
+      }
+      case 'withdraw':
+      case 'decline': {
+        const request = this.requests.all.get(ask.n)
+        if (request?.state !== 'open' || !(ask.ask === 'withdraw' ? request.maker === user.id : canSettle(role))) return
+        this.requests.decide(request, ask.ask === 'withdraw' ? 'withdrawn' : 'declined', this.nameOf(socket), ask.ask === 'decline' ? ask.reason : '')
+        break
+      }
+      case 'merged': {
+        const merged = this.branches.all.get(ask.id)
+        if (!merged || !canWrite(role)) return
+        // Somebody may have typed on it since it was fetched. Closed now, that text would be out of sight.
+        const all = Y.decodeUpdate(Y.encodeStateAsUpdate(this.textOf(ask.id).doc))
+        const isSo = !addsAnything(this.textOf(merged.parent).doc, all)
+        this.forgetUnused()
+        if (!isSo) return this.reply(socket, { unmerged: ask.id })
+        const open = this.requests.openFor(ask.id)
+        if (open) this.requests.decide(open, 'merged', this.nameOf(socket))
+        if (ask.close && this.mayClose(merged, user)) this.branches.setClosed(merged, true)
         break
       }
     }
@@ -241,22 +279,23 @@ export class Room extends DurableObject<Env> {
     send(socket, pack(MessageType.control, 0, packJson(answer)))
   }
 
-  /** While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them. */
   private mayEdit(user: User | null, branch: BranchId): boolean {
+    const role = this.access.roleOf(user)
+    if (branch === MAIN && this.access.settings.protectedMain && !canSettle(role)) return false
+    // While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them.
     const review = user && this.access.reviewOf(user.id, branch)
-    return canWrite(this.access.roleOf(user)) && (!review || review === 'accepted')
+    return canWrite(role) && (!review || review === 'accepted')
   }
 
   /** Where someone is and what they are typing. Never stored. */
   private showPresence(socket: WebSocket, data: Uint8Array): void {
-    const role = this.roleOf(socket)
-    if (!canRead(role)) return
+    const { user, branch, id } = connectionOf(socket)
+    if (!canRead(this.access.roleOf(user))) return
     let shown: Uint8Array | null = data
-    if (!canWrite(role)) {
+    if (!this.mayEdit(user, branch)) {
       const presence = readPresence(data) // someone who may not edit must not draw letters into others' text either
       shown = presence && packPresence({ ...presence, added: [], removed: [] })
     }
-    const { branch, id } = connectionOf(socket)
     if (shown) this.sendToReaders(branch, socket, pack(MessageType.presence, id, shown))
   }
 

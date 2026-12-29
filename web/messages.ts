@@ -32,6 +32,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
     made.addEventListener('click', act)
     return made
   }
+  const toBranches = () => button('Start a branch', () => element('branches-open').click())
   const linkTo = (place: BranchId) => {
     const link = document.createElement('a')
     link.className = 'button'
@@ -55,7 +56,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
     const review = state?.you.review ?? null
     const link = signInLink()
     // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
-    const now = JSON.stringify([role, owner, review, link, access.missing, access.isClosed])
+    const now = JSON.stringify([role, owner, review, link, access.missing, access.isClosed, access.mustBranch])
     if (now !== shown) {
       shown = now
       const [text, ...actions] = describe()
@@ -68,6 +69,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
       const leave = button(access.mayRead ? 'Go back to the shared version' : 'Remove this copy', () => void startAgain())
       if (access.missing === 'gone') return ['This document has no such branch. The link may be incomplete.', linkTo(MAIN)]
       if (access.missing) return ['Getting this branch. It has not been opened on this device before, so that needs internet.', linkTo(MAIN)]
+      if (review === 'pending' && access.mustBranch) return [`You changed main, which is protected now. ${owner} has been sent those changes, and will accept or reject them. Meanwhile you can work on a branch.`, copyText(), toBranches()]
       if (review === 'pending') return [`You changed this document after your access to it changed. ${owner} has been sent those changes, and will accept or reject them. Until then you can read and copy, but not type.`, copyText()]
       if (review === 'rejected') return [`${owner} did not accept the changes you made after your access changed. They are only on this device now. Copy what you want to keep.`, copyText(), leave]
       if (review === 'too-big') return ['The changes you made after your access changed are too big to send to the owner. They are only on this device. Copy what you want to keep.', copyText(), leave]
@@ -83,6 +85,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
       if (role === 'guest-refused') return [`${owner} asks everyone to sign in before opening this document.`, ...maybeSignIn]
       if (role === 'blocked') return [`${owner} has removed your access to this document. Text that was on this device already stays here.`]
       if (access.isClosed) return ['This branch is closed. You can read it, but not change it. The owner, or whoever made it, can open it again under "Branch".']
+      if (access.mustBranch) return ['Main is protected. To change something, start a branch, and then ask to merge it.', toBranches()]
       return ['']
     }
   }
@@ -91,7 +94,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
   function showProposals(): void {
     const box = element('proposals')
     const waiting = access.state?.proposals ?? []
-    const now = JSON.stringify([waiting, access.branches.map(({ name }) => name)])
+    const now = JSON.stringify([waiting, access.branches.map(({ name }) => name), access.state?.protectedMain])
     if (box.dataset.shown === now) return
     box.dataset.shown = now
     looking = null
@@ -99,7 +102,8 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
       ...waiting.map(({ id, name, size, branch: where }) => {
         const item = make('section')
         const line = make('p')
-        line.append(make('strong', inkOf(name), name), ' changed this document after losing the right to edit it, probably while offline.')
+        const why = where === MAIN && access.state?.protectedMain ? ' changed main without a branch, probably while offline.' : ' changed this document after losing the right to edit it, probably while offline.'
+        line.append(make('strong', inkOf(name), name), why)
         if (where !== branch) {
           line.append(` It was on ${branchName(access.branches, where)}, so decide about it there.`)
           item.append(line, linkTo(where))

@@ -25,10 +25,11 @@ interface Settings {
   roomSig: string | null // the owner key's permission for this room to vouch for co-owners
   access: Access
   guests: boolean
+  protectedMain: boolean
 }
 
 export class DocumentAccess {
-  settings: Settings = { owners: [], ownerKey: null, roomSig: null, access: 'edit', guests: true }
+  settings: Settings = { owners: [], ownerKey: null, roomSig: null, access: 'edit', guests: true, protectedMain: false }
   readonly people = new Map<string, Person>()
   roomPub = '' // public half of the room's key
   private readonly sql: SqlStorage
@@ -43,7 +44,7 @@ export class DocumentAccess {
     // The same for branches. Main's are older, and their outcome is in `people`.
     sql.exec('CREATE TABLE IF NOT EXISTS branch_reviews(person TEXT NOT NULL, branch TEXT NOT NULL, review TEXT NOT NULL, data BLOB, PRIMARY KEY(person, branch))')
     const stored = this.read('settings')
-    if (stored) this.settings = JSON.parse(stored) as Settings
+    if (stored) this.settings = { ...this.settings, ...(JSON.parse(stored) as Partial<Settings>) }
     const key = this.read('room-key')
     if (key) this.roomPub = (JSON.parse(key) as { pub: string }).pub
     for (const row of sql.exec<PersonRow>('SELECT id, name, email, guest, role, trusted, review FROM people')) {

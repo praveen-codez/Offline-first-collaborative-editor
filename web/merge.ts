@@ -123,12 +123,12 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
       recorder.doc.off('update', follow)
       const before = preview.finish()
       onMerged()
-      const alsoClose = element<HTMLInputElement>('merge-close-branch').checked && access.branches.some((branch) => branch.id === id && branch.mayClose && !branch.closed)
+      const alsoClose = element<HTMLInputElement>('merge-close-branch').checked
       close()
       for (const part of ['merge-clashes', 'merge-changes', 'merge-part']) show(part, false)
       setText('merge-state', `Merged. ${into} now has everything from ${from.name}.${before ? ` To go back, restore "${before}" under Commits.` : ''}`)
       await settled()
-      if (alsoClose) ask({ ask: 'close', id, closed: true })
+      ask({ ask: 'merged', id, close: alsoClose })
     }
     button.addEventListener('click', merge)
     close = () => {

@@ -55,6 +55,7 @@
       <div class="desk">
         <div class="sheet">
           <section id="banner" role="status" hidden></section>
+          <div id="requests" hidden></div>
           <div id="proposals" hidden></div>
           <p id="clash-count" role="status"></p>
           <div id="editor"></div>
@@ -119,6 +120,13 @@
             </div>
             <p id="merge-note">The owner and co-owners can merge this branch.</p>
           </section>
+          <form id="request" hidden>
+            <label id="request-label" for="request-message">Ask to merge into main</label>
+            <div class="fields">
+              <input id="request-message" type="text" placeholder="What did you change?" required autocomplete="off" />
+              <button type="submit" class="main">Ask</button>
+            </div>
+          </form>
           <form id="new-branch" hidden>
             <label for="branch-name">Start a branch</label>
             <div class="fields">
@@ -132,6 +140,10 @@
             <summary>Closed branches</summary>
             <ul id="closed-list" class="rows"></ul>
           </details>
+          <details id="past-requests" hidden>
+            <summary>Past merge requests</summary>
+            <ul id="request-list" class="rows"></ul>
+          </details>
         </div>
       </dialog>
       <dialog id="merge-window" class="window" aria-labelledby="merge-title">
@@ -143,7 +155,7 @@
         <div id="merge-clashes" hidden></div>
         <div id="merge-changes" class="changes" hidden></div>
         <div id="merge-part" class="last-part" hidden>
-          <label id="merge-close-row"><input id="merge-close-branch" type="checkbox" checked /> Close the branch afterwards</label>
+          <label id="merge-close-row" class="tick-row"><input id="merge-close-branch" type="checkbox" checked /> Close the branch afterwards</label>
           <button id="merge" type="button" class="main">Merge</button>
           <p id="merge-result" role="alert"></p>
         </div>
@@ -183,8 +195,9 @@
               <option value="ask">Anyone with the link can ask me</option>
               <option value="invited">Only people I choose</option>
             </select>
-            <label id="guests-row"><input id="access-guests" type="checkbox" /> Including guests who have not signed in</label>
+            <label id="guests-row" class="tick-row"><input id="access-guests" type="checkbox" /> Including guests who have not signed in</label>
             <p id="rules-note"></p>
+            <label class="tick-row"><input id="protect-main" type="checkbox" /> Protect main: only you and co-owners change it directly. Others work on a branch and ask to merge it.</label>
           </section>
           <form id="invite" hidden>
             <label for="invite-email">Add someone by their Google email</label>

@@ -1,16 +1,12 @@
 // Branches, tested against the server itself: who may do what, that nothing leaks between branches or to people
 // who may not read, refused changes, and restarts.
 import * as Y from 'yjs'
-import { MAIN, type BranchId } from '../../core/branches.ts'
-import { createDoc, notesOf, textOf } from '../../core/doc.ts'
-import { createOwnerKey, signClaim } from '../../core/owner.ts'
+import { MAIN } from '../../core/branches.ts'
+import { notesOf } from '../../core/doc.ts'
+import { createOwnerKey } from '../../core/owner.ts'
 import { OwnerPolicy } from '../../core/policy.ts'
-import { MessageType } from '../../core/protocol.ts'
-import { Recorder } from '../../core/recorder.ts'
-import type { Ask, FromServer, GivenRole, RoomState } from '../../core/roles.ts'
-import { PresenceClient } from '../../web/presence.ts'
-import { SyncClient, type SyncStatus } from '../../web/sync.ts'
 import { Checks, LocalServer, until } from './local.ts'
+import { visitors, type Joined } from './visitor.ts'
 
 const server = new LocalServer(8815)
 const checks = new Checks()
@@ -19,56 +15,7 @@ const key = await createOwnerKey()
 const { docId } = key
 const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms))
 
-async function guest(name: string): Promise<string> {
-  const answer = await fetch(`${server.site}api/guest`, { method: 'POST', body: JSON.stringify({ name }), headers: { origin: server.site.slice(0, -1) } })
-  return answer.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
-}
-/** A person with one branch open, without any of the page's own rules. */
-function join(cookie: string, name: string, branch: BranchId = MAIN) {
-  const doc = createDoc()
-  const recorder = new Recorder(doc, { author: name, docId, branch })
-  const presence = new PresenceClient(doc, name)
-  const got = { state: null as RoomState | null, answers: [] as FromServer[], proposal: null as Uint8Array | null, source: null as Uint8Array | null, status: 'offline' as SyncStatus, content: 0 }
-  class Socket extends WebSocket {
-    constructor(url: string) {
-      super(url, { headers: { cookie } } as never)
-      this.addEventListener('message', ({ data }) => void (new Uint8Array(data as ArrayBuffer)[0] !== MessageType.control && got.content++))
-    }
-  }
-  const sync: SyncClient = new SyncClient(doc, recorder, `${server.socketUrl(docId)}${branch && `?branch=${branch}`}`, {
-    Socket: Socket as unknown as new (url: string) => WebSocket,
-    presence,
-    pause: 50,
-    onStatus: (now) => (got.status = now),
-    onProposal: (change) => (got.proposal = change),
-    onBranch: (source) => (got.source = source),
-    onServer: (message) => {
-      if (!('state' in message)) return void got.answers.push(message)
-      got.state = message.state
-      sync.setHeld(!['owner', 'coowner', 'editor', 'viewer'].includes(message.state.you.role) || message.state.noBranch)
-    },
-  })
-  sync.connect()
-  return {
-    name, doc, sync, got, recorder, presence, text: textOf(doc),
-    has: (text: string) => until(`${name} to have "${text}", not "${textOf(doc)}"`, () => textOf(doc).toString() === text),
-    ready: () => until(`${name} to be ready`, () => got.status === 'saved' || got.status === 'held'),
-    /** Asks, and waits for the answer. */
-    ask: async (ask: Ask) => {
-      got.answers = []
-      sync.flush()
-      sync.ask(ask)
-      await until(`an answer to ${ask.ask}`, () => got.answers.length > 0, 5).catch(() => {})
-      return JSON.stringify(got.answers[0] ?? null)
-    },
-  }
-}
-type Joined = ReturnType<typeof join>
-const idOf = (owner: Joined, name: string) => owner.got.state!.people.find((person) => person.name === name)!.id
-const give = async (owner: Joined, name: string, role: GivenRole | null) => {
-  owner.sync.ask({ ask: 'role', id: idOf(owner, name), role })
-  await pause(150)
-}
+const { guest, join, give, claim } = visitors(server, key)
 const branchId = (answer: string) => (JSON.parse(answer) as { branched: string }).branched
 const review = (person: Joined, wanted: string | null) => until(`${person.name}'s review to be ${wanted}`, () => person.got.state?.you.review === wanted)
 
@@ -77,9 +24,7 @@ try {
   const cookies = { owner: await guest('Owner'), asha: await guest('Asha'), ravi: await guest('Ravi'), meera: await guest('Meera') }
   const owner = join(cookies.owner, 'Owner')
   await owner.ready()
-  const { you, roomKey } = owner.got.state!
-  owner.sync.ask({ ask: 'claim', pub: key.pub, ...(await signClaim(key, you.id!, roomKey)) })
-  await until('the owner', () => owner.got.state!.you.role === 'owner')
+  await claim(owner)
   owner.text.insert(0, 'five red boats')
   const asha = join(cookies.asha, 'Asha')
   const meera = join(cookies.meera, 'Meera')

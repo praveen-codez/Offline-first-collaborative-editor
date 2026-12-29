@@ -12,8 +12,9 @@ interface Kept {
   review: Review | null // what became of changes the server did not accept
   grant: Grant | null
   branches: BranchInfo[] // so that they can be opened offline
+  protectedMain: boolean
 }
-const NOTHING: Kept = { role: null, owner: null, review: null, grant: null, branches: [] }
+const NOTHING: Kept = { role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false }
 
 export interface AccessOptions {
   docId: string
@@ -68,6 +69,14 @@ export class Access {
   get isClosed(): boolean {
     return this.kept.branches.some(({ id, closed }) => id === this.options.branch && closed)
   }
+  /** Main is protected, and this person is someone who has to use a branch instead. */
+  get mustBranch(): boolean {
+    const { role, protectedMain } = this.kept
+    return protectedMain && this.options.branch === MAIN && role === 'editor'
+  }
+  get mayBranch(): boolean {
+    return !this.missing && !!this.kept.role && canWrite(this.kept.role)
+  }
   get mayRead(): boolean {
     if (this.missing) return false
     return !this.kept.role || canRead(this.kept.role)
@@ -75,7 +84,7 @@ export class Access {
   /** Changes that the owner has yet to accept, or has rejected, must be dealt with before typing more. */
   get mayWrite(): boolean {
     const { review, role } = this.kept
-    if (this.missing || this.isClosed) return false
+    if (this.missing || this.isClosed || this.mustBranch) return false
     if (review && review !== 'accepted') return false
     return role ? canWrite(role) : !!this.options.ownerKey || this.options.opened
   }
@@ -89,7 +98,7 @@ export class Access {
     if (!('state' in message)) return
     const { state } = message
     this.state = state
-    this.keep({ role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(canRead(state.you.role) && { branches: state.branches }) })
+    this.keep({ protectedMain: state.protectedMain, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(canRead(state.you.role) && { branches: state.branches }) })
     void this.prepareToSettle(state).catch(console.error)
     this.options.onChange()
   }

@@ -16,7 +16,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
 - Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
-- Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9) and merging (section 6.10). Merge requests follow, one milestone at a time. *(added 29 December 2026)*
+- Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11). A branch graph follows. *(added 29 December 2026)*
 
 **Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
@@ -53,6 +53,7 @@ core/        pure logic, shared by the app, demo and tests
   recorder.ts  Recorder: closeNote, recover, pick
   history.ts   historyOf: every edit, in order, with typed and removed text
   branches.ts  branch IDs, names and addresses
+  requests.ts  what a merge request is
   merge.ts     MergePreview: tries out a merge, then does it
   commits.ts   commits, comparing two of them, and restoring one
   clashes.ts   findClashes(doc, canSettle)
@@ -73,7 +74,7 @@ web/
   presence.ts  sends and receives presence
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
-  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; merge.ts the Merge window
+  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; merge.ts the Merge window; requests.ts merge requests
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   demo.ts      demo page: 10 windows, one per simulated person
@@ -84,7 +85,7 @@ web/
 server/
   worker.ts    the Worker entry
   room.ts      Room Durable Object: one document with all its branches
-  text.ts      the stored text of one branch; branches.ts the list of branches
+  text.ts      the stored text of one branch; branches.ts the list of branches; requests.ts merge requests
   access.ts    that document's people, roles and rules
   accounts.ts  Accounts Durable Object: users and sessions
   sign-in.ts   Google sign-in, guests, cookies
@@ -261,6 +262,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 
 ### 6.5 Room
 - Use the WebSocket Hibernation API. Memory is lost when the room sleeps, so the constructor rebuilds the document from SQLite.
+- `requests` holds merge requests, and `branches` the list of branches.
 - Tables: `changes(id, data)` and `snapshot(part, data)` for main. Branches have `branch_changes` and `branch_snapshot`, with a `branch` column. They are separate so that documents made before branches need no conversion. After 500 changes, merge them into a snapshot in one storage transaction.
 - Refuse text frames, frames over 16 MB, and changes that cannot be decoded. Cloudflare's own limit is 32 MiB. A change over 1 MB does not fit in one SQLite row, so it is stored by writing a new snapshot.
 - Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
@@ -323,7 +325,15 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - Picks made in a preview carry `merge-<client>` as their branch, a name nothing else has. An edit typed on either side at the very moment of the merge therefore shows as a clash in the target and is not mixed in silently.
 - The merge is a commit of kind `merge`. Its first parent is the target's last commit and its second the branch's. Text on either side without a commit gets one first, so the target can always be restored to how it was.
 - Merging again later shows only what is new.
-- The branch is closed afterwards unless the person unticks that.
+- The branch is closed afterwards unless the person unticks that. The server first checks that the target holds everything on the branch. If somebody typed on it at the last moment, it stays open and the person is told.
+
+### 6.11 Merge requests and Protect main
+- **Protect main** is a rule only the owner can set, off by default. Then only the owner and co-owners change main directly. For editors main is read-only, with a button to start a branch. Viewers and everyone's rights on branches stay the same.
+- The server enforces it. An editor's change to main, for example typed offline before they knew, goes to the owner as in section 6.7. Meanwhile that person can work on branches.
+- **A merge request** asks for the open branch to be merged into the one it came from, with a short message. Anyone who may edit can make one, online, and one can be open for each branch. Changes made on the branch afterwards are part of it.
+- The owner and co-owners see open requests above the text on every branch. "Review" opens the Merge window; "Decline" can give a reason, which people on the branch see. Whoever asked can withdraw it. Closing the branch withdraws it too.
+- A request becomes "merged" only after the server has checked that the target holds everything on the branch, however it got there. The server never merges by itself.
+- The newest 50 requests are sent to pages, in the list of past ones. People who may not read get none.
 
 ## 7. Start-up order
 
@@ -357,7 +367,7 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 
 - Each branch is a full copy, so documents with many pictures use more storage for each one.
 - Going back to before a merge is a restore. As in git, merging the same branch again does not bring its old text back, because the target has had it already. Restoring the merge commit does.
-- Until "Protect main" exists, any editor can still change main directly.
+- Requests are shown on the page only. Nobody is emailed.
 
 ## 9. Milestones
 

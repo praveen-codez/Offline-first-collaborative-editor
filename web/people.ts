@@ -26,6 +26,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
   const dialog = element<HTMLDialogElement>('people-window')
   const rule = element<HTMLSelectElement>('access-rule')
   const guests = element<HTMLInputElement>('access-guests')
+  const protect = element<HTMLInputElement>('protect-main')
   const email = element<HTMLInputElement>('invite-email')
   const inviteRole = element<HTMLSelectElement>('invite-role')
   const setRules = () => ask({ ask: 'access', access: rule.value as Rule, guests: guests.checked })
@@ -37,6 +38,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
   })
   rule.addEventListener('change', setRules)
   guests.addEventListener('change', setRules)
+  protect.addEventListener('change', () => ask({ ask: 'protect', on: protect.checked }))
   element('invite').addEventListener('submit', (event) => {
     event.preventDefault()
     const address = email.value.trim()
@@ -61,6 +63,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     // Changing these while someone has the list open would close it.
     if (document.activeElement !== rule) rule.value = state.access
     guests.checked = state.guests
+    protect.checked = state.protectedMain
     show('guests-row', google())
     setText('rules-note', noteFor(state.access, state.guests))
     show('invite', isOwner && google())
