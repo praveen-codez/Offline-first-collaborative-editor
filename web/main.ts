@@ -25,11 +25,13 @@ import { requestsPanel } from './requests.ts'
 import { Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
+import { themePickers } from './theme.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
 const LAST = 'last-document'
 const session = new Session()
+themePickers()
 
 function notice(text: string): void {
   setText('notice-text', text)

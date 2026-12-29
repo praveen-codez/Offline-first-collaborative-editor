@@ -1,0 +1,13 @@
+/* A clash: every version side by side, each on its own slip in its author's ink. */
+.clash { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; align-items: stretch; max-width: 100%; margin: 0.2rem 0; padding: 0.4rem; border: 2px solid var(--text); border-radius: var(--round); background: var(--tint); vertical-align: middle; white-space: pre-wrap; line-height: 1.35; }
+.clash .version { min-height: 0; padding: 0.3rem 0.6rem; text-align: left; overflow-wrap: anywhere; background: var(--raised); border: 0; border-bottom: 4px solid var(--ink, var(--quiet)); border-radius: var(--round-small); }
+.clash button.version:hover { background: var(--ink); color: var(--on-ink); }
+.clash button.version:hover .by { color: var(--on-ink); }
+.clash .by { font-size: 0.875em; color: var(--ink, var(--quiet)); }
+.clash .none { font-style: italic; }
+.clash .waiting { align-self: center; padding: 0 0.3rem; font-size: 0.875em; color: var(--quiet); }
+.clash .own { display: inline-flex; gap: 0.3rem; max-width: 100%; }
+.clash .own input { width: 11rem; min-width: 0; min-height: 0; }
+.clash .own button { min-height: 0; }
+.agreed { white-space: pre-wrap; border-bottom: 2px dotted currentColor; }
+
