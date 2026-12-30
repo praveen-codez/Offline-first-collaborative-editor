@@ -17,7 +17,7 @@ M1 to M6, live cursors, rich text, Google sign-in and roles are done and deploye
 - git-like features (`SPEC.md` 6.8 to 6.12): commits, branches and the map of them, merging, merge requests, "Protect main", the branch graph and a branch story in the tour
 - the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour
 - Review (`SPEC.md` 6.14)
-- signing in with a username and password, invitations by username, limits on wrong passwords and new accounts, and security headers (`SPEC.md` 6.7)
+- accounts written again from scratch: Google, passwords, recovery codes, devices (`SPEC.md` 6.15), and security headers
 
 Google sign-in shows only once its two secrets are set (README); until then guests may own documents. Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
@@ -36,6 +36,7 @@ From the root, after `npm install`:
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
 - `npm run test:access`: roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:auth`: accounts, sessions, recovery and Google against the server itself. The rules alone are unit tests in `tests/auth/`.
+- `npm run test:account`: the Sign in and Account windows in browsers. A folder as argument to `tests/browser/account.ts` saves screenshots.
 - `npm run test:headers`: the security headers are sent, and the policy stops nothing the site does.
 - `npm run test:people`: roles and Google sign-in in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
@@ -78,6 +79,7 @@ From `reference/`:
 - Review (`core/review.ts`, `web/review.ts`) is worked out from the text, its notes and what this device has kept in `reviewed:<place>`. It has to leave out exactly the characters of open clashes (`charactersOf`), or a change could be in neither place. `web/marks.ts` draws in the text only while the folder is open, as most browser tests read the text from the page.
 - `core/roles.ts` is one table of roles and rights; ask it with `may(role, right)` and never compare role names to decide what is allowed. `core/room-messages.ts` holds every message between a page and a room; a new request needs a line in `PARTS`, or it is ignored. `server/room.ts` enforces the roles for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Identity` object holds all accounts and sessions, and the Worker tells a room who is connecting.
 - `server/auth/`: `accounts.ts` has every rule about accounts and knows neither HTTP nor Cloudflare, `routes.ts` only turns requests into calls of it, and `identity.ts` runs both. Whether someone is a guest is a column, never worked out. An email address someone typed is not proven: show it to nobody but them, never match an invitation to it, and never join accounts by it. Password accounts have no proven email, so show `email ?? name` for a `User`. In a room's list of people, `email` holds the username instead, and invitations go by it. The room refuses one for a username nobody has, or whoever took that name first would get it.
+- `web/auth/`: `session.ts` asks the server, `sign-in.ts` and `account.ts` are the two windows, and `forms.ts` is what their forms share. Everything that needs somebody to sign in opens the one window with `openSignIn` in `web/main.ts`. Recovery codes are shown once and stored nowhere on the page.
 - Ending a session closes the documents it has open (`endSession` in `server/room.ts`). A connection marked `over` may still send, so use `this.sockets` in the room, never `getWebSockets()`.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
 - Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.

@@ -15,12 +15,13 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 
 - Show everyone's cursor and typing live. *(added 26 December 2026)*
 - Rich text: fonts, sizes, colours, headings, lists, links, pictures and more. No tables. *(added 26 December 2026)*
-- Sign in with Google, clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
+- Accounts, with Google or a username and password (section 6.15). *(Google added 26 December 2026, passwords 30 December 2026)*
+- Clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
 - A designed interface with a light and a dark theme, under the name Variorum (section 6.13). *(added 29 December 2026)*
 - Review for the owner and co-owners: what others added and removed, to keep or to undo (section 6.14). *(added 29 December 2026)*
 - Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
-**Leave out:** email sign-in, password reset, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
+**Leave out:** sending emails, two-step codes, passkeys, deleting an account, comments, direct device-to-device sync, desktop app, majority voting.
 
 **Limits to design for:** 10 people per document, 10,000 words, 1,000 notes.
 
@@ -36,7 +37,9 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Clash detection in the browser | Default | It must work offline |
 | Own sync client | Default | y-websocket sends each change at once, which breaks rule 1 in section 4 |
 | Cloudflare Durable Object per document | Default | Lasting storage on the free plan; one place per document |
-| Google sign-in, username and password, and guests; no emails | Decided | Passwords added on 30 December 2026 for people without Google. Still no mail server, so no reset |
+| Google sign-in, username and password, and guests; no emails | Decided | Passwords added on 30 December 2026 for people without Google |
+| One-time recovery codes for a forgotten password | Decided | The project owner's choice on 30 December 2026: sending emails needs a domain, and there is none |
+| Sign-in and roles written again from scratch | Decided | The project owner's choice on 30 December 2026. Accounts and roles from before start empty, texts stay |
 | Ownership proven by a signing key, linked to an account | Default | Any device can still check a pick offline, and the owner's other devices need no key file |
 | Accounts in one Durable Object | Default | No extra database service |
 | Git's features on top of Yjs, not git's own storage | Decided | Git merges by line and needs someone to run the merge; live typing and automatic offline merging have to stay |
@@ -90,7 +93,8 @@ web/
   store.ts     IndexedDB, storage permission, owner key storage
   history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; branch-map.ts the map in it; branch-text.ts the text of another branch; merge.ts the Merge window; requests.ts merge requests
   graph.ts     draws the branch graph beside a list of commits
-  session.ts   who this browser is to the server; access.ts what they may do in this document
+  auth/        session.ts who this browser is to the server; sign-in.ts the Sign in window; account.ts the Account window
+  access.ts    what this person may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
   home.ts      the opening page; recent.ts its list of documents
   menus.ts     the menu bar and the list of shortcuts
@@ -114,8 +118,8 @@ server/
   room.ts      Room Durable Object: one document with all its branches
   text.ts      the stored text of one branch; branches.ts the list of branches; requests.ts merge requests
   access.ts    that document's people, roles and rules
-  accounts.ts  Accounts Durable Object: users and sessions
-  sign-in.ts   Google sign-in, guests, cookies
+  auth/        identity.ts the Identity Durable Object; accounts.ts the rules about accounts and sessions; passwords.ts, codes.ts,
+               limits.ts what they stand on; routes.ts requests; google.ts signing in with Google; browser.ts cookies and origins
 scripts/
   backup.ts    runs the last build on a laptop, for the finale
 tests/
@@ -206,7 +210,7 @@ interface Clash {
 | IndexedDB `owner-keys` | The private keys of owned documents, and this device's own key. Never sent to the server or put in a share link |
 | localStorage `access:<docId>`, `account` | Last known role, grant and account, so the page knows them offline. The server does not trust them |
 | localStorage `reviewed:<docId>` | What this device has reviewed: a Yjs snapshot, the pieces kept since then, and this person's own client IDs. No text |
-| Cookie `__Host-session` | Random session token, `HttpOnly`, so pages cannot read it. Plain `session` on local http |
+| Cookie `__Host-session` | Random session token, `HttpOnly`, so pages cannot read it. `__Host-flow` and `__Host-join` exist for 10 minutes while someone signs in with Google. On local http the names have no `__Host-` |
 
 **Backup file for the owner key:** JSON with `version`, `docId`, `pub` and the private key as PKCS8. On import, check that `docIdOf(pub) === docId` and that a test signature verifies.
 
@@ -326,10 +330,6 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Refused changes** of someone who could edit before are stored in `proposals` (one merged update per person, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
 - After a rejection that person cannot edit until their page has deleted its copy. Otherwise the rejected text would come back with their next change.
 - Refused changes of someone who never could edit are dropped.
-- **Passwords:** a username of 3 to 30 characters and a password of at least 8. A new password may not be a common one, one character repeated, or mostly the username. Only a salted PBKDF2 hash is stored. Five wrong tries from one address make that address wait 15 minutes for that username. Fifty from all addresses together lock the username for everyone for 15 minutes. A forgotten password cannot be reset. These accounts are not guests. They have no email, so they are invited by username, and only once the account exists.
-- **Headers:** a Content-Security-Policy allows only the site's own files and its two inline scripts, and no other site may frame it.
-- **New people:** one address may make 60 accounts and guests together in an hour.
-- **Sessions** are random tokens, stored hashed, for 180 days after last use. Requests that change something need this site's `Origin`; WebSockets from other sites are refused.
 
 ### 6.8 Commits
 - A commit is a named point: message, author, parents and a Yjs snapshot, which says which characters existed and which were deleted. It holds no copy of the text, as nothing is ever removed from the document.
@@ -417,6 +417,21 @@ The clash finder only speaks up when people could not see each other's edits. A 
 - **The folder** says first how many changes wait and from how many people. Each change is a card that says what was done and in which line, with what went above what came, and Keep and Undo below.
 - **Editors are told** in a corner when their own change was undone, and when somebody chose between their version and another. The message stays until it is closed.
 
+### 6.15 Accounts
+- An account signs in with Google, with a password, or with both. A guest is only a name in one browser.
+- **Passwords:** a username of 3 to 30 characters and a password of at least 12. It may not be a common one, one character repeated, or mostly the person's own name or address. Only a salted scrypt hash is stored (N=2^14, r=8, p=5), which names its own settings, so they can be raised later.
+- **An email address somebody typed is not proven.** It is another way to sign in and is shown to nobody else. Invitations never match it. Only Google proves an address.
+- **Recovery codes:** eight, shown once, each works once, stored hashed. One of them and a new password replace a forgotten password. This ends every session, and the person then signs in themselves. Nothing is emailed.
+- **The same answer** for a name that does not exist and for a wrong password, after the same work, so that nobody can find out who has an account by signing in. Making an account does tell that a username is taken.
+- **Limits:** five wrong passwords for one account from one network wait 15 minutes, fifty from everywhere, and thirty from one network for any names. One network may make 60 accounts and guests in an hour. Tries are counted before the slow check, or many at once would slip through. Of an IPv6 address the first half counts, as one home has all of the second half.
+- **Google** is the code flow with PKCE, state and nonce. A Google address equal to one that somebody typed never joins the accounts by itself: the page asks for the password of that account. "Not mine" makes a separate account and takes the unproven address from the other one. Otherwise somebody could register another person's address first and wait for them.
+- **Changing** a password, an address, the codes or Google needs the password, or a sign-in with Google less than 10 minutes old. A new password ends all other sessions. The last way to sign in cannot be removed.
+- **Sessions** are random tokens, stored hashed, until 180 days after last use. The Account window lists them by device, and can end them. Ending one also closes the documents it has open.
+- **Signing in as a former guest** keeps the guest's place in every document.
+- **Requests** that change something need this site's `Origin` and at most 10 KB. WebSockets from other sites are refused.
+- **Headers:** a Content-Security-Policy allows only the site's own files and its inline scripts, and no other site may frame it.
+- Without the Google secrets the Google buttons are missing and the rest works.
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -451,6 +466,7 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Going back to before a merge is a restore. As in git, merging the same branch again does not bring its old text back, because the target has had it already. Restoring the merge commit does.
 - What was reviewed is kept for each device, so an owner with two devices goes through the changes on both. Clearing the browser's data starts again from the present.
 - Requests are shown on the page only. Nobody is emailed.
+- Someone who loses their password and all recovery codes, and has not added Google, cannot get into their account again.
 
 ## 9. Milestones
 

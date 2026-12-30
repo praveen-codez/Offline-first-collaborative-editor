@@ -97,7 +97,7 @@
 #account-menu .you { padding-bottom: 0.6rem; overflow-wrap: anywhere; }
 #account { color: var(--quiet); font-size: 0.95rem; }
 #account-menu > :is(button, a) { justify-content: start; padding-inline: 0.7rem; border-color: transparent; background: none; text-align: left; }
-#account-menu > a:not(.tour-open) { border-color: var(--control); background: var(--raised); }
+#account-menu > #account-sign-in { border-color: var(--control); background: var(--raised); }
 #account-menu > :is(button, a):hover { background: var(--tint); }
 #account-menu .theme-picker { margin-top: 0.6rem; }
 #account-menu .theme-picker button { flex: 1; }

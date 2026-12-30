@@ -65,6 +65,10 @@
           <form id="join" hidden>
             <div id="sign-in" hidden>
               <a id="sign-in-link" class="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Sign in with Google</a>
+              <div class="buttons">
+                <button id="sign-in-open" type="button">Sign in</button>
+                <button id="create-open" type="button">Create account</button>
+              </div>
               <p id="sign-in-text"></p>
             </div>
             <p id="signed-in" hidden>Signed in as <strong id="signed-in-email"></strong>. <button id="sign-out-first" type="button">Sign out</button></p>
@@ -77,21 +81,6 @@
               <button id="open" class="main">Open document</button>
             </div>
           </form>
-          <details id="password" hidden>
-            <summary>Sign in with a username</summary>
-            <form id="password-form">
-              <label for="username">Username</label>
-              <input id="username" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" />
-              <label for="secret">Password</label>
-              <input id="secret" type="password" required maxlength="200" autocomplete="current-password" />
-              <div class="buttons">
-                <button id="password-sign-in" class="main">Sign in</button>
-                <button id="password-sign-up">Create account</button>
-              </div>
-              <p class="hint">A forgotten password cannot be reset.</p>
-              <p id="password-result" role="alert"></p>
-            </form>
-          </details>
           <p class="hint for-new">A text editor for up to ten people. Each letter is stored on this device as you type it, with or without internet.</p>
           <p id="tour-line">New here? <a class="tour-open" href="/demo">Take the tour</a></p>
         </section>
@@ -109,6 +98,158 @@
         <button id="tour-close" type="button">Close</button>
       </header>
       <div id="tour-page"></div>
+    </dialog>
+    <dialog id="sign-in-window" class="window" aria-labelledby="sign-in-title">
+      <header>
+        <h2 id="sign-in-title">Sign in</h2>
+        <button id="sign-in-close" type="button">Close</button>
+      </header>
+      <div class="account-view" data-view="enter create" hidden>
+        <div class="tabs" role="group" aria-label="Do you have an account?">
+          <button id="to-enter" type="button">Sign in</button>
+          <button id="to-create" type="button">Create account</button>
+        </div>
+        <div id="window-google">
+          <a id="window-google-link" class="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> <span>Continue with Google</span></a>
+          <p class="or">or</p>
+        </div>
+      </div>
+      <form id="enter-form" class="account-view" data-view="enter" hidden>
+        <p id="enter-note" role="status"></p>
+        <label for="login">Username or email address</label>
+        <input id="login" type="text" required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" />
+        <label for="login-password">Password</label>
+        <div class="secret"><input id="login-password" type="password" required maxlength="200" autocomplete="current-password" /><button type="button" class="reveal" aria-controls="login-password" aria-pressed="false">Show</button></div>
+        <p class="problem" role="alert"></p>
+        <div class="buttons">
+          <button class="main">Sign in</button>
+          <button id="forgot" type="button">Forgot password?</button>
+        </div>
+      </form>
+      <form id="create-form" class="account-view" data-view="create" hidden>
+        <label for="new-username">Username</label>
+        <input id="new-username" type="text" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="new-username-hint" />
+        <p id="new-username-hint" class="hint">Others can invite you by this name.</p>
+        <label for="new-password">Password</label>
+        <div class="secret"><input id="new-password" type="password" required maxlength="200" autocomplete="new-password" minlength="12" aria-describedby="new-password-hint" /><button type="button" class="reveal" aria-controls="new-password" aria-pressed="false">Show</button></div>
+        <p id="new-password-hint" class="hint">At least 12 characters. A few words in a row are strong, and easy to remember.</p>
+        <label for="new-email">Email address (optional)</label>
+        <input id="new-email" type="email" maxlength="254" autocomplete="email" aria-describedby="new-email-hint" />
+        <p id="new-email-hint" class="hint">Only another way to sign in. We send nothing to it, and nobody else sees it.</p>
+        <p class="problem" role="alert"></p>
+        <div class="buttons"><button class="main">Create account</button></div>
+      </form>
+      <form id="recover-form" class="account-view" data-view="recover" hidden>
+        <p>Use one of the recovery codes you saved when you made your account. Without a code, a forgotten password cannot be replaced.</p>
+        <label for="recover-login">Username or email address</label>
+        <input id="recover-login" type="text" required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" />
+        <label for="recover-code">Recovery code</label>
+        <input id="recover-code" type="text" required maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="7K2Q-M4XP-0ZRT-9HWB" />
+        <label for="recover-password">New password</label>
+        <div class="secret"><input id="recover-password" type="password" required maxlength="200" autocomplete="new-password" minlength="12" /><button type="button" class="reveal" aria-controls="recover-password" aria-pressed="false">Show</button></div>
+        <p class="problem" role="alert"></p>
+        <div class="buttons">
+          <button class="main">Set new password</button>
+          <button id="recover-back" type="button">Back</button>
+        </div>
+      </form>
+      <div class="account-view" data-view="codes" hidden>
+        <p>If you forget your password, one of these codes gets you back in. Each works once. <strong>They are shown only now,</strong> and nobody can help you without them.</p>
+        <div id="first-codes"></div>
+        <label class="tick-row"><input id="codes-saved" type="checkbox" /> I have saved these codes</label>
+        <div class="buttons"><button id="codes-done" type="button" class="main" disabled>Continue</button></div>
+      </div>
+      <form id="join-form" class="account-view" data-view="join" hidden>
+        <p id="join-who"></p>
+        <p class="hint">If it is, type its password, and from now on Google signs you in to it too. If it is not, you get an account of your own, and the other one loses your email address.</p>
+        <label for="join-password">Password of that account</label>
+        <div class="secret"><input id="join-password" type="password" required maxlength="200" autocomplete="current-password" /><button type="button" class="reveal" aria-controls="join-password" aria-pressed="false">Show</button></div>
+        <p class="problem" role="alert"></p>
+        <div class="buttons">
+          <button class="main">Yes, join them</button>
+          <button id="join-apart" type="button">Not mine</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="account-window" class="window" aria-labelledby="account-title">
+      <header>
+        <h2 id="account-title">Your account</h2>
+        <button id="account-close" type="button">Close</button>
+      </header>
+      <p id="account-note" role="status"></p>
+      <div id="account-parts" class="parts" hidden>
+        <form id="name-form">
+          <label for="account-name">Your name, as others see it</label>
+          <div class="fields">
+            <input id="account-name" type="text" required maxlength="40" autocomplete="name" spellcheck="false" />
+            <button class="main">Save</button>
+          </div>
+          <p class="problem" role="alert"></p>
+        </form>
+        <section id="ways">
+          <h3>How you sign in</h3>
+          <details id="way-password" name="way">
+            <summary><b>Password</b> <span></span></summary>
+            <form>
+              <div id="change-username-part">
+                <label for="change-username">Choose a username</label>
+                <input id="change-username" type="text" minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" />
+              </div>
+              <label for="change-password">New password</label>
+              <div class="secret"><input id="change-password" type="password" required maxlength="200" autocomplete="new-password" minlength="12" /><button type="button" class="reveal" aria-controls="change-password" aria-pressed="false">Show</button></div>
+              <div class="current">
+                <label for="current-for-password">Current password</label>
+                <input id="current-for-password" type="password" maxlength="200" autocomplete="current-password" />
+              </div>
+              <p class="problem" role="alert"></p>
+              <p class="hint">Every other device is signed out.</p>
+              <div class="buttons"><button class="main">Save password</button></div>
+            </form>
+          </details>
+          <details id="way-codes" name="way">
+            <summary><b>Recovery codes</b> <span></span></summary>
+            <form>
+              <p class="hint">New codes replace the old ones.</p>
+              <div class="current">
+                <label for="current-for-codes">Current password</label>
+                <input id="current-for-codes" type="password" maxlength="200" autocomplete="current-password" />
+              </div>
+              <p class="problem" role="alert"></p>
+              <div class="buttons"><button class="main">Make new codes</button></div>
+            </form>
+            <div id="new-codes"></div>
+          </details>
+          <details id="way-google" name="way">
+            <summary><b>Google</b> <span></span></summary>
+            <form>
+              <div class="current">
+                <label for="current-for-google">Current password</label>
+                <input id="current-for-google" type="password" maxlength="200" autocomplete="current-password" />
+              </div>
+              <p class="problem" role="alert"></p>
+              <div class="buttons"><button class="main"></button></div>
+            </form>
+          </details>
+          <details id="way-email" name="way">
+            <summary><b>Email address</b> <span></span></summary>
+            <form>
+              <label for="change-email">Another way to sign in. Nobody else sees it, and we have not checked it.</label>
+              <input id="change-email" type="email" maxlength="254" autocomplete="email" />
+              <div class="current">
+                <label for="current-for-email">Current password</label>
+                <input id="current-for-email" type="password" maxlength="200" autocomplete="current-password" />
+              </div>
+              <p class="problem" role="alert"></p>
+              <div class="buttons"><button class="main">Save address</button></div>
+            </form>
+          </details>
+        </section>
+        <section id="devices">
+          <h3>Where you are signed in</h3>
+          <ul id="sessions" class="rows"></ul>
+          <button id="sign-out-others" type="button">Sign out everywhere else</button>
+        </section>
+      </div>
     </dialog>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
     <section id="notice" role="alert" hidden>
@@ -138,10 +279,10 @@
           <p>Your name: <strong id="author"></strong></p>
           <p id="account"></p>
         </div>
-        <a id="account-sign-in" class="button" hidden>Sign in with Google</a>
         <button id="new-document" type="button">New document</button>
         <button id="change-name" type="button">Change name</button>
-        <button id="account-password" type="button" hidden>Sign in with a username</button>
+        <button id="account-sign-in" type="button" hidden>Sign in or create an account</button>
+        <button id="account-settings" type="button" hidden>Your account</button>
         <a class="button tour-open" href="/demo">Take the tour</a>
         <button id="sign-out" type="button" hidden>Sign out</button>
         <div class="theme-picker"></div>

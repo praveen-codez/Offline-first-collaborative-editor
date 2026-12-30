@@ -19,11 +19,11 @@ export interface MessageOptions {
   /** Deletes this device's copy, and opens the document again as the server has it. */
   startAgain: () => Promise<void>
   go: (branch: BranchId) => void
-  /** The sign-in address, if people can sign in and this person has not. */
-  signInLink: () => string | null
+  /** Opens the sign-in window. Null if this person is signed in. */
+  signIn: () => (() => void) | null
 }
 
-export function messages({ doc, docId, branch, access, ask, startAgain, go, signInLink }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
+export function messages({ doc, docId, branch, access, ask, startAgain, go, signIn }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
   let shown = ''
   let looking: { id: string; size: number } | null = null
 
@@ -60,9 +60,9 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
     const { state, role } = access
     const owner = access.ownerName ?? 'The owner'
     const review = state?.you.review ?? null
-    const link = signInLink()
+    const enter = signIn()
     // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
-    const now = JSON.stringify([role, owner, review, link, access.missing, access.isClosed, access.mustBranch, access.mayBranch])
+    const now = JSON.stringify([role, owner, review, !enter, access.missing, access.isClosed, access.mustBranch, access.mayBranch])
     if (now !== shown) {
       shown = now
       const [text, ...actions] = describe()
@@ -80,14 +80,10 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
       if (review === 'rejected') return [`${owner} did not accept the changes you made after your access changed. They are only on this device now. Copy what you want to keep.`, copyText(), leave]
       if (review === 'too-big') return ['The changes you made after your access changed are too big to send to the owner. They are only on this device. Copy what you want to keep.', copyText(), leave]
       if (review === 'accepted') return [`${owner} accepted the changes you made offline.`, button('OK', () => ask({ ask: 'seen' }))]
-      const signIn = document.createElement('a')
-      signIn.className = 'button'
-      signIn.textContent = 'Sign in with Google'
-      if (link) signIn.href = link
-      const maybeSignIn = link ? [signIn] : []
+      const maybeSignIn = enter ? [button('Sign in', enter, 'main')] : []
       if (role === 'viewer') return [`You can read this document, but not change it. ${owner} can give you access to edit.`]
       if (role === 'waiting') return [`${owner} has to let you in. This page opens by itself when that happens.`]
-      if (role === 'uninvited') return [`Only people invited by ${owner} can open this document.${link ? ' If you were invited, sign in with that email address.' : ''}`, ...maybeSignIn]
+      if (role === 'uninvited') return [`Only people invited by ${owner} can open this document.${enter ? ' If you were invited, sign in.' : ''}`, ...maybeSignIn]
       if (role === 'guest-refused') return [`${owner} asks everyone to sign in before opening this document.`, ...maybeSignIn]
       if (role === 'blocked') return [`${owner} has removed your access to this document. Text that was on this device already stays here.`]
       if (access.isClosed) return ['This branch is closed. You can read it, but not change it. The owner, or whoever made it, can open it again under "Branch".']

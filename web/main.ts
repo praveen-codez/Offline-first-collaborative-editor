@@ -10,7 +10,9 @@ import type { Ask } from '../core/room-messages.ts'
 import { may } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
-import { explain, Refused, Session } from './auth/session.ts'
+import { accountWindow } from './auth/account.ts'
+import { Refused, Session } from './auth/session.ts'
+import { signInWindow } from './auth/sign-in.ts'
 import { BranchTexts } from './branch-text.ts'
 import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
@@ -57,6 +59,17 @@ function notice(text: string): void {
 
 /** The document, and maybe a branch, is in the link after "#". */
 const linkedPlace = () => readPlace(location.hash.slice(1))
+const place = () => {
+  const linked = linkedPlace()
+  return linked && placeOf(linked.docId, linked.branch)
+}
+/** Everything starts again as this person: a linked document then opens by itself. */
+function startAs(name: string): void {
+  localStore.setItem(NAME, name)
+  location.reload()
+}
+const openSignIn = signInWindow({ session, place, onEntered: () => startAs(session.account.user!.name) })
+const openAccount = accountWindow({ session, place, onRenamed: startAs })
 
 async function start(author: string): Promise<void> {
   const landTrip = arrive()
@@ -179,7 +192,7 @@ async function start(author: string): Promise<void> {
     access,
     ask: (ask) => sync.ask(ask),
     go: branches.go,
-    signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.googleLink(place) : null),
+    signIn: () => (session.signedIn ? null : () => openSignIn('enter')),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
       sync.ask({ ask: 'seen' })
@@ -313,10 +326,10 @@ async function start(author: string): Promise<void> {
       sync.disconnect()
       sync.connect() // as a new guest
     } else notice('You have been signed out. Sign in again to use your own access to this document.')
-    showAccount(place)
+    showAccount()
   }
   applyAccess()
-  showAccount(place)
+  showAccount()
   addEventListener('offline', () => sync.networkLost())
   addEventListener('online', () => sync.networkBack())
   sync.connect()
@@ -324,14 +337,13 @@ async function start(author: string): Promise<void> {
 }
 
 /** Who this person is to the server, beside the text. */
-function showAccount(place: string | null): void {
-  const { user, google } = session.account
-  const signedIn = !!user && !user.guest
-  setText('account', signedIn ? `Signed in as ${user.email ?? user.name}` : google ? 'You are a guest.' : '')
+function showAccount(): void {
+  const { account: { user }, signedIn } = session
+  setText('account', signedIn ? `Signed in as ${user!.email ?? user!.username ?? user!.name}` : 'You are a guest.')
   show('sign-out', signedIn)
-  show('account-password', !signedIn)
-  show('account-sign-in', google && !signedIn)
-  element<HTMLAnchorElement>('account-sign-in').href = session.googleLink(place)
+  show('account-settings', signedIn)
+  show('account-sign-in', !signedIn)
+  show('change-name', !signedIn) // someone with an account changes it there
 }
 
 /** Who else has the document open now. */
@@ -405,17 +417,17 @@ async function askName(): Promise<void> {
   const linked = linkedPlace()
   openHome(recent, !!linked)
   const { user, google } = await session.refresh(3000)
-  const signedIn = !!user && !user.guest
+  const { signedIn } = session
   element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
   signName()
   show('signed-in', signedIn)
   setText('signed-in-email', user?.email ?? user?.name ?? '')
-  show('sign-in', google && !signedIn)
-  element<HTMLAnchorElement>('sign-in-link').href = session.googleLink(linked && placeOf(linked.docId, linked.branch))
+  show('sign-in', !signedIn)
+  show('sign-in-link', google)
+  element<HTMLAnchorElement>('sign-in-link').href = session.googleLink(place())
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
-  setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
+  setText('sign-in-text', linked ? 'Or open it as a guest:' : !google ? 'Or start as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
-  show('password', !signedIn)
   if (!linked) setText('open', 'New document')
   show('join')
   if (matchMedia('(hover: hover)').matches) element('name').focus({ preventScroll: true }) // on a phone the keyboard would cover the page
@@ -428,22 +440,10 @@ element('join').addEventListener('submit', (event) => {
   localStore.setItem(NAME, author)
   void run(author)
 })
-element('password-form').addEventListener('submit', (event) => {
-  event.preventDefault()
-  const isNew = (event as SubmitEvent).submitter?.id === 'password-sign-up'
-  const [username, secret] = [element<HTMLInputElement>('username'), element<HTMLInputElement>('secret')]
-  setText('password-result', '')
-  const done = isNew ? session.signUp(username.value, secret.value, '') : session.signIn(username.value, secret.value)
-  done.then(
-    () => {
-      localStore.setItem(NAME, session.account.user!.name)
-      location.reload() // a linked document then opens, now as this account
-    },
-    (error: unknown) => setText('password-result', explain(error)),
-  )
-})
-// Asking for the name again is what brings up the page with the sign-in form.
-element('account-password').addEventListener('click', () => element('change-name').click())
+element('sign-in-open').addEventListener('click', () => openSignIn('enter'))
+element('create-open').addEventListener('click', () => openSignIn('create'))
+element('account-sign-in').addEventListener('click', () => openSignIn('enter'))
+element('account-settings').addEventListener('click', () => openAccount())
 element('try-again').addEventListener('click', () => location.reload())
 element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)
@@ -494,17 +494,21 @@ if (import.meta.env.PROD) {
 
 async function open(): Promise<void> {
   if (!window.isSecureContext) return notice('This page needs https:// or localhost to work.')
-  // Coming back from Google.
+  // Coming back from Google. The address says what became of it.
   const address = new URL(location.href)
-  const signIn = address.searchParams.get('sign-in')
-  if (signIn) {
+  const outcome = address.searchParams.get('sign-in')
+  if (outcome) {
     address.searchParams.delete('sign-in')
     history.replaceState(null, '', address)
-    if (signIn !== 'done') notice('You could not be signed in. Please try again.')
-    else {
+    if (outcome === 'join') {
+      await askName()
+      return openSignIn('join')
+    }
+    if (outcome === 'done') {
       const { user } = await session.refresh()
       if (user) localStore.setItem(NAME, user.name)
-    }
+    } else if (outcome === 'linked') openAccount('Google now signs you in to this account too.')
+    else notice(outcome === 'google-taken' ? 'That Google account already signs in to another account here, so it was not added.' : outcome === 'many' ? 'Too many new people from this network. Try again in an hour.' : 'You could not be signed in. Please try again.')
   }
   const known = localStore.getItem(NAME)
   if (known && linkedPlace()) return run(known)

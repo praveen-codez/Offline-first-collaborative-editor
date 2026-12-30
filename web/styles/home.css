@@ -66,15 +66,7 @@
 #join #name:is(:focus, :not(:placeholder-shown):valid) { background-size: 100% 3px, auto; }
 #join #name:focus-visible { outline: none; border-bottom-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 35%, transparent); }
 #sign-in { display: grid; gap: 0.75rem; justify-items: start; }
-#password { max-width: 34rem; }
-#password > summary, .start details > summary { list-style: none; }
-#password > summary { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0.8rem 0.35rem 0.4rem; border-radius: var(--round); font-weight: 600; transition: background-color var(--quick); }
-#password > summary::-webkit-details-marker { display: none; }
-#password > summary::before { content: ''; width: 1.5rem; height: 1.5rem; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15.500' r='4.500'/%3E%3Cpath d='M11.500 12 20 3.500M16.500 7l3 3'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform var(--spring); }
-#password > summary:hover { background: var(--tint); }
-#password > summary:hover::before, #password[open] > summary::before { transform: rotate(-45deg); }
-#password-form { display: grid; gap: 0.4rem; margin-top: 0.5rem; padding: 1.1rem 1.2rem 1.2rem; border-radius: 0.8rem; background: var(--tint); }
-#password-form .buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.4rem; }
+#sign-in .buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 #signed-in { overflow-wrap: anywhere; }
 #signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
 

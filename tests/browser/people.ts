@@ -188,7 +188,8 @@ async function waitingAndBlocked(): Promise<void> {
   check('a guest is asked to sign in', await banner(diya, 'asks everyone to sign in'), true)
   queue = queue.then(async () => {
     google.next = { sub: 'd', name: 'Diya', email: 'diya@example.com' }
-    await diya.click('#banner a')
+    await diya.click('#banner button:has-text("Sign in")')
+    await diya.click('#window-google-link')
     await hasText(diya, 'secret plans! More')
   })
   await queue

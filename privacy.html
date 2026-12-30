@@ -29,11 +29,12 @@
       <h2>What our server stores</h2>
       <ul>
         <li><strong>If you sign in with Google:</strong> your name, your email address and the account number Google gives us. We never see your Google password, and we ask for no access to your Gmail, files or contacts.</li>
-        <li><strong>If you use a username and password:</strong> your username, and a scrambled form of your password (a salted hash) that does not show the password itself.</li>
+        <li><strong>If you use a username and password:</strong> your username, a scrambled form of your password (a salted hash) that does not show the password itself, and your recovery codes, scrambled too. An email address is optional. We do not check it and send nothing to it.</li>
+        <li><strong>Where you are signed in:</strong> for each browser its kind and system, such as "Edge on Windows", when you signed in and last used it, and which documents it has open, so that signing out closes them.</li>
         <li><strong>If you are a guest:</strong> the name you type.</li>
         <li><strong>Your documents:</strong> the text, pictures, commits and branches, and a history of who made each edit. Text you delete stays in that history.</li>
         <li><strong>Who may open a document:</strong> the people who opened it, their roles, and any email addresses or usernames its owner invited.</li>
-        <li><strong>To stop password guessing and mass sign-ups:</strong> a scrambled form (a hash) of your network address, with the time, and for wrong passwords the username tried. A weekly clean-up removes old entries.</li>
+        <li><strong>To stop password guessing and mass sign-ups:</strong> your network address with the number of tries, and for wrong passwords which account or name was tried. It counts for up to an hour, and a daily clean-up removes it.</li>
       </ul>
       <p>Documents are not end-to-end encrypted, so whoever runs this site could technically read them. Please do not keep secrets in them.</p>
 
@@ -53,12 +54,12 @@
       <h2>What stays in your browser</h2>
       <ul>
         <li><strong>So that the editor works offline:</strong> the app itself, the documents you opened, your name and account details, the keys that prove which documents are yours, your recent documents and your settings.</li>
-        <li><strong>Cookies:</strong> one keeps you signed in, or remembers you as a guest, for up to 180 days after you last used it. Another exists for up to 10 minutes while you sign in with Google. Neither is used for tracking.</li>
+        <li><strong>Cookies:</strong> one keeps you signed in, or remembers you as a guest, for up to 180 days after you last used it. Two more exist for up to 10 minutes while you sign in with Google. None is used for tracking.</li>
       </ul>
       <p>Signing out clears the list of recent documents, but not the documents on that device. On a shared computer, clear this site's data in the browser as well. <strong>First save the spare key of any document you own,</strong> and wait until your changes have reached the server, or you could lose them.</p>
 
       <h2>How long we keep it</h2>
-      <p>Accounts and documents are kept until they are removed. Guests' entries in our list of accounts are removed some time after their cookie runs out, but a guest's name stays in the documents they opened.</p>
+      <p>Accounts and documents are kept until they are removed. A guest is removed from our list within a day after their cookie runs out, but a guest's name stays in the documents they opened.</p>
 
       <h2>Having it removed</h2>
       <p>There is no delete button yet. Write to us to see, correct or remove what we hold about you, or to remove a document you own. We may first ask you to show that the account or document is yours. Copies on other people's devices are out of our reach.</p>

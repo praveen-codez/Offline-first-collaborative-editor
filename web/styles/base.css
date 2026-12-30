@@ -38,11 +38,11 @@ summary { cursor: pointer; padding: 0.4rem 0; }
 .logo .other { fill: var(--logo-b); }
 .logo .both { fill: var(--logo-both); }
 
-.theme-picker { display: inline-flex; padding: 0.2rem; border-radius: calc(var(--round) + 0.2rem); background: var(--tint); }
-.theme-picker button { min-height: 2.35rem; padding: 0.2rem 0.75rem; border-color: transparent; background: none; color: var(--quiet); font-size: 0.95rem; }
-.theme-picker button:hover { color: var(--text); }
-.theme-picker button[aria-pressed='true'] { background: var(--main); color: var(--on-main); font-weight: 650; }
-@media (max-width: 40rem) { .theme-picker button { padding: 0.2rem 0.55rem; } }
+:is(.theme-picker, .tabs) { display: inline-flex; padding: 0.2rem; border-radius: calc(var(--round) + 0.2rem); background: var(--tint); }
+:is(.theme-picker, .tabs) button { min-height: 2.35rem; padding: 0.2rem 0.75rem; border-color: transparent; background: none; color: var(--quiet); font-size: 0.95rem; }
+:is(.theme-picker, .tabs) button:hover { color: var(--text); }
+:is(.theme-picker, .tabs) button[aria-pressed='true'] { background: var(--main); color: var(--on-main); font-weight: 650; }
+@media (max-width: 40rem) { :is(.theme-picker, .tabs) button { padding: 0.2rem 0.55rem; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }

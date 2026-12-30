@@ -9,7 +9,8 @@ A variorum is an edition that prints every version of a text beside the name of 
 
 ## What it does
 
-- Open a link, enter a name and type, or sign in with Google or with a username and password. Making a document needs sign-in once that is set up.
+- Sign in with Google, or with a username and password. A forgotten password is replaced with one of the recovery codes you saved. The Account window shows every device you are signed in on, and signs the others out.
+- Open a link, enter a name and type: guests need no account.
 - The owner decides who may edit, only read, or not open a document at all, and can appoint co-owners. The server enforces it, and changes show on open pages at once.
 - If someone loses the right to edit while offline, their changes are not lost: the owner sees them and accepts or rejects them.
 - See who is here, their cursors, and their words as they type them.
@@ -73,7 +74,9 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 |---|---|
 | `npm test` | Unit tests, then random runs of the clash finder |
 | `npm run check` | Type check |
-| `npm run test:access` | Sign-in and roles, against the server itself |
+| `npm run test:auth` | Accounts, sessions, recovery and Google, against the server itself |
+| `npm run test:account` | The same in a real browser |
+| `npm run test:access` | Roles, against the server itself |
 | `npm run test:demo` | The tour's ten people and branch lesson in a real browser |
 | `npm run test:review` | Review in browsers: marks, keeping, undoing and the messages to editors |
 | `npm run test:look` | Both themes on a computer and a phone, and whether all text can be read |
@@ -85,10 +88,12 @@ The browser tests use an installed Edge on Windows, or Chrome elsewhere. `CLAUDE
 
 ### Google sign-in
 
-Without these two secrets the site works, but only with guests:
+Without these two secrets everything works except the Google buttons. To have them:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), make an OAuth client of type "Web application" with the redirect address `https://<your site>/auth/callback`.
 2. Run `npx wrangler secret put GOOGLE_CLIENT_ID`, then `npx wrangler secret put GOOGLE_CLIENT_SECRET`, and paste each value when asked.
+
+To try it on your own computer, add `http://localhost:8787/auth/callback` to the redirect addresses, and put both values into a file `.dev.vars`, one `NAME=value` in each line. Git leaves that file out.
 
 ## Known limits
 
