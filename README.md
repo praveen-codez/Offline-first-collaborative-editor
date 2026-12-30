@@ -23,12 +23,12 @@ A variorum is an edition that prints every version of a text beside the name of 
 - It looks and works like the text editors people know: menus, tools, a page like paper, line numbers if you want them, and keyboard shortcuts.
 - A bar at the bottom always says whether your text is on this device and whether it is on the server.
 - The opening page shows the documents you opened last, each as a small page with its first words. Only your browser keeps that list, and signing out clears it.
-- A light and a dark theme, on computers and phones. It follows the device until you choose. Changing it is like dimming a lamp.
+- A light and a dark theme, on computers and phones. It follows the device until you choose. A brush paints the dark one on, and an eraser brings the light one back.
 
 And features like git's, for text and without a command line:
 
 - **Commits:** name a version, compare any two word by word with who typed what, and go back to one. This works offline too.
-- **Branches:** work on a copy of the document, alone or together, while main stays as it is.
+- **Branches:** work on a copy of the document, alone or together, while main stays as it is. A map shows every branch, who is on it and what is inside, and goes there in one click. The owner can keep branches to the co-owners.
 - **Merging:** a preview shows what will change. Where both sides changed the same words, the owner or a co-owner chooses first. Main changes only at the end, in one step.
 - **Merge requests and Protect main:** the owner can let changes reach main only through a merge.
 - **Branch graph:** shows where branches left and came back.
@@ -77,6 +77,7 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 | `npm run test:demo` | The tour's ten people and branch lesson in a real browser |
 | `npm run test:review` | Review in browsers: marks, keeping, undoing and the messages to editors |
 | `npm run test:look` | Both themes on a computer and a phone, and whether all text can be read |
+| `npm run test:map` | The map of the branches, going between them, and the movements for it |
 | `npm run test:merge` | Merging a branch in real browsers |
 | `npm run backup` | Runs the last build on a laptop with no internet |
 

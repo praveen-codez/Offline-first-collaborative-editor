@@ -13,7 +13,7 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour, and for Review (`SPEC.md` 6.14). Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour, the map of the branches, and for Review (`SPEC.md` 6.14). Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root:
@@ -31,6 +31,7 @@ From the root:
 - `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:people`: the same in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
+- `npm run test:map`: the map of the branches, the ways between them, the owner's rules there, and that the movements leave nothing behind. A folder as argument to `tests/browser/map.ts` saves screenshots.
 - `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:requests`: merge requests and Protect main, against the server and then in browsers.
 - `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
@@ -42,6 +43,8 @@ From the root:
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
 - `npm run backup`: the last build on this laptop, with no internet, as a fallback for the finale.
 - `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
+
+The test servers read an empty file in place of `.dev.vars`, so they behave the same whether or not this computer has the Google secrets.
 
 The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. The exception is `storm.ts`, which shares port 8811 with `test:access`; its third argument sets another port.
 
@@ -70,7 +73,9 @@ From `reference/`:
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
 - A document has no stored title: `core/title.ts` takes the first line with words, for the bar and the browser tab. An open clash there shows every version.
 - Layout: from 58rem on, `body` is one window and only `.desk` scrolls; below that the whole page scrolls and there are no menus. Menus are `popover`s. Review, Commits and History are `<details name="folder">`, of which one is open at a time: buttons at the right edge with the open one as a panel, and on small screens, by CSS alone, a sheet at the bottom. Icons of the bar are CSS masks, so the buttons hold only text.
-- `web/lamp.ts` dims the page for a change of theme, and `web/theme.ts` decides when. It is a layer above the live page, with the same times in `web/styles/base.css`. `web/badge.ts` is the large "offline" in the bar; it repeats `#status`, which stays for screen readers and tests. `web/headline.ts` plays the headline of the opening page, and `web/motion.ts` the rest that CSS cannot do alone.
+- `web/ink.ts` draws the brush and the eraser for a change of theme on a canvas above the live page, and `web/theme.ts` decides when. `web/badge.ts` is the large "offline" in the bar; it repeats `#status`, which stays for screen readers and tests. `web/headline.ts` plays the headline of the opening page, and `web/motion.ts` the rest that CSS cannot do alone.
+- Each branch is a page of its own, so going to another one loads again. `web/travel.ts` draws the first half before that and keeps the picture in `sessionStorage` (`trip`); the script in the head of `index.html` shows it from the first moment, and `arrive()` in `web/main.ts` ends it. Change all three together. `web/weave.ts` only plays after the merge is done.
+- `web/branch-map.ts` draws a line to where each card of the list really is, so whatever changes the height of a card has to end in `draw()` of `web/branches.ts`. The text of another branch comes only through `web/branch-text.ts`, which knows which answer belongs to which question.
 - Never put a `rotate` or `scale` on something that contains an editor people type in, while it opens: CodeMirror measures lines through it, and the cursor then goes to the wrong line. Move such things straight, and turn only what lies beside or below them.
 - `web/menus.ts` makes the entries each time a menu opens, and calls what the toolbar (`Toolbar`) and the buttons of the page already do. It gives the focus back to the text before an entry acts.
 - `web/saved.ts` says where the text is. Every line there is asked from the browser or the connection; do not add one that nobody checked.

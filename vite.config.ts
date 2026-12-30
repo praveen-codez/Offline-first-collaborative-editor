@@ -56,7 +56,7 @@ export default defineConfig({
       },
     }),
   ],
-  build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html'] } },
+  build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html', 'privacy.html'] } },
   // While developing, run the server with `wrangler dev` on 8787; Vite passes everything but the site to it.
   server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true }, '/api': 'http://127.0.0.1:8787', '/auth': 'http://127.0.0.1:8787' } },
   // Two copies of yjs in one page break it.

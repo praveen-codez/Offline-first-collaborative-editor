@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy - Variorum</title>
+    <script>
+      // Before anything is drawn, or the page would flash in the wrong theme. This page has no other script.
+      {
+        let theme = null
+        try { theme = localStorage.getItem('theme') } catch {}
+        const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      }
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/web/logo.svg" />
+    <link rel="stylesheet" href="/web/style.css" />
+    <link rel="stylesheet" href="/web/styles/privacy.css" />
+  </head>
+  <body>
+    <header class="page-top">
+      <a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg>Variorum</a>
+    </header>
+    <main class="policy">
+      <h1>Privacy</h1>
+      <p class="date">Last changed on 30 December 2026</p>
+      <p>Variorum is a text editor that several people can use together. This page says what it stores about you, who can see it and how to have it removed. There are no adverts and no tracking, and we do not sell your information.</p>
+
+      <h2>What our server stores</h2>
+      <ul>
+        <li><strong>If you sign in with Google:</strong> your name, your email address and the account number Google gives us. We never see your Google password, and we ask for no access to your Gmail, files or contacts.</li>
+        <li><strong>If you use a username and password:</strong> your username, and a scrambled form of your password (a salted hash) that does not show the password itself.</li>
+        <li><strong>If you are a guest:</strong> the name you type.</li>
+        <li><strong>Your documents:</strong> the text, pictures, commits and branches, and a history of who made each edit. Text you delete stays in that history.</li>
+        <li><strong>Who may open a document:</strong> the people who opened it, their roles, and any email addresses its owner invited.</li>
+      </ul>
+      <p>Documents are not end-to-end encrypted, so whoever runs this site could technically read them. Please do not keep secrets in them.</p>
+
+      <h2>What we use it for</h2>
+      <p>Only to run the editor: to sign you in, show who wrote what, apply the roles an owner chose, and keep documents the same on every device. What Google gives us is used for nothing else.</p>
+
+      <h2>Who can see it</h2>
+      <ul>
+        <li><strong>People who can read a document</strong> see its text and history, with the names of those who wrote it. While you have it open, they also see your name, your cursor and what you are typing.</li>
+        <li><strong>Anyone with a document's link</strong> can open it, unless its owner has limited that.</li>
+        <li><strong>A document's owner and co-owners</strong> see the names and email addresses of the people who opened it or were invited.</li>
+        <li><strong>If you own a document,</strong> anyone who opens its link can see your name. Those who are signed in can also see your email address.</li>
+        <li><strong>Cloudflare</strong> runs our server and stores its data. Like any web host, it handles your IP address when you connect. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
+        <li><strong>Google</strong> knows that you signed in here, if you choose to sign in with Google. See <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</li>
+      </ul>
+
+      <h2>What stays in your browser</h2>
+      <ul>
+        <li><strong>So that the editor works offline:</strong> the app itself, the documents you opened, your name and account details, the keys that prove which documents are yours, your recent documents and your settings.</li>
+        <li><strong>Cookies:</strong> one keeps you signed in, or remembers you as a guest, for up to 180 days after you last used it. Another exists for up to 10 minutes while you sign in with Google. Neither is used for tracking.</li>
+      </ul>
+      <p>Signing out clears the list of recent documents, but not the documents on that device. On a shared computer, clear this site's data in the browser as well. <strong>First save the spare key of any document you own,</strong> and wait until your changes have reached the server, or you could lose them.</p>
+
+      <h2>How long we keep it</h2>
+      <p>Accounts and documents are kept until they are removed. Guests' entries in our list of accounts are removed some time after their cookie runs out, but a guest's name stays in the documents they opened.</p>
+
+      <h2>Having it removed</h2>
+      <p>There is no delete button yet. Write to us to see, correct or remove what we hold about you, or to remove a document you own. We may first ask you to show that the account or document is yours. Copies on other people's devices are out of our reach.</p>
+      <p>You can also end the link with Google at any time in <a href="https://myaccount.google.com/connections">your Google account</a>. That does not remove what is stored here.</p>
+
+      <h2>Contact</h2>
+      <p>Open an issue on <a href="https://github.com/praveen-codez/Offline-first-collaborative-editor/issues">our GitHub page</a>. Issues are public, so only say that you have a privacy request, and leave out your email address and other personal details.</p>
+
+      <h2>Changes</h2>
+      <p>If this page changes, the date at the top changes too.</p>
+    </main>
+  </body>
+</html>
