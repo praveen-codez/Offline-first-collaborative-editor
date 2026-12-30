@@ -12,6 +12,9 @@ export type Access = 'edit' | 'view' | 'ask' | 'invited'
 export const GIVEN_ROLES: readonly GivenRole[] = ['coowner', 'editor', 'viewer', 'blocked']
 export const ACCESSES: readonly Access[] = ['edit', 'view', 'ask', 'invited']
 
+/** What a password account is known by. It cannot hold an "@", so it is never taken for an email address. */
+export const USERNAME = /^[a-z0-9_.-]{3,30}$/
+
 export const canSettle = (role: Role): boolean => role === 'owner' || role === 'coowner'
 export const canWrite = (role: Role): boolean => canSettle(role) || role === 'editor'
 export const canRead = (role: Role): boolean => canWrite(role) || role === 'viewer'
@@ -22,6 +25,7 @@ export interface User {
   name: string
   email: string | null // checked by Google; null for guests and password accounts
   guest: boolean
+  username?: string // of a password account
   was?: string // the guest they were in this browser before signing in
 }
 
@@ -94,6 +98,7 @@ export type FromServer =
   | { refused: 'name' | 'many' } // why there is no new or reopened branch
   | { unmerged: BranchId } // it holds something that the branch it was merged into lacks, so it stays open
   | { updated: boolean } // false: there was nothing new
+  | { noAccount: string } // nobody has this username, so it was not invited
 
 const isText = (value: unknown, most = 1000): value is string => typeof value === 'string' && value.length <= most
 
@@ -106,7 +111,11 @@ export function readAsk(data: Uint8Array): Ask | null {
       case 'claim': return isText(pub) && isText(sig) && isText(roomSig) ? { ask, pub, sig, roomSig } : null
       case 'key': return isText(pub) ? { ask, pub } : null
       case 'role': return isText(id) && (isRole || role === null) ? { ask, id, role: role as GivenRole | null } : null
-      case 'invite': return isText(email, 254) && /^[^\s@]+@[^\s@]+$/.test(email.trim()) && isRole ? { ask, email: email.trim().toLowerCase(), role: role as GivenRole } : null
+      case 'invite': {
+        // An email address or a username.
+        const who = isText(email, 254) ? email.trim().toLowerCase() : ''
+        return (/^[^\s@]+@[^\s@]+$/.test(who) || USERNAME.test(who)) && isRole ? { ask, email: who, role: role as GivenRole } : null
+      }
       case 'access': return ACCESSES.includes(access as Access) && typeof guests === 'boolean' ? { ask, access: access as Access, guests } : null
       case 'look': case 'fetch': return isText(id) ? { ask, id } : null
       case 'accept': case 'reject': return isText(id) && typeof size === 'number' ? { ask, id, size } : null

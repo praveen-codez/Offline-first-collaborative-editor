@@ -305,9 +305,9 @@
             <label class="tick-row"><input id="protect-main" type="checkbox" /> Protect main: only you and co-owners change it directly. Others work on a branch and ask to merge it.</label>
           </section>
           <form id="invite" hidden>
-            <label for="invite-email">Add someone by their Google email</label>
+            <label for="invite-email">Add someone by username or Google email</label>
             <div class="fields">
-              <input id="invite-email" type="email" required maxlength="254" autocomplete="off" />
+              <input id="invite-email" type="text" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" />
               <select id="invite-role" aria-label="What they can do">
                 <option value="editor">Can edit</option>
                 <option value="viewer">Can view</option>

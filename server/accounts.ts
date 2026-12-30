@@ -15,7 +15,7 @@ const MOST_NEW = 60
 const HOUR = 60 * 60 * 1000
 const ITERATIONS = 100_000 // the most that Workers allow for PBKDF2
 
-type UserRow = { id: string; name: string; email: string | null; member: number }
+type UserRow = { id: string; name: string; email: string | null; member: number; username?: string | null }
 type PasswordRow = { user_id: string; salt: string; hash: string; tries: number; locked: number }
 type SessionRow = UserRow & { expires: number; was: string | null }
 
@@ -39,7 +39,7 @@ export class Accounts extends DurableObject<Env> {
   async who(token: string): Promise<User | null> {
     const hash = await hashOf(token)
     const [found] = this.sql
-      .exec<SessionRow>(`SELECT u.id, u.name, u.email, ${MEMBER} AS member, s.expires, s.was FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires > ?`, hash, Date.now())
+      .exec<SessionRow>(`SELECT u.id, u.name, u.email, ${MEMBER} AS member, (SELECT username FROM passwords p WHERE p.user_id = u.id) AS username, s.expires, s.was FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires > ?`, hash, Date.now())
       .toArray()
     if (!found) return null
     if (found.expires < Date.now() + (SESSION_DAYS / 2) * DAY) this.sql.exec('UPDATE sessions SET expires = ? WHERE hash = ?', Date.now() + SESSION_DAYS * DAY, hash)
@@ -77,6 +77,10 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec('INSERT INTO users(id, name) VALUES(?, ?)', id, username)
     this.sql.exec('INSERT INTO passwords(username, user_id, salt, hash) VALUES(?, ?, ?, ?)', username, id, salt, hash)
     return { token: await this.enter(id, oldToken) }
+  }
+
+  hasUsername(username: string): boolean {
+    return this.sql.exec('SELECT 1 FROM passwords WHERE username = ?', username).toArray().length > 0
   }
 
   async signInWithPassword(username: string, password: string, address: string, oldToken: string | null): Promise<{ token: string } | 'wrong' | 'locked'> {
@@ -146,11 +150,12 @@ export class Accounts extends DurableObject<Env> {
 /** Signed up in some way, as a guest has not. `u` is the users table. */
 const MEMBER = '(u.google_sub IS NOT NULL OR u.id IN (SELECT user_id FROM passwords))'
 
-const userOf = ({ id, name, email, member, was }: UserRow & { was?: string | null }): User => ({
+const userOf = ({ id, name, email, member, username, was }: UserRow & { was?: string | null }): User => ({
   id,
   name,
   email,
   guest: !member,
+  ...(username ? { username } : {}),
   ...(was ? { was } : {}),
 })
 

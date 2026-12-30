@@ -77,7 +77,7 @@ export class Session {
   }
 }
 
-class Refused extends Error {
+export class Refused extends Error {
   readonly status: number
   constructor(action: string, status: number) {
     super(`/api/${action} answered ${status}`)
