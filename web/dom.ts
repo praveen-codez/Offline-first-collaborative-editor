@@ -18,6 +18,9 @@ export function make(tag: string, className = '', text = ''): HTMLElement {
   return created
 }
 
+/** Shown for a name where there is no room for it. */
+export const initialOf = (name: string): string => [...name.trim()][0]?.toUpperCase() ?? '?'
+
 /** A class that gives each name one ink colour, the same on every device. Two names can share one. */
 export function inkOf(name: string): string {
   let hash = 0

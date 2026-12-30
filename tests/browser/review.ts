@@ -78,6 +78,8 @@ try {
   await owner.click('#review-open')
   await owner.waitForSelector('.was-removed')
   check('the list names each person', await listed(owner), 'Asha: -red +blue / -Pack some food ; Ravi: + sharp')
+  check('it says how much there is', (await owner.locator('#review-sum').innerText()).replace(/\s+/g, ' ').trim(), '3 changes by 2 people')
+  check('and what kind each one is, and where', (await owner.locator('#review-list .about').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')).join(), 'Replaced line 2,Removed line 4,Added line 3')
   check('added words are marked in the text', (await owner.locator('.was-added').allInnerTexts()).map((text) => text.trim()).join(), 'blue,sharp')
   check('and removed ones are there again, struck through', (await owner.locator('.was-removed').allInnerTexts()).join(), 'red,Pack some food')
   check('with their names', String(await owner.locator('.changed-by').evaluateAll((tags) => tags.map((tag) => (tag as HTMLElement).dataset.name))), 'Asha,Ravi,Asha')
@@ -134,6 +136,19 @@ try {
   await owner.waitForTimeout(600)
   check('and stays so after a reload', await owner.locator('#review-open').isVisible(), false)
 
+  // The history can be narrowed down
+  await owner.click('#history > summary')
+  await owner.waitForSelector('#history-list .edit')
+  const names = async () => [...new Set(await owner.locator('#history-list .edit .who strong').allTextContents())].sort().join()
+  check('the history has everyone in it', await names(), 'Asha,Praveen,Ravi')
+  await owner.click('.people-of-edits [title="Ravi"]')
+  await owner.waitForFunction(() => document.querySelectorAll('#history-list .edit').length < 4)
+  check('or one person', await names(), 'Ravi')
+  await owner.click('.kinds-of-edit button:has-text("Settled")')
+  await owner.waitForSelector('#history-list .nothing')
+  check('and says when nothing is left', await owner.locator('#history-list').innerText(), 'No edit is like that.')
+  await owner.click('#history > summary')
+
   // While the owner is away
   const away = owner.url()
   await owner.goto('about:blank')
@@ -142,6 +157,7 @@ try {
   await owner.goto(away)
   await waiting(owner, 1)
   await owner.click('#review-open')
+  await owner.waitForSelector('#review-list section')
   check('what happened meanwhile is there', await listed(owner), 'Asha: -four +five')
 
   // A clash belongs to its cards, which also say what stood there before.

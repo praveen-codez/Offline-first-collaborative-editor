@@ -46,7 +46,9 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Clashes are overlapping cards | Decided | The project owner's choice, instead of a box with columns |
 | Plain CSS, with no interface or animation library | Decided | Fewer parts to load and keep up to date |
 | It looks like a text editor, not like a page that sells one | Decided | The project owner's request after seeing the first redesign: menus, a sheet of paper, a bar that says where the text is |
-| Calm enough for a text editor | Decided | The project owner's choice on 30 December 2026: a lamp instead of ink and an eraser between the themes, a badge instead of a marigold bar, and no large logo with text in it on the opening page |
+| Calm enough for a text editor | Decided | The project owner's choice on 30 December 2026: a badge instead of a marigold bar, and no large logo with text in it on the opening page |
+| The brush and the eraser between the themes | Decided | The project owner's request on 30 December 2026, after a day with a lamp in their place: the lamp was calm and dull |
+| Changing branch and merging are shown as movements of paper | Decided | The project owner's request on 30 December 2026: a page that only loads again does not say what happened. Changed the same day: it is one movement on the page itself, with the real words, and not a second scene on top |
 | It keeps the logo under the page, the colours and the movement | Decided | The project owner's request on 30 December 2026, after a version that was too plain: the structure of a text editor, with the lively parts inside it |
 | The title is the first line of the text | Decided | A title of its own would be one more thing that can clash |
 | Recent documents are kept in the browser only | Decided | The server need not know who opened what |
@@ -85,7 +87,7 @@ web/
   presence.ts  sends and receives presence
   sync.ts      SyncClient
   store.ts     IndexedDB, storage permission, owner key storage
-  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; merge.ts the Merge window; requests.ts merge requests
+  history.ts   history view; commits.ts the Commits panel and the Compare window; branches.ts the Branches window; branch-map.ts the map in it; branch-text.ts the text of another branch; merge.ts the Merge window; requests.ts merge requests
   graph.ts     draws the branch graph beside a list of commits
   session.ts   who this browser is to the server; access.ts what they may do in this document
   people.ts    the People window; messages.ts the messages above the text and offline changes to decide on
@@ -95,9 +97,11 @@ web/
   tour.ts      the window with the tour in it, which is the page demo.html
   demo.ts      the tour's lessons: lesson-versions.ts, lesson-offline.ts, branch-demo.ts and ten-people.ts
   sim-window.ts  the small window of one simulated person
-  theme.ts     light, dark or like the device; lamp.ts dims the page between them
+  theme.ts     light, dark or like the device; ink.ts the brush and the eraser between them
   badge.ts     the large word "offline" in the bar
   headline.ts  the headline of the opening page, changed by three people
+  travel.ts    the way from one branch to another; soak.ts what merging looks like; merge-line.ts the line of the Merge window; paper.ts pictures of pages
+  overview.ts  marks beside the scrollbar
   motion.ts    movement that needs a script; the rest is in the style sheets
   branch-demo.ts  the lesson about a branch and a merge; branch-story.ts the same without a page
   simulation.ts  the 10 people and the simulated network, without a page, so tests can run it
@@ -268,7 +272,7 @@ Binary frame: 1 byte type, 4 bytes message ID (big endian), then the payload.
 | 3 | `change` | Yjs update with text and note |
 | 4 | `saved` | Empty; the ID matches the stored message |
 | 6 | `control` | JSON. From the server: this person's view of people and rules, or a grant. From the browser: a request (`Ask` in `core/roles.ts`) |
-| 9 | `branch` | The Yjs update of a whole branch, for a page that wants to merge it |
+| 9 | `branch` | The Yjs update of a whole branch, for a page that wants to merge it or look inside. A `control` message just before says which branch it is |
 | 7 | `refused` | Empty; the change with this ID was not accepted |
 | 8 | `proposal` | The Yjs update of one person whose changes wait for the owner |
 | 5 | `presence` | JSON: name, cursor, selection, unsent letters. Forwarded with the sender's connection number as the ID; empty when they leave. Never stored |
@@ -321,7 +325,9 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Refused changes** of someone who could edit before are stored in `proposals` (one merged update per person, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
 - After a rejection that person cannot edit until their page has deleted its copy. Otherwise the rejected text would come back with their next change.
 - Refused changes of someone who never could edit are dropped.
-- **Passwords:** a username of 3 to 30 characters and a password of at least 8. Only a salted PBKDF2 hash is stored. Five wrong tries lock the username for 15 minutes. A forgotten password cannot be reset. These accounts are not guests, and have no email, so they cannot be invited by email.
+- **Passwords:** a username of 3 to 30 characters and a password of at least 8. A new password may not be a common one, one character repeated, or mostly the username. Only a salted PBKDF2 hash is stored. Five wrong tries from one address make that address wait 15 minutes for that username. Fifty from all addresses together lock the username for everyone for 15 minutes. A forgotten password cannot be reset. These accounts are not guests. They have no email, so they are invited by username, and only once the account exists.
+- **Headers:** a Content-Security-Policy allows only the site's own files and its two inline scripts, and no other site may frame it.
+- **New people:** one address may make 60 accounts and guests together in an hour.
 - **Sessions** are random tokens, stored hashed, for 180 days after last use. Requests that change something need this site's `Origin`; WebSockets from other sites are refused.
 
 ### 6.8 Commits
@@ -337,7 +343,11 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - A branch is a document of its own that starts as a full copy of another one: text, notes and commits. People on it type together live, exactly as on main. The address is `#<docId>/<branchId>`, and `/ws/<docId>?branch=<branchId>` for the server. Main has no ID, so old links stay the same.
 - One room holds all branches, so people, roles and rules are shared. Changes, cursors and "who is here" go only to people on the same branch. A branch's text is in the room's memory only while somebody has it open.
 - Whoever may edit may start a branch and update one from the branch it was copied from. **The server makes the copy**, as the text can hold a co-owner's picks, which an editor may not send. It copies and decides nothing: the clash finder on every device marks words that both sides changed, and the owner or a co-owner picks as usual.
-- Whoever made a branch, the owner and co-owners can close it and open it again. A closed branch is read-only on the page and out of the list. Nothing is deleted. The server still takes text that somebody typed on it while offline, so that nothing is lost.
+- **The map:** the Branches window draws each open branch as a line from the branch it came from to its card, in the ink of whoever made it. The card shows who is there now, whether it waits to be merged, and a button to go there. "Look inside" shows its first words and who wrote how much, without going there. The list says the same in words, so the drawing is hidden from screen readers. From six branches on there is a field to find one.
+- **The quickest way** to another branch is the Branch menu, which lists all of them with who is there.
+- **The owner decides** in the same window: Protect main (section 6.11), and whether only the owner and co-owners may start branches. The server enforces both. *(added 30 December 2026)*
+- Everyone who may read sees who is on which branch, by name only. Cursors and letters still stay on their own branch.
+- Whoever made a branch, the owner and co-owners can rename it, close it and open it again. A closed branch is read-only on the page and out of the list. Nothing is deleted. The server still takes text that somebody typed on it while offline, so that nothing is lost.
 - At most 20 branches are open and 100 stored. Open branches have different names.
 - Refused changes (section 6.7) belong to the branch they were made on, and are looked at and decided there. A decision that waits on one branch does not stop that person on another.
 - Starting, updating and closing need internet. Everything else works offline on a branch that the device has opened before. One that it has not opened shows a message and cannot be typed in, as it would look like an empty document.
@@ -374,15 +384,20 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Typefaces:** Fraunces for the logo, the title of the document, the names on folders, and the headings of the opening page, the panels, the windows and the tour; Atkinson Hyperlegible for everything people write, read or press.
 - **An application window:** on a computer (58rem and wider) the document fills the window. Bars at the top and the bottom stay, and only the desk between them moves. On a smaller screen the whole page moves, without menus, and the folders wait at the bottom.
 - **Sizes** are in `rem`, and one size scales them all: 17 px up to a window 1920 px wide, then growing with it to 26 px at 3840. Browser zoom still works. Hairlines, outlines and shadows stay in pixels. On a phone held sideways the bar scrolls away and only the tools stay. *(added 30 December 2026)*
-- **Menus:** File, Edit, Insert, Format, View and Help under the title, with the keys beside each entry. They hold nothing that exists only there, except line numbers and the list of shortcuts. Arrow keys move in and between them.
+- **Menus:** File, Edit, Insert, Format, Branch, View and Help under the title, with the keys beside each entry. They hold nothing that exists only there, except line numbers and the list of shortcuts. Arrow keys move in and between them.
 - **The page:** a sheet as wide as paper, with margins, on a desk. There is no ruler and there are no page breaks, as nothing would stand behind them. An empty document says that the first line is the title. A loose sheet looks out from under it, and a second one once something was committed.
 - **Folders:** Review, Commits and History are buttons down the right edge, and the open one is a panel beside the text.
+- **History** is a line through time, the newest at the top, with everybody's letter on it. Several edits in a row by one person say the name once. It can show one person, or only what was added, removed or settled. Long pieces are cut until somebody asks for all of them.
 - **Where the text is:** the bar at the bottom always says two things apart: whether this device has the text, and whether the server has. A click or Ctrl+S explains both, whether the editor opens without internet, and whether the browser promised to keep the data. Each is asked from the browser or the connection. It claims no more than that: a browser does not promise that a letter outlives a power cut.
 - **Clash cards:** one card for each version, in its author's ink, with the name and the words. Cards overlap only over empty edges, never over words. Up to three short versions lie beside each other; more, or longer ones, lie below each other. This has to stay clear with 10 versions.
 - **Around a clash:** a strip says how many are open and goes to each. Chosen words glow for a moment. The glow ends at once if the same words clash again: a half typed answer must never be lost.
 - **Movement:** things with weight spring a little too far and come back: buttons, windows, cards, people who join. Cards of a clash come from both sides; those not chosen drop out of the page. It never delays typing or a choice, the text itself only moves in once when a document opens, and nothing goes on moving by itself for more than five seconds. A document is never turned or stretched while it opens or while somebody types in it, as the editor would measure its lines wrongly. `prefers-reduced-motion` turns it all off.
 - **Without a connection:** a large badge in the free space of the bar says so, in white on aubergine or stone on crimson, with a crossed-out cloud. It drops in once and stays still. When the connection is back it says that everything is saved for two seconds, and goes. On a small screen it is a strip below the buttons. It never covers anything in the bar. A page that has just opened waits a moment before it calls itself offline.
-- **Changing the theme:** a lamp goes out and on again, in half a second: first the desk gets dark, then the page. The colours change while it is dark, because halfway between two such different themes nothing could be read. Typing goes on meanwhile. A device that changes its own theme changes the page at once.
+- **Changing the theme:** a wide brush paints the page for the dark theme, in four strokes that are wet at the edge and drip. An eraser rubs the light one back, with crumbs. Each takes about a second and a half, and the new colours are there from the start, so typing goes on meanwhile. Of two quick choices the last one counts. A device that changes its own theme changes the page at once.
+- **Changing the branch:** the page is seen from above. It gets smaller until the line between the two branches can be seen, as on the map, and then the other page comes closer. A new branch is a copy that is carried along that line, which grows behind it. Every sheet shows its real words and a ribbon with its name. The browser loads the page again in the middle of this, so the first half ends and the second half begins with the same picture. That picture stays until the text is there, or for two and a half seconds.
+- **Merging:** the Merge window is the sheet of the branch, lying on the page it goes into. It comes in along the branch's line, or is carried over if the merge was started on the branch. On Merge the window is gone at once: the sheet settles on the page, each new line goes from it to its real place in the text, where its ink dries, and the ribbon goes to the commits. The merge is done before this starts, so it holds nobody up. A message in the corner says how to go back.
+- **Tools:** drop-down lists show what each entry does, such as a heading in its size. Colours, links and saving hang under their tool and go away with Escape or a click elsewhere. The scrollbar of the document is a ruler, and marks beside it show where others are writing and where versions wait for a choice. A browser that cannot style a list or a scrollbar shows its own.
+- **A name has its colour from the start:** on the opening page the name is written in the ink that this person will have in every document.
 - **Movement that says something:** a dot runs from "on this device" to "on the server" while text is on its way. The page of the opening screen glides to the place of the document. A commit sends a copy of the page into its folder. Tools grow under the pointer, and the logo under the page slides as the text scrolls.
 - **Opening page:** a page to start on, on the same desk as in the editor, with the same bars and the same pale strokes of the logo. The folders lie on that desk too. A new document begins with that page moving into its place. Three people with their cursors change the last word of the headline, as in the editor. The page says in one sentence what this is; features belong in the tour, the README and the talk. The bar at the bottom says when the editor itself is stored on the device.
 - **Tour:** a window over the opening page or a document, with five lessons to try: two versions, no internet, branches, who decides, and ten people. It is the page `/demo` inside an `iframe`, so its editors never meet the open document. `/demo#ten` opens one lesson as a page, for a projector.
@@ -397,7 +412,8 @@ The clash finder only speaks up when people could not see each other's edits. A 
 - **Undo** is an ordinary edit that syncs and can clash like any other. It works through the characters from the end, deleted ones included, and gives removed text the look it had in the snapshot; text added and formatted since then comes back plain. Its note names whose change it was (`undid`), and can be undone with Ctrl+Z.
 - **In the text**, added words are green and removed ones red and struck through, with a name. Only while the Review folder is open: while writing, the text stays clean. Nothing is drawn against an open clash, or a half typed answer could be lost.
 - **Clash cards** show whoever may choose what stood there before, and mark the new words of each version.
-- **Two views:** the bar says Owner, Co-owner or Editor. Whoever decides has the Review folder first, a button in the bar that counts what waits, and green and red in the History. Editors have none of that.
+- **Two views:** the bar says Owner, Co-owner or Editor. Whoever decides has the Review folder first, and a button in the bar that counts what waits. Editors have neither.
+- **The folder** says first how many changes wait and from how many people. Each change is a card that says what was done and in which line, with what went above what came, and Keep and Undo below.
 - **Editors are told** in a corner when their own change was undone, and when somebody chose between their version and another. The message stays until it is closed.
 
 ## 7. Start-up order

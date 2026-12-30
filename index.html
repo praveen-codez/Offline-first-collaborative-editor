@@ -26,12 +26,38 @@
     <script type="module" src="/web/main.ts"></script>
   </head>
   <body>
+    <script>
+      // On the way from one branch to another, the first thing drawn is the picture that the last page ended with. web/travel.ts does the rest.
+      try {
+        const trip = JSON.parse(sessionStorage.getItem('trip'))
+        if (trip && trip.wide === innerWidth && trip.high === innerHeight) {
+          const add = (to, tag, look, text = '', at = {}) => {
+            const made = document.createElement(tag)
+            made.className = look
+            made.textContent = text
+            for (const side of ['left', 'top', 'width', 'height']) if (side in at) made.style[side] = `${at[side]}px`
+            return to.appendChild(made)
+          }
+          const stage = add(document.body, 'div', 'trip')
+          stage.setAttribute('aria-hidden', 'true')
+          add(stage, 'div', 'trip-desk')
+          for (const { at, rows, stop, look } of trip.sheets) {
+            const sheet = add(stage, 'div', `trip-sheet ${stop.ink} ${look}`, '', at)
+            const words = add(sheet, 'div', 'words')
+            for (const row of rows) Object.assign(add(words, 'span', row.font ? 'row' : 'row block', row.text, row).style, { font: row.font ?? '', lineHeight: `${row.height}px`, color: row.ink ?? '', background: row.under ?? '', textDecorationLine: row.line ?? '' })
+            add(sheet, 'span', 'ribbon', stop.name)
+          }
+          setTimeout(() => stage.remove(), 6000) // if nobody takes over
+        }
+      } catch {}
+    </script>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <div id="welcome" data-kind="new" hidden>
       <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
       <div class="under-page" aria-hidden="true"></div>
       <div class="stage">
         <section class="start">
+          <div id="ink-tabs" aria-hidden="true"></div>
           <h1 id="headline" class="for-new" aria-label="Write it together.">Write it <span id="last-word">together.</span></h1>
           <h1 class="for-returning">Welcome back</h1>
           <h1 class="for-linked">Open this document</h1>
@@ -43,9 +69,10 @@
             </div>
             <p id="signed-in" hidden>Signed in as <strong id="signed-in-email"></strong>. <button id="sign-out-first" type="button">Sign out</button></p>
             <div id="name-fields" class="fields">
-              <div>
+              <div class="signature">
                 <label for="name">Your name</label>
-                <input id="name" required maxlength="40" autocomplete="name" />
+                <span id="name-face" aria-hidden="true"></span>
+                <input id="name" required maxlength="40" autocomplete="name" spellcheck="false" placeholder=" " />
               </div>
               <button id="open" class="main">Open document</button>
             </div>
@@ -74,7 +101,7 @@
           <p class="hint">Only this browser keeps this list. Removing a document from it does not delete the document.</p>
         </section>
       </div>
-      <footer class="foot"><p id="ready" role="status"></p></footer>
+      <footer class="foot"><p id="ready" role="status"></p><a href="/privacy">Privacy</a></footer>
     </div>
     <dialog id="tour" class="window" aria-labelledby="tour-title">
       <header>
@@ -154,12 +181,14 @@
             </div>
           </div>
         </div>
+        <div class="overview" aria-hidden="true"></div>
         <aside class="side" aria-label="About this document">
           <div class="folders">
             <details id="review" name="folder" hidden>
               <summary>Review <span id="review-count"></span></summary>
               <div class="panel">
                 <h2>Review</h2>
+                <div id="review-sum" hidden><span class="faces" aria-hidden="true"></span><p></p></div>
                 <p id="review-note"></p>
                 <div id="review-list"></div>
               </div>
@@ -215,8 +244,16 @@
         </header>
         <div class="parts">
           <p id="branches-offline">You are offline. You can open branches that this device has opened before, but starting, updating and closing one needs internet.</p>
-          <section>
-            <ul id="branch-list" class="rows"></ul>
+          <section class="map-part">
+            <div class="map-top">
+              <p id="branch-summary"></p>
+              <input id="branch-find" type="text" placeholder="Find a branch" aria-label="Find a branch" autocomplete="off" hidden />
+            </div>
+            <div class="map">
+              <svg id="branch-map" aria-hidden="true"></svg>
+              <ul id="branch-list" class="rows"></ul>
+            </div>
+            <p id="branch-none" hidden>No open branch has that in its name.</p>
           </section>
           <section id="update-part" hidden>
             <div class="buttons">
@@ -241,6 +278,11 @@
             <p id="branch-start"></p>
           </form>
           <p id="branch-result" role="status"></p>
+          <section id="branch-rules" hidden>
+            <h3>Rules for everyone</h3>
+            <label class="tick-row"><input id="protect-here" type="checkbox" /> Protect main: others work on a branch and ask to merge it</label>
+            <label class="tick-row"><input id="owners-branch" type="checkbox" /> Only you and co-owners start branches</label>
+          </section>
           <details id="closed-branches" hidden>
             <summary>Closed branches</summary>
             <ul id="closed-list" class="rows"></ul>
@@ -253,7 +295,7 @@
       </dialog>
       <dialog id="merge-window" class="window" aria-labelledby="merge-title">
         <header>
-          <h2 id="merge-title">Merge</h2>
+          <h2 id="merge-title" tabindex="-1" autofocus>Merge</h2>
           <button id="merge-cancel" type="button">Close</button>
         </header>
         <p id="merge-state" role="status"></p>
@@ -289,7 +331,9 @@
         <p id="people-offline">You are offline. Roles can only be seen and changed online.</p>
         <div id="people-online" class="parts" hidden>
           <section class="owner-card">
-            <p>Owner: <strong id="owner-name"></strong> <span id="owner-email"></span></p>
+            <span id="owner-face" class="face" aria-hidden="true"></span>
+            <p id="owner-line">Owner: <strong id="owner-name"></strong> <span id="owner-email"></span></p>
+            <div id="here-now"><div id="here-faces" aria-hidden="true"></div><span id="here-count"></span></div>
             <p id="your-role"></p>
           </section>
           <section id="rules" hidden>
@@ -305,9 +349,9 @@
             <label class="tick-row"><input id="protect-main" type="checkbox" /> Protect main: only you and co-owners change it directly. Others work on a branch and ask to merge it.</label>
           </section>
           <form id="invite" hidden>
-            <label for="invite-email">Add someone by their Google email</label>
+            <label for="invite-email">Add someone by username or Google email</label>
             <div class="fields">
-              <input id="invite-email" type="email" required maxlength="254" autocomplete="off" />
+              <input id="invite-email" type="text" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" />
               <select id="invite-role" aria-label="What they can do">
                 <option value="editor">Can edit</option>
                 <option value="viewer">Can view</option>

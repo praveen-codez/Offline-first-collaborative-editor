@@ -175,5 +175,8 @@ function draws({ kind, text, author }: Change): HTMLElement {
 function shorten(text: string): string {
   const letters = [...text] // whole emoji
   if (letters.length <= LONG) return text
-  return `${letters.slice(0, EDGE).join('')} [...] ${letters.slice(-EDGE).join('')}`
+  // Between two words, if there is a space near.
+  const start = letters.slice(0, EDGE).join('').replace(/(?<=\s)\S{1,20}$/, '').trimEnd()
+  const end = letters.slice(-EDGE).join('').replace(/^\S{1,20}(?=\s)/, '').trimStart()
+  return `${start} [...] ${end}`
 }

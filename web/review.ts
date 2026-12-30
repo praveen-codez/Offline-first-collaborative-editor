@@ -8,6 +8,7 @@ import type { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder, NoteStorage } from '../core/recorder.ts'
 import { Reviewed, undoChanges, type ReviewItem } from '../core/review.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
+import { faceOf } from './people.ts'
 import { brief, showMarks } from './marks.ts'
 import { editText } from './rich.ts'
 
@@ -103,14 +104,26 @@ export function reviewPanel({ doc, view, recorder, policy, storage, slot, mayRev
     const clear = ({ parts }: ReviewItem) => !parts.some(({ from, to }) => touching.some(({ visible }) => from <= visible.from + visible.len && visible.from <= to))
     if (!folder.open || !mayReview()) return showMarks(view, [])
     showMarks(view, items.filter(clear))
-    const now = JSON.stringify([items.map(({ id, author }) => [id, author]), limit, mayWrite()])
+    const now = JSON.stringify([items.map((item) => [item.id, item.author, lineOf(item)]), limit, mayWrite()])
     if (now === drawn) return
     drawn = now
-    setText('review-note', items.length ? 'Changed by others since you last looked. Green was added, red was removed.' : 'Nothing new. What others add or remove from now on shows up here.')
+    setText('review-note', items.length ? 'Keep what is fine and undo the rest. Nobody has to wait for you.' : 'Nothing new. What others add or remove from now on shows up here.')
+    sumUp()
     const focus = focusedButton()
     list.replaceChildren(...rows())
     focus?.()
   }
+
+  /** Who changed how much, above the list. */
+  function sumUp(): void {
+    const people = [...new Set(items.map(({ author }) => author))]
+    const sum = element('review-sum')
+    sum.hidden = !items.length
+    sum.querySelector('.faces')!.replaceChildren(...people.slice(0, 5).map(faceOf))
+    const line = sum.querySelector('p')!
+    line.replaceChildren(make('strong', '', items.length === 1 ? '1 change' : `${items.length} changes`), ` by ${people.length === 1 ? people[0] : `${people.length} people`}`)
+  }
+  const lineOf = ({ parts }: ReviewItem) => view.state.doc.lineAt(Math.min(parts[0]!.from, view.state.doc.length)).number
 
   function rows(): HTMLElement[] {
     const people = new Map<string, ReviewItem[]>()
@@ -122,7 +135,7 @@ export function reviewPanel({ doc, view, recorder, policy, storage, slot, mayRev
       const section = make('section', inkOf(author))
       section.setAttribute('aria-label', `Changes by ${author}`)
       const top = make('header')
-      top.append(make('h3', '', author), make('span', 'count', theirs.length === 1 ? '1 change' : `${theirs.length} changes`))
+      top.append(faceOf(author), make('h3', '', author), make('span', 'count', theirs.length === 1 ? '1 change' : `${theirs.length} changes`))
       if (theirs.length > 1) top.append(buttons(theirs.map(({ id }) => id), 'all', `all changes by ${author}`))
       const rowsOfOne = make('ul')
       rowsOfOne.append(...theirs.slice(0, room).map(row))
@@ -142,7 +155,12 @@ export function reviewPanel({ doc, view, recorder, policy, storage, slot, mayRev
   }
 
   function row(item: ReviewItem): HTMLElement {
-    const line = make('li')
+    const has = (kind: string) => item.parts.some((part) => part.kind === kind)
+    const [kind, says] = has('added') && has('removed') ? ['replaced', 'Replaced'] : has('added') ? ['added', 'Added'] : ['removed', 'Removed']
+    const line = make('li', kind)
+    const about = make('p', 'about')
+    about.append(make('b', '', says), make('span', 'line-number', `line ${lineOf(item)}`))
+    if (item.offline) about.append(make('span', 'offline', 'offline'))
     // The same words as in the text. Parts of one kind that lie side by side belong together.
     const what = button('change', '', () => goTo(item.id))
     what.title = 'Show in the text'
@@ -150,10 +168,9 @@ export function reviewPanel({ doc, view, recorder, policy, storage, slot, mayRev
       const text = item.parts.filter((part) => part.kind === kind).map((part) => part.text).join(' ')
       if (text) what.append(make(kind === 'added' ? 'ins' : 'del', '', brief({ kind, text }, LONGEST)), ' ')
     }
-    if (item.offline) what.append(make('span', 'offline', 'offline'))
     const words = what.textContent!.trim().slice(0, 60)
     what.setAttribute('aria-label', `Show in the text: ${item.parts.map(({ kind, text }) => `${kind} ${brief({ kind, text }, LONGEST)}`).join(', ')}`)
-    line.append(what, buttons([item.id], '', words))
+    line.append(about, what, buttons([item.id], '', words))
     return line
   }
 

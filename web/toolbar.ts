@@ -34,6 +34,8 @@ export interface Toolbar {
   update: () => void
   onProblem: (text: string) => void
   editLink: () => void
+  textColour: () => void
+  highlight: () => void
   addPicture: () => void
   undo: () => void
   redo: () => void
@@ -49,6 +51,8 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   const panel = element('tool-panel')
   const states: ((look: Look) => void)[] = []
   let shown = ''
+  /** The panels that hang under a tool, how wide they are in rem, and the tool. Others are a strip above the page. */
+  const DROPS: Record<string, [tool: string, wide: number]> = { link: ['Link', 25], color: ['Text colour', 17], highlight: ['Highlight', 17], save: ['Save a copy', 20] }
 
   const button = (name: string, act: () => void, face: Node, isOn?: (look: Look) => boolean): HTMLButtonElement => {
     const made = document.createElement('button')
@@ -70,15 +74,31 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
     svg.append(path)
     return svg
   }
-  const choice = (name: string, options: [value: string, label: string][], act: (value: string) => void, now: (look: Look) => string) => {
+  const choice = (name: string, looks: string, options: [value: string, label: string][], act: (value: string) => void, now: (look: Look) => string) => {
     const select = document.createElement('select')
+    select.className = looks
     select.setAttribute('aria-label', name)
     select.title = name
     for (const [value, label] of options) select.append(new Option(label, value))
+    if (looks === 'fonts') for (const option of select.options) if (option.value) option.style.fontFamily = FONTS[option.value as keyof typeof FONTS].css
+    // Closing the list gives the keyboard back to the drop-down. The next letter would then choose again, such as "N" for
+    // Narrow, so it goes on to the text at once. Also after the same choice as before, which changes nothing.
+    let chosen = false
+    const backToText = () => {
+      chosen = true
+      view.focus()
+      setTimeout(() => {
+        if (chosen) view.focus()
+        chosen = false
+      })
+    }
     select.addEventListener('change', () => {
       act(select.value)
-      view.focus()
+      backToText()
     })
+    select.addEventListener('focus', () => chosen && view.focus())
+    select.addEventListener('click', ({ target }) => target instanceof Element && target.closest('option') && backToText())
+    select.addEventListener('keydown', ({ key, target }) => key === 'Enter' && target instanceof HTMLOptionElement && backToText())
     states.push((look) => (select.value = now(look)))
     return select
   }
@@ -102,9 +122,33 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   const open = (name: string, build: () => HTMLElement[], keep = false) => {
     const close = shown === name && !keep
     shown = close ? '' : name
+    panel.hidden = true // so that it opens again with its movement
     panel.replaceChildren(...(close ? [] : build()))
+    const drop = DROPS[name]
+    panel.classList.toggle('drop', !!drop)
+    if (drop) hangUnder(...drop)
     panel.hidden = close
   }
+  function hangUnder(tool: string, wide: number): void {
+    const { left, width } = bar.querySelector(`[aria-label="${tool}"]`)!.getBoundingClientRect()
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const middle = left + width / 2
+    const from = Math.max(8, Math.min(middle - 1.6 * rem, document.documentElement.clientWidth - wide * rem - 8))
+    panel.style.setProperty('--left', `${from}px`)
+    panel.style.setProperty('--wide', `${wide}rem`)
+    panel.style.setProperty('--tip', `${middle - from}px`)
+  }
+  // Like a menu, one that hangs down goes when somebody clicks elsewhere or presses Escape.
+  addEventListener('pointerdown', ({ target }) => {
+    if (!panel.hidden && panel.classList.contains('drop') && !panel.contains(target as Node) && !bar.contains(target as Node)) closePanel()
+  })
+  // A click on a tool leaves the keyboard in the text, so the key may be pressed there.
+  addEventListener('keydown', ({ key, target }) => {
+    if (key !== 'Escape' || panel.hidden) return
+    if (!panel.classList.contains('drop') && !panel.parentElement!.contains(target as Node)) return
+    closePanel()
+    view.focus()
+  })
   const closePanel = () => {
     shown = ''
     panel.hidden = true
@@ -121,10 +165,6 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
       if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault() // or it would also reach the text, which gets the focus back
         act(input.value.trim())
-      }
-      if (event.key === 'Escape') {
-        closePanel()
-        view.focus()
       }
     })
     queueMicrotask(() => input.focus())
@@ -155,26 +195,31 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
         }, document.createTextNode('Remove link'))
         parts.push(visit, remove)
       }
-      return parts
+      return [make('span', 'name', 'Link'), ...parts]
     }, true)
   }
   const colors = (name: string, key: 'color' | 'highlight', list: string[]) => () =>
     open(key, () => {
+      const now = lookAt(view).text[key] ?? null
       const pick = (value: string | null, label: string) => {
         const swatch = button(label, () => {
           formatText(view, { [key]: value })
           closePanel()
         }, make('span', '', value ? '' : 'None'))
-        swatch.className = value ? 'swatch' : ''
+        swatch.className = value ? 'swatch' : 'none'
         if (value) swatch.style.background = value
+        if (value === now) swatch.setAttribute('aria-pressed', 'true')
         return swatch
       }
       const own = document.createElement('input')
       own.type = 'color'
       own.setAttribute('aria-label', `Any ${name}`)
       own.addEventListener('change', () => formatText(view, { [key]: own.value.toLowerCase() }))
-      return [make('span', '', name), pick(null, `No ${name.toLowerCase()}`), ...list.map((value, i) => pick(value, `${name} ${i + 1}`)), own]
+      return [make('span', 'name', name), pick(null, `No ${name.toLowerCase()}`), ...list.map((value, i) => pick(value, `${name} ${i + 1}`)), own]
     })
+
+  const textColour = colors('Text colour', 'color', COLORS)
+  const highlight = colors('Highlight', 'highlight', HIGHLIGHTS)
 
   const chooser = document.createElement('input')
   chooser.type = 'file'
@@ -198,11 +243,17 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   const printIt = () => print(toPage(runs(), title()))
   const saveCopy = () =>
     open('save', () => {
-      const act = (label: string, work: () => void) => button(label, () => { work(); closePanel() }, document.createTextNode(label))
+      const act = (label: string, kind: string, note: string, work: () => void) => {
+        const made = button(label, () => { work(); closePanel() }, document.createTextNode(label))
+        made.dataset.kind = kind // both drawn by the style sheet
+        made.dataset.note = note
+        return made
+      }
       return [
-        act('Web page (.html)', saveAsPage),
-        act('Markdown (.md)', saveAsMarkdown),
-        act('Print or save as PDF', printIt),
+        make('span', 'name', 'Save a copy'),
+        act('Web page (.html)', 'HTML', 'Looks the same in any browser', saveAsPage),
+        act('Markdown (.md)', 'MD', 'Plain text with simple marks', saveAsMarkdown),
+        act('Print or save as PDF', 'PDF', 'On paper, or as a fixed page', printIt),
       ]
     })
 
@@ -217,12 +268,12 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   bar.replaceChildren(
     group(undoButton, redoButton),
     group(
-      choice('Kind of text', [['', 'Normal text'], ...styles.map((s) => [s, BLOCKS[s]] as [string, string]), ['list', 'List']],
+      choice('Kind of text', 'kinds', [['', 'Normal text'], ...styles.map((s) => [s, BLOCKS[s]] as [string, string]), ['list', 'List']],
         (value) => value !== 'list' && formatLines(view, { block: (value as Block) || null, done: null }),
         ({ line }) => (!line.block || line.block === 'divider' ? '' : (styles as readonly string[]).includes(line.block) ? line.block : 'list')),
-      choice('Font', [['', 'Standard'], ...Object.entries(FONTS).map(([id, { name }]) => [id, name] as [string, string])],
+      choice('Font', 'fonts', [['', 'Standard'], ...Object.entries(FONTS).map(([id, { name }]) => [id, name] as [string, string])],
         (value) => formatText(view, { font: value || null }), ({ text }) => text.font ?? ''),
-      choice('Text size', [['', 'Size'], ...SIZES.map((size) => [String(size), String(size)] as [string, string])],
+      choice('Text size', 'sizes', [['', 'Size'], ...SIZES.map((size) => [String(size), String(size)] as [string, string])],
         (value) => formatText(view, { size: Number(value) || null }), ({ text }) => String(text.size ?? '')),
     ),
     group(...toggles,
@@ -230,13 +281,13 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
       button('Subscript', () => toggleScript(view, 'sub'), letter('x₂', ''), ({ text }) => text.script === 'sub'),
       button('Code in a sentence', () => toggleText(view, 'mono'), letter('<>', 'f-mono'), ({ text }) => !!text.mono)),
     group(
-      button('Text colour', colors('Text colour', 'color', COLORS), letter('A', 'ink-face'), ({ text }) => !!text.color),
-      button('Highlight', colors('Highlight', 'highlight', HIGHLIGHTS), letter('A', 'marker-face'), ({ text }) => !!text.highlight),
+      button('Text colour', textColour, letter('A', 'ink-face'), ({ text }) => !!text.color),
+      button('Highlight', highlight, letter('A', 'marker-face'), ({ text }) => !!text.highlight),
       button('Link (Ctrl+K)', editLink, icon('link'), ({ text }) => !!text.link)),
     group(list('bullet'), list('number'), list('check'),
       button('Less indent', () => indentLines(view, -1), icon('outdent')), button('More indent', () => indentLines(view, 1), icon('indent'))),
     group(
-      choice('Line up text', Object.entries(ALIGNS), (value) => formatLines(view, { align: (value as Align) === 'left' ? null : value }), ({ line }) => line.align ?? 'left'),
+      choice('Line up text', 'sides', Object.entries(ALIGNS), (value) => formatLines(view, { align: (value as Align) === 'left' ? null : value }), ({ line }) => line.align ?? 'left'),
       button('Dividing line', () => toggleBlock(view, 'divider'), icon('divider'), ({ line }) => line.block === 'divider'),
       button('Add a picture', () => chooser.click(), icon('picture')),
       button('Clear formatting', () => clearFormatting(view), icon('clear'))),
@@ -265,6 +316,8 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   let picture = ''
   return {
     editLink,
+    textColour,
+    highlight,
     onProblem: problem,
     addPicture: () => chooser.click(),
     undo: () => void undo.undo(),

@@ -53,6 +53,7 @@ try {
   check('people on main hear nothing of it', `${meera.got.content - before[0]!} ${owner.text}`, '0 five red boats')
   check('people on the branch do', raviThere.got.content > before[1]!, true)
   check('"here" lists only the same branch', [ashaThere, meera].map(({ got }) => got.state!.here.map(({ name }) => name).sort().join()).join(' / '), 'Asha,Ravi / Asha,Meera,Owner')
+  check('who is on another branch is known everywhere', [ashaThere, meera].map(({ got }) => got.state!.elsewhere.map(({ name, branch }) => `${name} ${branch === id ? 'there' : 'main'}`).sort().join()).join(' / '), 'Asha main,Meera main,Owner main / Asha there,Ravi there')
   check('nor do cursors cross', `${[...raviThere.presence.others.values()].map(({ name }) => name)} / ${[...meera.presence.others.values()].map(({ name }) => name).includes('Ravi')}`, 'Asha / false')
 
   // Updating from main: different words merge, the same word clashes on the branch only.
@@ -73,6 +74,23 @@ try {
   const clashes = async (person: Joined) => (await new OwnerPolicy(person.doc, docId).clashes()).map(({ versions }) => versions.map((v) => `${v.author}: ${v.text}`).join(' | ')).join()
   check('the same word is marked on the branch', await clashes(ashaThere), 'Asha: six | Owner: seven')
   check('and not on main', await clashes(owner), '')
+
+  // The owner and the maker can give it another name, and the owner decides who starts branches.
+  const nameOf = () => owner.got.state!.branches.find((branch) => branch.id === id)!.name
+  await raviThere.ask({ ask: 'rename', id, name: 'Mine now' })
+  check('others cannot rename a branch', nameOf(), 'Plan B')
+  await owner.ask({ ask: 'rename', id, name: ' Plan  C ' })
+  await until('the new name', () => nameOf() === 'Plan C')
+  check('nobody can call it main', await owner.ask({ ask: 'rename', id, name: 'main' }), '{"refused":"name"}')
+  asha.sync.ask({ ask: 'rename', id, name: 'Plan B' })
+  await until('its maker to change it back', () => nameOf() === 'Plan B')
+  await asha.ask({ ask: 'owners-branch', on: true })
+  check('only the owner says who starts branches', owner.got.state!.ownersBranch, false)
+  owner.sync.ask({ ask: 'owners-branch', on: true })
+  await until('the rule', () => asha.got.state!.ownersBranch)
+  check('then an editor cannot start one', `${await asha.ask({ ask: 'branch', name: 'Quick' })} ${owner.got.state!.branches.length}`, 'null 1')
+  owner.sync.ask({ ask: 'owners-branch', on: false })
+  await until('the rule to end', () => !asha.got.state!.ownersBranch)
 
   // Someone may be an editor on the page only because the page was changed: the server decides.
   await give(owner, 'Meera', 'viewer')
@@ -98,7 +116,7 @@ try {
   const heard = meeraThere.got.content
   ashaThere.text.insert(0, 'My ')
   await pause()
-  check('a blocked person hears nothing and sees no branches', `${meeraThere.got.content - heard} ${meeraThere.got.state!.branches.length} ${meeraThere.got.state!.here.length}`, '0 0 0')
+  check('a blocked person hears nothing and sees no branches', `${meeraThere.got.content - heard} ${meeraThere.got.state!.branches.length} ${meeraThere.got.state!.here.length} ${meeraThere.got.state!.elsewhere.length}`, '0 0 0 0')
 
   // Changes made offline on the branch after losing access wait there, and never reach main.
   const [mainText, branchText] = [owner.text.toString(), ashaThere.text.toString()]

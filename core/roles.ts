@@ -12,6 +12,9 @@ export type Access = 'edit' | 'view' | 'ask' | 'invited'
 export const GIVEN_ROLES: readonly GivenRole[] = ['coowner', 'editor', 'viewer', 'blocked']
 export const ACCESSES: readonly Access[] = ['edit', 'view', 'ask', 'invited']
 
+/** What a password account is known by. It cannot hold an "@", so it is never taken for an email address. */
+export const USERNAME = /^[a-z0-9_.-]{3,30}$/
+
 export const canSettle = (role: Role): boolean => role === 'owner' || role === 'coowner'
 export const canWrite = (role: Role): boolean => canSettle(role) || role === 'editor'
 export const canRead = (role: Role): boolean => canWrite(role) || role === 'viewer'
@@ -22,6 +25,7 @@ export interface User {
   name: string
   email: string | null // checked by Google; null for guests and password accounts
   guest: boolean
+  username?: string // of a password account
   was?: string // the guest they were in this browser before signing in
 }
 
@@ -58,9 +62,11 @@ export interface RoomState {
   access: Access
   guests: boolean
   here: { connection: number; name: string; role: Role }[] // on the same branch
+  elsewhere: { branch: BranchId; name: string }[] // people who have another branch open
   branches: BranchInfo[]
   requests: RequestInfo[] // merge requests, oldest first
   protectedMain: boolean // only the owner and co-owners change main directly
+  ownersBranch: boolean // only the owner and co-owners start branches
   noBranch: boolean // the address names a branch that this document does not have
   people: PersonInfo[] // only for the owner and co-owners
   proposals: { id: string; name: string; size: number; branch: BranchId }[] // only for the owner and co-owners
@@ -81,7 +87,9 @@ export type Ask =
   | { ask: 'update' } // brings in what is new on the branch this one was copied from
   | { ask: 'fetch'; id: BranchId } // the whole text of a branch, to merge it into the open one
   | { ask: 'close'; id: BranchId; closed: boolean }
+  | { ask: 'rename'; id: BranchId; name: string }
   | { ask: 'protect'; on: boolean }
+  | { ask: 'owners-branch'; on: boolean }
   | { ask: 'request'; message: string } // to merge the branch this page has open
   | { ask: 'withdraw'; n: number }
   | { ask: 'decline'; n: number; reason: string }
@@ -91,9 +99,11 @@ export type FromServer =
   | { state: RoomState }
   | { grant: Grant }
   | { branched: BranchId } // it is ready to open
-  | { refused: 'name' | 'many' } // why there is no new or reopened branch
+  | { refused: 'name' | 'many' } // why there is no new, reopened or renamed branch
+  | { text: BranchId } // the message after this one is the whole text of that branch
   | { unmerged: BranchId } // it holds something that the branch it was merged into lacks, so it stays open
   | { updated: boolean } // false: there was nothing new
+  | { noAccount: string } // nobody has this username, so it was not invited
 
 const isText = (value: unknown, most = 1000): value is string => typeof value === 'string' && value.length <= most
 
@@ -106,13 +116,18 @@ export function readAsk(data: Uint8Array): Ask | null {
       case 'claim': return isText(pub) && isText(sig) && isText(roomSig) ? { ask, pub, sig, roomSig } : null
       case 'key': return isText(pub) ? { ask, pub } : null
       case 'role': return isText(id) && (isRole || role === null) ? { ask, id, role: role as GivenRole | null } : null
-      case 'invite': return isText(email, 254) && /^[^\s@]+@[^\s@]+$/.test(email.trim()) && isRole ? { ask, email: email.trim().toLowerCase(), role: role as GivenRole } : null
+      case 'invite': {
+        // An email address or a username.
+        const who = isText(email, 254) ? email.trim().toLowerCase() : ''
+        return (/^[^\s@]+@[^\s@]+$/.test(who) || USERNAME.test(who)) && isRole ? { ask, email: who, role: role as GivenRole } : null
+      }
       case 'access': return ACCESSES.includes(access as Access) && typeof guests === 'boolean' ? { ask, access: access as Access, guests } : null
       case 'look': case 'fetch': return isText(id) ? { ask, id } : null
       case 'accept': case 'reject': return isText(id) && typeof size === 'number' ? { ask, id, size } : null
       case 'seen': case 'update': return { ask }
       case 'branch': return isText(name) ? { ask, name } : null
-      case 'protect': return typeof on === 'boolean' ? { ask, on } : null
+      case 'rename': return isText(id) && isText(name) ? { ask, id, name } : null
+      case 'protect': case 'owners-branch': return typeof on === 'boolean' ? { ask, on } : null
       case 'request': return isText(message) ? { ask, message } : null
       case 'withdraw': return typeof n === 'number' ? { ask, n } : null
       case 'decline': return typeof n === 'number' && isText(reason) ? { ask, n, reason } : null

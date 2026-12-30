@@ -1,19 +1,45 @@
 // The opening page: a blank page to start on, and the documents this device opened before. What the app can do is
 // shown in the tour (web/tour.ts), not here.
 import { MAIN, readPlace } from '../core/branches.ts'
-import { element, make, show } from './dom.ts'
+import { element, initialOf, inkOf, make, show } from './dom.ts'
 import { playHeadline } from './headline.ts'
-import { followPointer, popAway, slideFrom } from './motion.ts'
+import { followPointer, isStill, popAway, slideFrom } from './motion.ts'
 import type { RecentDocument, RecentDocuments } from './recent.ts'
 
 /** Somebody who followed a link only needs a name, so sees nothing else. */
 export function openHome(recent: RecentDocuments, linked: boolean): void {
   followPointer(element('welcome'))
+  signName()
+  element('name').addEventListener('input', signName)
   show('welcome')
   if (linked) element('welcome').dataset.kind = 'linked'
   else drawRecent(recent)
   if (element('welcome').dataset.kind === 'new') playHeadline(element('last-word'), element('headline'))
 }
+const TABS = 10 // one for each ink, on the side of the page
+/** The name is written in the ink that everything of this person will have, and the tab of that ink comes out. */
+export function signName(): void {
+  const name = element<HTMLInputElement>('name').value.trim()
+  const face = element('name-face')
+  const [ink, initial] = name ? [inkOf(name), initialOf(name)] : ['', '']
+  element('name-fields').className = `fields ${ink}`
+  if (face.dataset.initial !== initial) {
+    face.dataset.initial = initial
+    if (!isStill()) face.animate([{ transform: 'scale(0.6) rotate(-14deg)' }, { transform: 'scale(1.14) rotate(4deg)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' })
+  }
+  const tabs = element('ink-tabs')
+  if (!tabs.childElementCount) tabs.append(...Array.from({ length: TABS }, (_, i) => {
+    const tab = make('i', `ink-${i}`)
+    tab.style.setProperty('--turn', `${i}`)
+    return tab
+  }))
+  for (const tab of tabs.children as HTMLCollectionOf<HTMLElement>) {
+    const isYours = tab.classList.contains(ink || 'none')
+    tab.classList.toggle('yours', isYours)
+    tab.dataset.initial = isYours ? initial : ''
+  }
+}
+
 export const closeHome = (): void => show('welcome', false)
 
 const INKS = [6, 5, 3, 2, 0, 4] // the liveliest, so that neighbours differ
@@ -54,7 +80,7 @@ function rowOf({ place, title, words = '' }: RecentDocument, colour: string, rem
   page.setAttribute('aria-hidden', 'true') // the same words again, too small to read
   page.append(make('b', '', title), make('span', '', words))
   const about = make('span', 'about')
-  about.dataset.initial = [...name.replace(/[^\p{L}\p{N}]+/gu, '')][0]?.toUpperCase() ?? '?' // drawn large by the style sheet
+  about.dataset.initial = initialOf(name.replace(/[^\p{L}\p{N}]+/gu, '')) // drawn large by the style sheet
   about.append(make('span', 'name', name))
   if (readPlace(place)?.branch !== MAIN) about.append(make('span', 'where', 'on a branch'))
   link.append(page, about)

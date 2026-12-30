@@ -62,7 +62,7 @@ const member = async (sub: string, name: string): Promise<Browser> => {
 function join(browser: Browser | null, docId: string, name: string, doc = createDoc(), at = server) {
   const recorder = new Recorder(doc, { author: name, docId })
   const presence = new PresenceClient(doc, name)
-  const got = { state: null as RoomState | null, grant: null as Grant | null, proposal: null as Uint8Array | null, status: 'offline' as SyncStatus, frames: [] as number[] }
+  const got = { state: null as RoomState | null, grant: null as Grant | null, proposal: null as Uint8Array | null, noAccount: '', status: 'offline' as SyncStatus, frames: [] as number[] }
   class Socket extends WebSocket {
     constructor(url: string) {
       super(url, { headers: { cookie: browser?.header ?? '' } } as never)
@@ -77,6 +77,7 @@ function join(browser: Browser | null, docId: string, name: string, doc = create
     onProposal: (change) => (got.proposal = change),
     onServer: (message: FromServer) => {
       if ('grant' in message) got.grant = message.grant
+      else if ('noAccount' in message) got.noAccount = message.noAccount
       else if ('state' in message) {
         got.state = message.state
         sync.setHeld(!['owner', 'coowner', 'editor', 'viewer'].includes(message.state.you.role))
@@ -408,10 +409,37 @@ async function offlineChanges(): Promise<void> {
   for (const person of [owner, ashaAgain, raviAgain]) person.sync.disconnect()
 }
 
+async function usernames(): Promise<void> {
+  const key = await createOwnerKey()
+  const owner = join(await member('90', 'Olga'), key.docId, 'Olga')
+  await claim(owner, key)
+  await owner.is('owner')
+  owner.ask({ ask: 'access', access: 'invited', guests: true })
+  owner.ask({ ask: 'invite', email: 'Meena', role: 'editor' })
+  await until('to hear there is no such account', () => owner.got.noAccount === 'meena')
+  const meena = new Browser()
+  await meena.post('/api/sign-up', { username: 'meena', password: 'long enough' })
+  const early = join(meena, key.docId, 'meena')
+  await early.is('uninvited')
+  check('a username nobody had was not kept as an invitation', early.got.state!.you.role, 'uninvited')
+  owner.ask({ ask: 'invite', email: 'meena', role: 'editor' })
+  await early.is('editor')
+  check('an account can be invited by its username', early.got.state!.you.role, 'editor')
+  const kiran = new Browser()
+  await kiran.post('/api/sign-up', { username: 'kiran', password: 'long enough' })
+  owner.ask({ ask: 'invite', email: 'kiran', role: 'viewer' })
+  await until('the invitation', () => owner.got.state!.people.some((person) => person.invited))
+  const later = join(kiran, key.docId, 'kiran')
+  await later.is('viewer')
+  check('an invitation waits for them', later.got.state!.you.role, 'viewer')
+  for (const person of [owner, early, later]) person.sync.disconnect()
+}
+
 try {
   await Promise.all([google.start(), server.start(), open.start()])
   await signIn()
   await Promise.all([roles(), offlineChanges()])
+  await usernames() // after them: they share the stand-in for Google
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
   console.log(server.output.slice(-1200), open.output.slice(-1200))

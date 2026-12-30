@@ -1,6 +1,6 @@
 // Runs the server locally for a test, with its own storage folder, and can stop and restart it.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,6 +29,10 @@ export class LocalServer {
     const args = ['node_modules/wrangler/bin/wrangler.js', 'dev', ...(this.entry ? [this.entry] : [])]
     args.push('--config', 'wrangler.jsonc', '--local', '--persist-to', this.state)
     args.push('--port', String(this.port), '--inspector-port', String(this.port + 1000)) // so tests can run side by side
+    // Instead of .dev.vars, as a test must not depend on whether this computer has the Google secrets.
+    const noSecrets = join(this.state, 'no-secrets.env')
+    writeFileSync(noSecrets, '')
+    args.push('--env-file', noSecrets)
     for (const [name, value] of Object.entries(this.settings)) args.push('--var', `${name}:${value}`)
     const server = spawn(process.execPath, args, {
       env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' },

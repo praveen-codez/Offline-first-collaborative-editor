@@ -9,21 +9,23 @@ import { NOTE, Recorder } from '../core/recorder.ts'
 import { canRead, canSettle, canWrite, type Ask } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
+import { BranchTexts } from './branch-text.ts'
 import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { commitsPanel } from './commits.ts'
-import { element, inkOf, make, setText, show } from './dom.ts'
+import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
 import { offlineBadge } from './badge.ts'
 import { liftPage } from './motion.ts'
-import { closeHome, openHome } from './home.ts'
+import { closeHome, openHome, signName } from './home.ts'
 import { editorMenus, placeUnder } from './menus.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { watchNews } from './news.ts'
+import { overview } from './overview.ts'
 import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
 import { RecentDocuments } from './recent.ts'
@@ -31,11 +33,12 @@ import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
 import { reviewPanel } from './review.ts'
 import { savedPanel, showReady } from './saved.ts'
-import { Session } from './session.ts'
+import { Refused, Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { themePickers } from './theme.ts'
 import { tourWindow } from './tour.ts'
+import { arrive } from './travel.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
@@ -47,7 +50,7 @@ tourWindow()
 
 function notice(text: string): void {
   setText('notice-text', text)
-  document.querySelector('.gliding-page')?.remove() // no document follows it
+  for (const picture of document.querySelectorAll('.gliding-page, .trip')) picture.remove() // no document follows it
   show('notice')
 }
 
@@ -55,7 +58,8 @@ function notice(text: string): void {
 const linkedPlace = () => readPlace(location.hash.slice(1))
 
 async function start(author: string): Promise<void> {
-  const landPage = liftPage(document.querySelector('#welcome .start')!)
+  const landTrip = arrive()
+  const landPage = landTrip ?? liftPage(document.querySelector('#welcome .start')!)
   closeHome()
   let linked = linkedPlace()
   if (!linked) {
@@ -94,8 +98,16 @@ async function start(author: string): Promise<void> {
   await access.load()
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
-  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place }) })
-  landPage(element('editor'), document.querySelector('.desk')!)
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
+  // On the way from another branch, the picture of its text stays until the text itself is here.
+  let landed = false
+  const land = () => {
+    if (!landed) landPage(element('editor'), document.querySelector('.desk')!)
+    landed = true
+  }
+  if (!landTrip || textOf(doc).length) land()
+  else setTimeout(land, 2500)
+  const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
@@ -106,6 +118,7 @@ async function start(author: string): Promise<void> {
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
       review.look(found)
+      markPlaces()
       open = found
       showTitle()
       setText('clash-count', countText(found, !!access.signer))
@@ -146,7 +159,8 @@ async function start(author: string): Promise<void> {
     sync.flush()
     sync.ask(ask)
   }
-  const merging = mergeWindow({ recorder, docId, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
+  const texts = new BranchTexts(askAfterSending)
+  const merging = mergeWindow({ recorder, texts, docId, page: view, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
   const branches = branchesPanel({
     docId,
     here: branch,
@@ -154,6 +168,7 @@ async function start(author: string): Promise<void> {
     ask: askAfterSending,
     settled,
     merge: merging.start,
+    texts,
   })
   const requests = requestsPanel({ here: branch, access, ask: askAfterSending, review: branches.review })
   const notes = messages({
@@ -162,6 +177,7 @@ async function start(author: string): Promise<void> {
     branch,
     access,
     ask: (ask) => sync.ask(ask),
+    go: branches.go,
     signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.signInLink(place) : null),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
@@ -200,7 +216,10 @@ async function start(author: string): Promise<void> {
   let picking = false
   /** Makes the whole page match what this person may do. */
   function applyAccess(): void {
+    // A page that cannot be typed on yet cannot have the cursor either.
+    const opens = access.mayWrite && view.state.readOnly && document.activeElement === document.body
     setEditable(view, access.mayWrite)
+    if (opens) view.focus()
     element('tools').classList.toggle('view-only', !access.mayWrite)
     if (picking !== !!access.signer) {
       picking = !!access.signer
@@ -245,22 +264,39 @@ async function start(author: string): Promise<void> {
     branches.update()
     requests.update()
   }
+  let turnedAway = false
   const address = new URL(`/ws/${docId}${location.search}`, location.href)
   address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   if (branch !== MAIN) address.searchParams.set('branch', branch)
   const sync = new SyncClient(doc, recorder, address.href, {
     presence,
-    prepare: () => session.ensure(author),
+    // A guest the server turns away would otherwise only see "Offline".
+    prepare: () => session.ensure(author).then(
+      () => {
+        if (turnedAway) show('notice', false)
+        turnedAway = false
+      },
+      (error: unknown) => {
+        if (error instanceof Refused && error.status === 429) {
+          turnedAway = true
+          notice('Too many new guests have joined from your network in the last hour. Wait a while and try again, or sign in with an account you already have.')
+        }
+        throw error
+      },
+    ),
     onServer: (message) => {
       access.receive(message)
       branches.receive(message)
+      if ('noAccount' in message) panel.noAccount(message.noAccount)
     },
     onProposal: (change) => notes.preview(change),
-    onBranch: merging.receive,
+    onBranch: (source) => texts.receive(source),
     onStatus: (now) => {
       showStatus(now)
+      if (now === 'held') land()
       if (now !== 'saved' || loaded) return
       loaded = true
+      land()
       clashes.look()
       describe()
     },
@@ -308,7 +344,6 @@ function showPeople(presence: PresenceClient): void {
     return person
   }))
 }
-const initialOf = (name: string): string => [...name.trim()][0]?.toUpperCase() ?? '?'
 
 function countText(clashes: Clash[], maySettle: boolean): string {
   const count = clashes.filter((clash) => !clash.duplicates).length
@@ -371,6 +406,7 @@ async function askName(): Promise<void> {
   const { user, google } = await session.refresh(3000)
   const signedIn = !!user && !user.guest
   element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
+  signName()
   show('signed-in', signedIn)
   setText('signed-in-email', user?.email ?? user?.name ?? '')
   show('sign-in', google && !signedIn)

@@ -1,0 +1,135 @@
+/* The map of the branches, the way from one to another, and what merging looks like. */
+.ink-main { --ink: var(--lane-main); }
+
+#branches-window { width: min(62rem, 100vw - 1.5rem); }
+#branches-window .map-part { gap: 0.8rem; justify-items: stretch; background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.5px) 0 0 / 1.15rem 1.15rem, var(--sheet); }
+.map-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; }
+#branch-summary { padding: 0.15rem 0.6rem; margin-left: -0.6rem; border-radius: 1rem; background: var(--sheet); font: 600 1.1rem/1.4 var(--display); }
+#branch-find { flex: 0 1 17rem; padding-left: 2.5rem; border-radius: 2rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='8.500' cy='8.500' r='5'/%3E%3Cpath d='M12.500 12.500 17 17'/%3E%3C/svg%3E") 0.8rem 50% / 1.15rem no-repeat, var(--raised); }
+.map { position: relative; }
+#branch-map { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+#branch-map .track { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linecap: round; }
+#branch-map circle { fill: var(--sheet); stroke: var(--ink); stroke-width: 4; }
+#branch-map .ink-main circle { fill: var(--ink); }
+#branch-map .spark { fill: none; stroke: var(--sheet); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 0.03 1.2; }
+/* A thin line with a beating start waits to be merged. */
+#branch-map .asks .track { stroke-width: 3; }
+
+#branch-list, #closed-list { display: grid; gap: 0.5rem; }
+#branch-list { padding-left: 11rem; }
+#branch-list.found { padding-left: 0; }
+/* One line for each branch, so that many of them stay easy to look over. */
+#branch-list > li, #closed-list > li { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.8rem; min-height: 3.7rem; padding: 0.35rem 0.8rem 0.35rem 1rem; border: 1px solid var(--line); border-left: 0.35rem solid var(--ink); border-radius: 0.3rem 0.8rem 0.8rem 0.3rem; background: var(--raised); box-shadow: var(--low); transition: transform var(--spring), box-shadow var(--quick); }
+#branch-list > li:hover { transform: translateX(0.3rem); box-shadow: var(--high); }
+#branch-list > .is-here { background: color-mix(in srgb, var(--ink) 11%, var(--raised)); border-color: var(--ink); }
+#branch-list > .is-here .details { color: var(--text); }
+#branches-window .head { display: contents; }
+#branches-window .about { flex: 1 1 9rem; line-height: 1.3; }
+#branches-window .head .main { order: 2; }
+#branches-window :is(.inside, form.fields) { order: 3; flex: 1 0 100%; }
+#branches-window .head strong { font: 600 1.18rem/1.25 var(--display); }
+#branches-window .head .main { min-height: 2.3rem; padding: 0.1rem 1.1rem; }
+#branches-window .here { padding: 0.15rem 0.75rem; border-radius: 1rem; background: var(--ink); color: var(--on-ink); font-size: 0.9rem; font-weight: 650; }
+#branches-window .asked { padding: 0.15rem 0.75rem; border: 2px dashed var(--ink); border-radius: 1rem; font-size: 0.9rem; font-weight: 650; }
+.faces { display: flex; padding-left: 0.55rem; }
+.faces .face { --face: 1.9rem; margin-left: -0.55rem; box-shadow: 0 0 0 2px var(--raised); }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#branches-window .acts { display: flex; flex-wrap: wrap; order: 1; gap: 0; }
+#branches-window .acts button { min-height: 2rem; padding: 0 0.45rem; border-color: transparent; background: none; font-size: 0.93rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: 0.25em; }
+#branches-window .acts button:hover { background: var(--tint); }
+#branches-window .inside { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 0.6rem 1.4rem; margin: 0.35rem 0 0.5rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+#branches-window .inside > :only-child { grid-column: 1 / -1; }
+#branches-window .small-page { position: static; height: 8.5rem; border: 1px solid var(--line); }
+#branches-window .small-page b { font-size: 0.85rem; }
+#branches-window .small-page span { font-size: 0.72rem; }
+.wrote { display: grid; gap: 0.35rem; align-content: start; }
+.share { display: grid; grid-template-columns: auto minmax(4rem, 9rem) minmax(2rem, 1fr) auto; align-items: center; gap: 0.6rem; }
+.share .face { --face: 1.6rem; }
+.share > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share i { height: 0.6rem; border-radius: 1rem; background: linear-gradient(var(--ink) 0 0) 0 0 / calc(var(--share) * 100%) 100% no-repeat, var(--tint); }
+#branch-rules h3, #new-branch > label, #request > label { font: 600 1.15rem/1.3 var(--display); }
+#branch-rules { background: var(--tint); }
+
+@media (min-width: 58rem) {
+  #branches-window .parts { grid-template-columns: 1fr 1fr; }
+  #branches-window .parts > * { border-top: 1px solid var(--line); }
+  #branches-window .parts > :is(.map-part, #branches-offline, #branch-result, #request, details) { grid-column: 1 / -1; }
+  #branches-window #branch-rules:not([hidden]) { grid-column: 2; grid-row: 4; border-left: 1px solid var(--line); }
+  #branches-window #new-branch { grid-column: 1; grid-row: 4; }
+  #branches-window #update-part { grid-column: 1 / -1; }
+  #branches-window #new-branch:not(:has(~ #branch-rules:not([hidden]))) { grid-column: 1 / -1; }
+}
+#branch-result:empty { display: none; }
+@media (max-width: 45rem) {
+  #branch-list { padding-left: 3.4rem; }
+  #branch-map .track { stroke-width: 3.5; }
+  #branch-list > li, #closed-list > li { gap: 0.2rem 0.5rem; padding-inline: 0.75rem; }
+  /* The button beside the name, and what there is to say about the branch below both. */
+  #branches-window .about { flex: 1 0 calc(100% - 5.6rem); max-width: calc(100% - 5.6rem); }
+  #branches-window .is-here .about { flex-basis: 100%; max-width: none; }
+  #branches-window .about .details { font-size: 0.85rem; }
+  #branches-window .head .main { order: 0; padding-inline: 0.9rem; }
+  #branches-window :is(.faces, .here, .asked) { order: 1; }
+  #branches-window .acts { order: 3; flex-basis: 100%; margin-left: -0.35rem; }
+  #branches-window .acts button { padding: 0 0.35rem; }
+  #branches-window .inside { order: 4; }
+  #branches-window .inside { grid-template-columns: minmax(0, 1fr); }
+  .share { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .share i { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The lines draw themselves from where they start, and then the cards come. */
+  #branches-window[open] .track { stroke-dasharray: 1; animation: draw-line 0.7s cubic-bezier(0.5, 0, 0.2, 1) calc(var(--turn) * 60ms) backwards; }
+  #branches-window[open] #branch-list > li { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.1s + min(var(--turn), 10) * 55ms) backwards; }
+  #branch-map .spark { animation: spark 2.4s linear 2 forwards; }
+  #branch-map .asks circle { animation: beat-ring 1.1s ease-in-out 4 alternate; }
+}
+@media (prefers-reduced-motion: reduce) { #branch-map .spark { display: none; } }
+@keyframes draw-line { from { stroke-dashoffset: 1; } }
+@keyframes spark { from { stroke-dashoffset: 0.03; } to { stroke-dashoffset: -1.17; } }
+@keyframes beat-ring { to { stroke-width: 9; } }
+
+/* From one branch to another. web/travel.ts moves these, and the script in index.html draws them again on the next page. */
+.trip, .soak { position: fixed; inset: 0; z-index: 20; overflow: clip; pointer-events: none; }
+.trip-desk { position: absolute; inset: 0; background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.6px) 0 0 / 1.4rem 1.4rem, var(--desk); }
+.world { position: absolute; inset: 0; will-change: transform; }
+.trip-sheet { position: absolute; background: var(--sheet); box-shadow: var(--paper), var(--high); }
+.trip-sheet .words { position: absolute; inset: 0; overflow: hidden; }
+.row { position: absolute; white-space: pre; }
+.row.block { border-radius: 0.3rem; background: color-mix(in srgb, var(--ink) 18%, var(--tint)); }
+.trip-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.trip-line path, .merge-line path { fill: none; stroke: var(--ink); stroke-width: 14; stroke-dasharray: 1; }
+.ribbon { position: absolute; z-index: 1; top: 1.6rem; left: -0.9rem; max-width: 20rem; padding: 0.45rem 1.5rem 0.45rem 1.1rem; overflow: hidden; border-radius: 0.2rem 0 0 0.2rem; background: var(--ink); color: var(--on-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 50%, 100% 100%, 0 100%); font: 600 1.25rem/1.3 var(--display); text-overflow: ellipsis; white-space: nowrap; transform-origin: 0 50%; }
+.world .ribbon { font-size: 1.9rem; } /* it is read from far away */
+.world .target .ribbon { font-size: 1.25rem; }
+:is(.trip, .soak) > .ribbon { max-width: none; }
+.arrived :is(#bar, .sheet, #editor::before, #editor::after, .folders) { animation: none; }
+.unseen-page { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
+
+/* The Merge window is the sheet of the branch, lying on the page it goes into. */
+#merge-window { position: fixed; inset: var(--top) auto auto var(--left); width: var(--width); min-height: min(24rem, var(--high)); max-height: var(--high); margin: 0; overflow: visible; border: 0; border-radius: 0; box-shadow: var(--paper), var(--high); transition: none; }
+#merge-window[open] { display: flex; flex-direction: column; }
+#merge-window::backdrop { background: color-mix(in srgb, var(--desk) 35%, transparent); }
+#merge-window > header { position: relative; padding: 1.4rem 1.2rem 0.9rem 0; background: none; color: var(--text); }
+#merge-window > header h2 { display: block; margin-left: -0.9rem; padding: 0.5rem 1.9rem 0.5rem 1.4rem; border-radius: 0.2rem 0 0 0.2rem; background: var(--ink, var(--main)); color: var(--on-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 0.8rem) 50%, 100% 100%, 0 100%); font-size: 1.3rem; }
+#merge-window > header h2::before { display: none; }
+#merge-window > header :focus-visible { outline-color: var(--focus); }
+#merge-window #merge-state { padding: 0 clamp(1rem, 5vw, 3.2rem) 0.9rem; background: none; color: var(--quiet); }
+#merge-window #merge-changes { flex: 1; min-height: 0; overflow-y: auto; padding: 0.6rem clamp(1rem, 5vw, 3.2rem) 1.4rem; }
+#merge-window #merge-clashes { flex: 1; min-height: 0; overflow-y: auto; border: 0; }
+#merge-window .last-part { position: static; grid-template-columns: 1fr auto; align-items: center; margin-top: auto; padding: 0.9rem clamp(1rem, 5vw, 3.2rem); }
+#merge-window #merge { grid-column: 2; padding-inline: 1.8rem; }
+#merge-window #merge-result { grid-column: 1 / -1; }
+.merge-line { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: clip; background: none; pointer-events: none; }
+.merge-line svg { width: 100%; height: 100%; overflow: visible; }
+.merge-line path { stroke-width: 9; }
+
+/* The new lines leave that sheet for their places in the text, where the ink dries. web/soak.ts moves them. */
+.flier { color: var(--ink) !important; will-change: transform; }
+@media (prefers-reduced-motion: no-preference) {
+  .wet { border-radius: var(--round-small); animation: dry 2.4s ease-out; }
+}
+@keyframes dry {
+  from, 14% { color: transparent; }
+  30%, 45% { color: var(--ink); background: color-mix(in srgb, var(--ink) 20%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 20%, transparent); }
+}

@@ -13,7 +13,13 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour, for Review (`SPEC.md` 6.14), and for signing in with a username and password (`SPEC.md` 6.7). Google sign-in shows only once its two secrets are set (README); until then guests may own documents. Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. That site still has the older app and demo page, from before the name Variorum; the tour will be at `/demo`, and the ten people at `/demo#ten`. Done but not deployed:
+- git-like features (`SPEC.md` 6.8 to 6.12): commits, branches and the map of them, merging, merge requests, "Protect main", the branch graph and a branch story in the tour
+- the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour
+- Review (`SPEC.md` 6.14)
+- signing in with a username and password, invitations by username, limits on wrong passwords and new accounts, and security headers (`SPEC.md` 6.7)
+
+Google sign-in shows only once its two secrets are set (README); until then guests may own documents. Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root, after `npm install`:
@@ -30,8 +36,10 @@ From the root, after `npm install`:
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
 - `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:passwords`: signing up and in with a password, and the lock after wrong tries, against the server itself.
+- `npm run test:headers`: the security headers are sent, and the policy stops nothing the site does.
 - `npm run test:people`: roles and Google sign-in in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
+- `npm run test:map`: the map of the branches, the ways between them, the owner's rules there, and that the movements leave nothing behind. A folder as argument to `tests/browser/map.ts` saves screenshots.
 - `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:requests`: merge requests and Protect main, against the server and then in browsers.
 - `npm run test:commits`: committing, comparing and restoring, also offline. A folder as argument saves screenshots.
@@ -44,6 +52,8 @@ From the root, after `npm install`:
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
 - `npm run backup`: the last build on this laptop, with no internet, as a fallback for the finale.
 - `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
+
+The test servers read an empty file in place of `.dev.vars`, so they behave the same whether or not this computer has the Google secrets.
 
 The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. Two pairs share a port and must not overlap: `storm.ts` and `test:access` (8811; the third argument of `storm.ts` sets another), and `test:passwords` and `test:review` (8831).
 
@@ -67,20 +77,25 @@ From `reference/`:
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - Review (`core/review.ts`, `web/review.ts`) is worked out from the text, its notes and what this device has kept in `reviewed:<place>`. It has to leave out exactly the characters of open clashes (`charactersOf`), or a change could be in neither place. `web/marks.ts` draws in the text only while the folder is open, as most browser tests read the text from the page.
 - `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users, passwords and sessions, and the Worker tells a room who is connecting.
-- An account is a guest unless it has a Google ID or a row in `passwords` (`MEMBER` in `server/accounts.ts`). The clean-up in `alarm()` repeats that rule in its own SQL: change both together, or members are deleted once their sessions end. Password accounts have no email, so show `email ?? name`, and they cannot be invited.
+- An account is a guest unless it has a Google ID or a row in `passwords` (`MEMBER` in `server/accounts.ts`). The clean-up in `alarm()` repeats that rule in its own SQL: change both together, or members are deleted once their sessions end. Password accounts have no email, so show `email ?? name` for a `User`. In a room's list of people, `email` holds the username instead, and invitations go by it. The room refuses one for a username nobody has, or whoever took that name first would get it.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
 - Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
 - A document has no stored title: `core/title.ts` takes the first line with words, for the bar and the browser tab. An open clash there shows every version.
 - Layout: from 58rem on, `body` is one window and only `.desk` scrolls; below that the whole page scrolls and there are no menus. Menus are `popover`s. Review, Commits and History are `<details name="folder">`, of which one is open at a time: buttons at the right edge with the open one as a panel, and on small screens, by CSS alone, a sheet at the bottom. Icons of the bar are CSS masks, so the buttons hold only text.
-- `web/lamp.ts` dims the page for a change of theme, and `web/theme.ts` decides when. It is a layer above the live page, with the same times in `web/styles/base.css`. `web/badge.ts` is the large "offline" in the bar; it repeats `#status`, which stays for screen readers and tests. `web/headline.ts` plays the headline of the opening page, and `web/motion.ts` the rest that CSS cannot do alone.
+- `web/ink.ts` draws the brush and the eraser for a change of theme on a canvas above the live page, and `web/theme.ts` decides when. `web/badge.ts` is the large "offline" in the bar; it repeats `#status`, which stays for screen readers and tests. `web/headline.ts` plays the headline of the opening page, and `web/motion.ts` the rest that CSS cannot do alone.
+- Each branch is a page of its own, so going to another one loads again. `web/travel.ts` draws the first half before that and keeps the picture in `sessionStorage` (`trip`); the script at the start of the body in `index.html` draws it again before anything else, and `arrive()` ends it once the text is there (`land` in `web/main.ts`). Change all three together. `web/paper.ts` makes the pictures of pages; its `drawRow` is written a second time in `index.html`.
+- The Merge window (`web/merge.ts`) lies where `onThePage` of `web/travel.ts` says, as the carried sheet has to end in the same place. `web/soak.ts` looks at the window before it closes and plays after the merge is done.
+- `web/branch-map.ts` draws a line to where each card of the list really is, so whatever changes the height of a card has to end in `draw()` of `web/branches.ts`. The text of another branch comes only through `web/branch-text.ts`, which knows which answer belongs to which question.
 - Never put a `rotate` or `scale` on something that contains an editor people type in, while it opens: CodeMirror measures lines through it, and the cursor then goes to the wrong line. Move such things straight, and turn only what lies beside or below them.
-- `web/menus.ts` makes the entries each time a menu opens, and calls what the toolbar (`Toolbar`) and the buttons of the page already do. It gives the focus back to the text before an entry acts.
+- `web/menus.ts` makes the entries each time a menu opens, and calls what the toolbar (`Toolbar`) and the buttons of the page already do. It gives the focus back to the text before an entry acts. An entry with `more` has a menu beside it.
+- Choosing in a drop-down of the toolbar gives the keyboard back to the drop-down. `choice` in `web/toolbar.ts` sends it on to the text at once, or the next letter would choose again.
 - `web/saved.ts` says where the text is. Every line there is asked from the browser or the connection; do not add one that nobody checked.
 - Clash cards (`web/clash-box.ts`) are widgets that must keep their input while versions come and go: `updateDOM` replaces only the cards. A decoration that touches an open clash and changes later draws its box again and loses a half typed answer, so the glow after a pick is taken off there.
 - `web/home.ts` is the opening page. It says what the app is; whatever explains a feature belongs in the tour. The tour (`demo.html`, `web/demo.ts`) runs in an `iframe` in the window `#tour`, because it has editors and element IDs of its own. A lesson starts when it is first opened. `web/recent.ts` is the list of recent documents, with the first words of each, which `web/main.ts` stores a second after the last change.
 - An editor draws only the lines near the screen. A test that reads a long one has to scroll to it first.
 - `web/ledger.ts` is the tour's independent record of every edit. It must not rely on the notes it checks.
+- `vite.config.ts` writes the Content-Security-Policy into `dist/_headers`, with the hashes of the `<script>`s in the built pages. It applies only to the built site, not to `npm run dev`: a file from another site, an `onclick=` in the HTML or an inline script with attributes works there and is then refused. Run `test:headers` after adding anything like that.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
 - The server and browser never exchange clash data.
 - `web/main.ts` starts things in a fixed order (`SPEC.md` section 7): tab lock, stored text, `recover()`, owner key, editor, then connect. Another order loses notes or shows false clashes.

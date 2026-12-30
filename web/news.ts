@@ -10,6 +10,18 @@ import { REMOTE } from './sync.ts'
 const MOST = 3
 const LONGEST = 80
 
+/** Puts a message with the others. */
+export function say(ink: string, first: string, more: string): void {
+  const line = make('p')
+  line.append(make('strong', '', first), more)
+  post(boxOf(ink, line))
+}
+function post(message: HTMLElement): void {
+  const box = element('news')
+  box.append(message)
+  while (box.childElementCount > MOST) box.firstElementChild!.remove()
+}
+
 /** `loaded` says whether the document was here before, so that a first visit does not tell old stories. */
 export function watchNews(me: string, doc: Y.Doc, policy: OwnerPolicy, loaded: () => boolean): void {
   const known = notesOf(doc).size > 0
@@ -20,17 +32,14 @@ export function watchNews(me: string, doc: Y.Doc, policy: OwnerPolicy, loaded: (
   })
   async function tell(notes: Note[]): Promise<void> {
     const settles = await policy.validPicks()
-    const box = element('news')
     for (const note of notes) {
       const news = newsFor(me, doc, note, settles(note))
-      if (news) box.append(message(news))
+      if (news) post(message(news))
     }
-    while (box.childElementCount > MOST) box.firstElementChild!.remove()
   }
 }
 
 function message({ by, kind, gone, now }: News): HTMLElement {
-  const box = make('div', `${inkOf(by)} ${kind}`)
   const line = make('p')
   const mine = make('del', '', brief({ kind: 'removed', text: gone }, LONGEST))
   const theirs = make('ins', '', brief({ kind: 'removed', text: now }, LONGEST))
@@ -42,6 +51,11 @@ function message({ by, kind, gone, now }: News): HTMLElement {
   } else if (gone === now) line.append(' chose your version: ', theirs)
   else if (now) line.append(' chose ', theirs, ' where you had written ', mine)
   else line.append(' chose to leave out ', mine)
+  return boxOf(`${inkOf(by)} ${kind}`, line)
+}
+
+function boxOf(look: string, line: HTMLElement): HTMLElement {
+  const box = make('div', look)
   const close = make('button', '', 'OK')
   close.setAttribute('type', 'button')
   close.addEventListener('click', () => box.remove())

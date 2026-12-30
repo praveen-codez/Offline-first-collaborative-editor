@@ -3,7 +3,7 @@
 import type { Page } from 'playwright-core'
 import { Checks, LocalServer } from '../server/local.ts'
 import { device } from '../server/device.ts'
-import { clashesOn, hasStatus, join, launch, OFFLINE, SAVED, textIn, typeAtEnd } from './page.ts'
+import { clashesOn, hasStatus, join, launch, OFFLINE, SAVED, staysUnreadable, textIn, typeAtEnd } from './page.ts'
 
 const server = new LocalServer(8830)
 const checks = new Checks()
@@ -15,46 +15,6 @@ const SIZES = { computer: { width: 1280, height: 800 }, phone: { width: 390, hei
 const browser = await launch()
 const newPage = async (options: Parameters<typeof browser.newContext>[0] = {}) => (await browser.newContext({ viewport: SIZES.computer, colorScheme: 'light', ...options })).newPage()
 const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme)
-
-/** Every visible piece of text whose colours are too close, as it is really drawn. */
-const unreadable = (page: Page) =>
-  page.evaluate(() => {
-    const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-    const rgb = (colour: string, under: number[]) => {
-      pen.globalCompositeOperation = 'copy'
-      pen.fillStyle = `rgb(${under.join(' ')})`
-      pen.fillRect(0, 0, 1, 1)
-      pen.globalCompositeOperation = 'source-over'
-      pen.fillStyle = colour
-      pen.fillRect(0, 0, 1, 1)
-      return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3)
-    }
-    const backOf = (element: Element | null): number[] => (element ? rgb(getComputedStyle(element).backgroundColor, backOf(element.parentElement)) : [255, 255, 255])
-    const brightness = (colour: number[]) => {
-      const [r, g, b] = colour.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-    }
-    const found: string[] = []
-    for (const element of document.querySelectorAll('body *')) {
-      const words = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim()
-      if (!words || element.closest(':disabled, option, .leaving, dialog:not([open])') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
-      const back = backOf(element)
-      const [low, high] = [brightness(back), brightness(rgb(getComputedStyle(element).color, back))].sort((x, y) => x - y)
-      const contrast = (high! + 0.05) / (low! + 0.05)
-      if (contrast < 4.5) found.push(`"${words.slice(0, 30)}" ${contrast.toFixed(1)}`)
-    }
-    return found.join(', ')
-  })
-
-/** What stays unreadable. On a busy computer the colours of a new theme reach some words a moment later than others. */
-async function staysUnreadable(page: Page): Promise<string> {
-  let found = await unreadable(page)
-  for (let tries = 0; found && tries < 8; tries++) {
-    await page.waitForTimeout(250)
-    found = await unreadable(page)
-  }
-  return found
-}
 
 /** Words of a version that lie under something else, looking at both ends and the middle of every line. */
 const covered = (page: Page) =>
@@ -121,31 +81,35 @@ try {
   await owner.click('#welcome .theme-picker button:has-text("Auto")')
   await owner.waitForFunction(() => document.documentElement.dataset.theme === 'light')
 
-  // A lamp goes out and on again, and the colours change while it is dark.
+  // A brush paints the page for the dark theme, and an eraser brings the light one back.
   const choose = (name: string) => owner.click(`#welcome .theme-picker button:has-text("${name}")`)
   const errors: string[] = []
   owner.on('pageerror', (error) => errors.push(error.message))
-  await owner.waitForSelector('.lamp', { state: 'detached' })
-  await owner.evaluate(() => {
-    new MutationObserver(() => { const lamp = document.querySelector('.lamp i:last-child'); (window as any).darkness = lamp && Number(getComputedStyle(lamp).opacity) }).observe(document.documentElement, { attributeFilter: ['data-theme'] })
-  })
+  await owner.waitForSelector('.theme-ink', { state: 'detached' })
   for (const [name, want] of [['Dark', 'dark'], ['Light', 'light']] as const) {
     await choose(name)
-    await owner.waitForFunction((want) => document.documentElement.dataset.theme === want, want)
-    check(`${name} comes while the lamp is out`, await owner.evaluate(() => (window as any).darkness > 0.8), true)
-    await owner.waitForSelector('.lamp', { state: 'detached' })
+    await owner.waitForSelector('.theme-ink', { state: 'attached' })
+    check(`${name} is there while the colours still move`, await theme(owner), want)
+    await owner.waitForSelector('.theme-ink', { state: 'detached' })
+    check('and nothing of the movement stays', await owner.evaluate(() => document.getAnimations().filter((one) => (one.effect as KeyframeEffect)?.pseudoElement?.startsWith('::view-transition')).length), 0)
   }
   await choose('Dark')
   await choose('Light')
-  await owner.waitForTimeout(1200) // longer than both movements
-  check('the last of two quick choices counts', `${await theme(owner)} ${await owner.locator('.lamp').count()}`, 'light 0')
+  await owner.waitForTimeout(3000) // longer than both movements
+  check('the last of two quick choices counts', `${await theme(owner)} ${await owner.locator('.theme-ink').count()}`, 'light 0')
   await owner.emulateMedia({ reducedMotion: 'reduce' })
   await choose('Dark')
-  check('without movement it changes at once', `${await theme(owner)} ${await owner.locator('.lamp').count()}`, 'dark 0')
+  check('without movement it changes at once', `${await theme(owner)} ${await owner.locator('.theme-ink').count()}`, 'dark 0')
   await choose('Auto')
   check('and none of it fails', errors.join(), '')
   await owner.emulateMedia({ reducedMotion: 'no-preference' })
   await lookAt(owner, 'home')
+  const sides = () => owner.locator('.start').evaluate((page) => { const { left, right } = page.getBoundingClientRect(); return Math.round(left - (document.documentElement.clientWidth - right)) })
+  check('the page to start on is in the middle', await sides(), 0)
+  await owner.fill('#name', 'Praveen')
+  const inks = () => owner.evaluate(() => ['#name', '#ink-tabs .yours'].map((part) => getComputedStyle(document.querySelector(part)!).getPropertyValue('--ink')).join() + document.querySelector<HTMLElement>('#ink-tabs .yours')!.dataset.initial)
+  check('a name is written in its own ink, and has a tab', await inks().then((both) => { const [name, tab] = both.split(','); return `${tab === `${name}P`} ${name !== ''}` }), 'true true')
+  await owner.fill('#name', '')
   await owner.waitForFunction(() => !document.querySelector('#last-word *'))
   check('the headline ends as it is read aloud', await owner.locator('#headline').evaluate((line) => line.textContent === line.getAttribute('aria-label')), true)
 
@@ -221,6 +185,20 @@ try {
   const rows = () => owner.locator('#tools .group').evaluateAll((groups) => new Set(groups.map((group) => Math.round(group.getBoundingClientRect().top))).size)
   check('the tools are in one row', await rows(), 1)
   check('and all fit on a computer', await owner.locator('#tools').evaluate((tools) => tools.scrollWidth <= tools.clientWidth), true)
+
+  // What hangs under a tool goes away like a menu.
+  const panel = owner.locator('#tool-panel')
+  for (const [tool, way] of [['Text colour', 'Escape'], ['Highlight', 'a click elsewhere']] as const) {
+    await owner.click(`#tools [aria-label="${tool}"]`)
+    await panel.evaluate((box) => Promise.all(box.getAnimations().map((one) => one.finished))) // it drops down
+    check(`${tool} hangs under its tool`, await owner.evaluate((tool) => {
+      const [box, from] = ['#tool-panel', `#tools [aria-label="${tool}"]`].map((part) => document.querySelector(part)!.getBoundingClientRect())
+      return box!.left <= from!.left && from!.right <= box!.right && box!.width < innerWidth / 2 && box!.right <= innerWidth
+    }, tool), true)
+    if (way === 'Escape') await owner.keyboard.press(way)
+    else await owner.mouse.click(8, 500)
+    check(`and ${way} closes it`, await panel.isVisible(), false)
+  }
 
   // One size scales everything on wide screens. Small and short ones keep their letters, and room for the text.
   for (const [width, height, letters] of [[320, 568, 17], [844, 390, 17], [768, 1024, 17], [1920, 1080, 17], [2560, 1440, 20], [3840, 2160, 26]] as const) {
@@ -355,7 +333,7 @@ try {
     return getComputedStyle(bar).backgroundColor === want
   }), true)
   await pages[0]!.locator('#offline-badge').evaluate((badge) => Promise.all(badge.getAnimations().map((one) => one.finished))) // it bounces in
-  for (const width of [1500, 1280, 1000, 760, 390]) {
+  for (const width of [1536, 1500, 1280, 1000, 760, 390]) {
     await pages[0]!.setViewportSize({ width, height: 780 })
     check(`the badge covers nothing at ${width}`, await pages[0]!.evaluate(() => {
       const badge = document.getElementById('offline-badge')!.getBoundingClientRect()

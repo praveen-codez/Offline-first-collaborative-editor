@@ -1,8 +1,46 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+/**
+ * Writes dist/_headers, which Cloudflare puts on every file of the site. The scripts written into the pages are
+ * allowed by their hashes, worked out here from what was built, so that a change to one cannot be forgotten.
+ */
+function securityHeaders(): Plugin {
+  let out = ''
+  return {
+    name: 'security-headers',
+    apply: 'build',
+    configResolved: (config) => void (out = resolve(config.root, config.build.outDir)),
+    closeBundle() {
+      const hashes = new Set<string>()
+      for (const page of readdirSync(out).filter((name) => name.endsWith('.html'))) {
+        for (const [, script] of readFileSync(join(out, page), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+          // A browser reads CRLF, which git writes on Windows, as LF before it works out the hash.
+          hashes.add(`'sha256-${createHash('sha256').update(script!.replace(/\r\n?/g, '\n')).digest('base64')}'`)
+        }
+      }
+      const policy = [
+        "default-src 'self'",
+        `script-src 'self' ${[...hashes].join(' ')}`,
+        "style-src 'self' 'unsafe-inline'", // the editor writes styles of its own into the page
+        "img-src 'self' data:",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'self'", // no other site may frame it; the tour is our own frame
+      ].join('; ')
+      writeFileSync(join(out, '_headers'), `/*\n  Content-Security-Policy: ${policy}\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: same-origin\n`)
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
+    securityHeaders(),
     // Writes dist/sw.js, which lets the page open with no internet. web/main.ts registers it.
     VitePWA({
       injectRegister: false,
@@ -19,7 +57,7 @@ export default defineConfig({
       },
     }),
   ],
-  build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html'] } },
+  build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html', 'privacy.html'] } },
   // While developing, run the server with `wrangler dev` on 8787; Vite passes everything but the site to it.
   server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true }, '/api': 'http://127.0.0.1:8787', '/auth': 'http://127.0.0.1:8787' } },
   // Two copies of yjs in one page break it.
