@@ -50,7 +50,7 @@
 #recent { min-width: 0; padding: 0.5rem 0.25rem; }
 #recent h2 { font-size: 1.7rem; font-variation-settings: 'SOFT' 80, 'WONK' 1; outline: none; }
 #recent-list { --tall: 11.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--tall); gap: 1.1rem 0.9rem; margin: 1rem 0 1.2rem; padding: 0; list-style: none; }
-:is(#recent-list, .popping) li { position: relative; min-width: 0; perspective: 900px; }
+:is(#recent-list, .popping) li { position: relative; min-width: 0; perspective: 53rem; }
 :is(#recent-list, .popping) .latest { --ink: var(--main); --on-ink: var(--on-main); grid-column: span 2; grid-row: span 2; }
 :is(#recent-list, .popping) a { position: absolute; inset: 0.6rem 0 0; border-radius: 0.8rem; background: color-mix(in oklab, var(--ink) 74%, var(--desk)); text-decoration: none; transition: transform var(--spring), box-shadow var(--quick); outline-offset: 3px; }
 /* The tab of the folder */

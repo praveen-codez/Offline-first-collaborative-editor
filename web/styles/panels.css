@@ -78,7 +78,7 @@
 }
 @media (min-width: 58rem) and (prefers-reduced-motion: no-preference) {
   /* The panel swings open from the edge like the cover of a folder, and what is in it follows. */
-  .side { perspective: 1200px; }
+  .side { perspective: 70rem; }
   .folders > [open] > .panel { transform-origin: 100% 50%; animation: swing 0.6s linear(0, 0.4 14%, 0.93 32%, 1.05 46%, 1.01 65%, 1); }
   .folders > [open] > .panel > * { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s backwards; }
   .folders > [open] > .panel > :nth-child(n + 3) { animation-delay: 0.18s; }
@@ -113,6 +113,8 @@
   .folders:has(> details[open]) > details:not([open]) { padding-top: 0; border: 0; border-top: 1px solid var(--line); }
   .folders > details[open] :is(#commit-graph, #history-list) { max-height: none; overflow: visible; }
 }
+
+@media (max-width: 57.99rem) and (max-height: 31.25rem) { .folders summary { min-height: 2.6rem; } }
 
 @media (max-width: 57.99rem) and (prefers-reduced-motion: no-preference) {
   .folders { interpolate-size: allow-keywords; }

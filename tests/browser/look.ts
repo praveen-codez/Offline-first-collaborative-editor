@@ -221,6 +221,46 @@ try {
   const rows = () => owner.locator('#tools .group').evaluateAll((groups) => new Set(groups.map((group) => Math.round(group.getBoundingClientRect().top))).size)
   check('the tools are in one row', await rows(), 1)
   check('and all fit on a computer', await owner.locator('#tools').evaluate((tools) => tools.scrollWidth <= tools.clientWidth), true)
+
+  // One size scales everything on wide screens. Small and short ones keep their letters, and room for the text.
+  for (const [width, height, letters] of [[320, 568, 17], [844, 390, 17], [768, 1024, 17], [1920, 1080, 17], [2560, 1440, 20], [3840, 2160, 26]] as const) {
+    await owner.setViewportSize({ width, height })
+    await owner.waitForTimeout(150)
+    const name = `${width}x${height}`
+    check(`${name}: the letters are ${letters} px`, await owner.evaluate(() => Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize))), letters)
+    check(`${name}: nothing scrolls sideways`, await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    check(`${name}: nothing in the bar overlaps`, await owner.evaluate(() => {
+      const range = document.createRange()
+      const boxes = [...document.querySelectorAll('#bar :is(#title, #role, #status, #menus button, .right button)')].map((part) => {
+        if (part.id !== 'status') return part.getBoundingClientRect()
+        range.selectNodeContents(part) // the words may be wider than their box
+        return range.getBoundingClientRect()
+      }).filter((box) => box.width > 1)
+      return boxes.every((a, i) => boxes.slice(i + 1).every((b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1))
+    }), true)
+    // A click has to reach the letter under the pointer, at every size.
+    const line = owner.locator('.cm-line', { hasText: 'Dark blue words' })
+    await line.scrollIntoViewIfNeeded()
+    const at = await line.evaluate((line) => {
+      const letters = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!
+      const range = document.createRange()
+      range.setStart(letters, 5)
+      range.setEnd(letters, 6)
+      const { left, top, height } = range.getBoundingClientRect()
+      return { x: left + 1, y: top + height / 2 }
+    })
+    await owner.mouse.click(at.x, at.y)
+    check(`${name}: a click puts the cursor where it points`, await owner.evaluate(() => `${getSelection()!.anchorNode?.textContent} ${getSelection()!.anchorOffset}`), 'Dark blue words 5')
+    if (shots) await owner.screenshot({ path: `${shots}/size-${name}.png` })
+  }
+  await owner.setViewportSize({ width: 844, height: 390 })
+  await owner.evaluate(() => scrollTo(0, 300))
+  await owner.waitForTimeout(150)
+  check('held sideways, only the tools stay at the top', await owner.evaluate(() => `${document.getElementById('bar')!.getBoundingClientRect().bottom <= 0} ${Math.round(document.getElementById('tools')!.getBoundingClientRect().top)}`), 'true 0')
+  check('and most of the screen is text', await owner.evaluate(() => (document.querySelector('.folders')!.getBoundingClientRect().top - document.getElementById('tools')!.getBoundingClientRect().bottom) / innerHeight > 0.7), true)
+  await owner.setViewportSize(SIZES.computer)
+  await owner.evaluate(() => scrollTo(0, 0))
+
   await owner.focus('#account-open')
   await owner.keyboard.press('Enter')
   await owner.keyboard.press('Tab')
