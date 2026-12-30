@@ -10,6 +10,8 @@ const FLOW_SECONDS = 600
 const USERNAME = /^[a-z0-9_.-]{3,30}$/
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 200
+// The ones guessed first. Only those long enough to be allowed at all.
+const COMMON = new Set(['password', 'password1', 'password123', 'passw0rd', 'p@ssw0rd', '12345678', '123456789', '1234567890', '11111111', '87654321', 'qwertyui', 'qwerty123', 'qwertyuiop', '1q2w3e4r', '1qaz2wsx', 'iloveyou', 'sunshine', 'princess', 'football', 'baseball', 'superman', 'trustno1', 'welcome1', 'welcome123', 'admin123', 'abcd1234', 'abc12345', 'asdfghjk', 'letmein123', 'india123'])
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com']
 
 /** What must still be true when Google sends the person back. Kept in a cookie on their browser meanwhile. */
@@ -53,7 +55,8 @@ export async function api(request: Request, env: Env, path: string): Promise<Res
     return user ? json({ user, google: googleReady(env) }) : new Response('Not signed in', { status: 401 })
   }
   if (path === '/api/guest') {
-    const guest = await accounts(env).addGuest(name)
+    const guest = await accounts(env).addGuest(name, addressOf(request))
+    if (!guest) return new Response('Too many new guests', { status: 429 })
     return json({ user: guest.user, google: googleReady(env) }, [sessionCookie(request, guest.token)])
   }
   return new Response('Not found', { status: 404 })
@@ -65,19 +68,32 @@ async function passwordSignIn(request: Request, env: Env, isNew: boolean, body: 
   if (!USERNAME.test(username) || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
     return new Response('Bad username or password', { status: 400 })
   }
+  // Only when choosing one: an account made before a rule must still get in.
+  if (isNew && isWeak(password, username)) return new Response('That password is too easy to guess', { status: 422 })
   const old = tokenOf(request)
   let token: string
   if (isNew) {
-    const made = await accounts(env).signUp(username, password, old)
-    if (!made) return new Response('That username is taken', { status: 409 })
-    token = made
+    const made = await accounts(env).signUp(username, password, addressOf(request), old)
+    if (made === 'taken') return new Response('That username is taken', { status: 409 })
+    if (made === 'many') return new Response('Too many new accounts', { status: 429 })
+    token = made.token
   } else {
-    const result = await accounts(env).signInWithPassword(username, password, old)
+    const result = await accounts(env).signInWithPassword(username, password, addressOf(request), old)
     if (result === 'wrong') return new Response('Wrong username or password', { status: 401 })
     if (result === 'locked') return new Response('Too many tries', { status: 429 })
     token = result.token
   }
   return json({ user: await accounts(env).who(token), google: googleReady(env) }, [sessionCookie(request, token)])
+}
+
+/** Cloudflare sets this itself, so a visitor cannot choose it. */
+const addressOf = (request: Request): string => request.headers.get('CF-Connecting-IP') ?? ''
+
+/** Common, one character over and over, or made from the username. */
+function isWeak(password: string, username: string): boolean {
+  const lower = password.toLowerCase()
+  const rest = lower.replaceAll(username, '')
+  return COMMON.has(lower) || new Set(lower).size === 1 || rest.length < 4
 }
 
 /** Step 1: send the person to Google. */
