@@ -33,7 +33,7 @@ const watchFor = (page: Page, ...looks: string[]) =>
   }, looks)
 const seen = (page: Page) => page.evaluate(() => { const all = sessionStorage.getItem('seen') ?? ''; sessionStorage.removeItem('seen'); return all })
 /** Nothing of a movement is left, and the page can be used. */
-const isClean = (page: Page) => page.waitForFunction(() => !document.querySelector('.trip, .weave') && !document.documentElement.classList.contains('arrives')).then(() => true)
+const isClean = (page: Page) => page.waitForFunction(() => !document.querySelector('.trip, .soak, .merge-line')).then(() => true)
 /** Each line has to end where the name on its card is. Says which one does not. */
 const astray = (page: Page) =>
   page.evaluate(() => {
@@ -86,6 +86,8 @@ try {
   check('a look inside shows its text', await owner.locator('.inside .small-page').innerText().then((text) => text.includes('a green boat')), true)
   check('and who wrote there', (await owner.locator('.inside .share').innerText()).replace(/\s+/g, ' '), 'Asha 1 edit')
   check('without leaving this one', await owner.locator('#branches-open').innerText(), 'Branch: main')
+  await owner.mouse.move(5, 5) // a card under the pointer steps aside
+  await still(owner)
   check('the lines follow the cards', await astray(owner), '')
   for (const colorScheme of ['light', 'dark'] as const) {
     await owner.emulateMedia({ colorScheme })
@@ -134,19 +136,38 @@ try {
     await openMap(owner)
     await row(owner, name).getByText('Merge...').click()
     await owner.waitForSelector('#merge-changes:not([hidden])')
-    await watchFor(owner, '.weave .weave-page')
+    await watchFor(owner, '.soak .trip-sheet')
     await owner.click('#merge')
-    await owner.waitForFunction(() => document.getElementById('merge-state')?.textContent?.startsWith('Merged'))
+    await owner.waitForFunction(() => document.getElementById('news')?.textContent?.startsWith('Merged'))
   }
   await merge('Plan B')
-  check('merging shows the lines going into the page', await seen(owner), '.weave .weave-page')
+  check('merging shows the lines going into the page', await seen(owner), '.soak .trip-sheet')
+  check('in the place of the window, not after it', await owner.locator('#merge-window').isVisible(), false)
   check('while the text is there already', await textIn(owner), 'Trip to the lake\nfive red boats\na green boat')
   check('and then it is gone', await isClean(owner), true)
+  await owner.waitForFunction(() => !document.querySelector('.wet'))
+  check('the ink dries', await staysUnreadable(owner), '')
+  await owner.click('#news button')
+
+  // From the branch: its sheet is carried to main, and the window opens where it lies.
+  await start(owner, 'Carried')
+  await typeAtEnd(owner, '\na lamp')
+  await hasStatus(owner, SAVED)
+  await openMap(owner)
+  await watchFor(owner, '.trip .carried')
+  await Promise.all([owner.waitForEvent('load'), owner.click('#merge-into')])
+  check('merging from the branch carries its page along', await seen(owner), '.trip .carried')
+  const lies = await owner.evaluate(() => document.querySelector('.trip > .carried')?.getBoundingClientRect().left)
+  await owner.waitForSelector('#merge-changes:not([hidden])')
+  await owner.waitForFunction(() => !document.querySelector('.trip'))
+  const opened = (await owner.locator('#merge-window').boundingBox())!.x
+  check('and the window opens in its place', lies !== undefined && Math.abs(lies - opened) < 3, true)
   await owner.click('#merge-cancel')
+  check('closing it leaves nothing behind', await isClean(owner), true)
 
   // Without movement
   await owner.emulateMedia({ reducedMotion: 'reduce' })
-  await watchFor(owner, '.trip', '.weave')
+  await watchFor(owner, '.trip', '.soak')
   await start(owner, 'Quiet')
   check('without movement a branch simply opens', await seen(owner), '')
   await owner.emulateMedia({ reducedMotion: 'no-preference' })

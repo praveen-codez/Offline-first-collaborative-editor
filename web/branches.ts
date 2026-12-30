@@ -11,7 +11,8 @@ import { drawMap, inMapOrder } from './branch-map.ts'
 import type { BranchTexts } from './branch-text.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 import { faceOf } from './people.ts'
-import { setOff, type Trip } from './travel.ts'
+import { say } from './news.ts'
+import { setOff, type Stop, type Trip } from './travel.ts'
 
 export interface BranchesOptions {
   docId: string
@@ -60,7 +61,13 @@ export function branchesPanel({ docId, here, access, ask, settled, merge, texts 
     const { branches } = access
     const isUp = (from: BranchId): boolean => from !== MAIN && (parentOf(from) === branch || isUp(parentOf(from)))
     const parentOf = (id: BranchId) => branches.find((one) => one.id === id)?.parent ?? MAIN
-    const trip: Trip = { kind: kind ?? (isUp(here) ? 'back' : 'there'), name: branchName(branches, branch), ink: inkOfBranch(branches, branch) }
+    const stop = (id: BranchId): Stop => ({ name: branchName(branches, id), ink: inkOfBranch(branches, id) })
+    const trip: Trip = {
+      kind: kind ?? (isUp(here) ? 'back' : 'there'),
+      from: stop(here),
+      to: stop(branch),
+      text: access.online && kind !== 'copy' ? texts.get(branch) : Promise.resolve(null),
+    }
     await Promise.all([settled(), setOff(trip, element('editor'))])
     location.hash = placeOf(docId, branch) // main.ts loads the page again when this changes
   }
@@ -257,7 +264,7 @@ export function branchesPanel({ docId, here, access, ask, settled, merge, texts 
     if (parent === undefined) return
     if (parent === here) return merge(branch)
     sessionStorage.setItem(TO_MERGE, branch)
-    void go(parent)
+    void go(parent, branch === here ? 'carry' : undefined)
   }
 
   function receive(message: FromServer): void {
@@ -266,7 +273,7 @@ export function branchesPanel({ docId, here, access, ask, settled, merge, texts 
     else if ('refused' in message) {
       setText('branch-result', message.refused === 'many' ? `There can be ${MOST_OPEN} open branches. Close one that is finished first.` : 'There is an open branch with that name already. Choose another name.')
     } else if ('unmerged' in message) {
-      setText('merge-state', `Merged, but somebody changed ${branchName(access.branches, message.unmerged)} at the same moment. It stays open, so that you can merge the rest.`)
+      say(inkOfBranch(access.branches, message.unmerged), 'Not all of it.', ` Somebody changed ${branchName(access.branches, message.unmerged)} at the same moment. It stays open, so that you can merge the rest.`)
     } else if ('updated' in message) {
       setText('branch-result', message.updated ? `${element('update-from').textContent!.replace('Update', 'Updated')}. If you both changed the same words, they are marked in the text.` : 'Nothing new to bring in.')
     }

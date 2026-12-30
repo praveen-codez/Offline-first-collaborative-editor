@@ -50,7 +50,7 @@ tourWindow()
 
 function notice(text: string): void {
   setText('notice-text', text)
-  document.querySelector('.gliding-page, .trip')?.remove() // no document follows it
+  for (const picture of document.querySelectorAll('.gliding-page, .trip')) picture.remove() // no document follows it
   show('notice')
 }
 
@@ -58,7 +58,8 @@ function notice(text: string): void {
 const linkedPlace = () => readPlace(location.hash.slice(1))
 
 async function start(author: string): Promise<void> {
-  const landPage = arrive() ?? liftPage(document.querySelector('#welcome .start')!)
+  const landTrip = arrive()
+  const landPage = landTrip ?? liftPage(document.querySelector('#welcome .start')!)
   closeHome()
   let linked = linkedPlace()
   if (!linked) {
@@ -98,7 +99,14 @@ async function start(author: string): Promise<void> {
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
   const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
-  landPage(element('editor'), document.querySelector('.desk')!)
+  // On the way from another branch, the picture of its text stays until the text itself is here.
+  let landed = false
+  const land = () => {
+    if (!landed) landPage(element('editor'), document.querySelector('.desk')!)
+    landed = true
+  }
+  if (!landTrip || textOf(doc).length) land()
+  else setTimeout(land, 2500)
   const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
@@ -152,7 +160,7 @@ async function start(author: string): Promise<void> {
     sync.ask(ask)
   }
   const texts = new BranchTexts(askAfterSending)
-  const merging = mergeWindow({ recorder, texts, docId, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
+  const merging = mergeWindow({ recorder, texts, docId, page: view, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
   const branches = branchesPanel({
     docId,
     here: branch,
@@ -208,7 +216,10 @@ async function start(author: string): Promise<void> {
   let picking = false
   /** Makes the whole page match what this person may do. */
   function applyAccess(): void {
+    // A page that cannot be typed on yet cannot have the cursor either.
+    const opens = access.mayWrite && view.state.readOnly && document.activeElement === document.body
     setEditable(view, access.mayWrite)
+    if (opens) view.focus()
     element('tools').classList.toggle('view-only', !access.mayWrite)
     if (picking !== !!access.signer) {
       picking = !!access.signer
@@ -267,8 +278,10 @@ async function start(author: string): Promise<void> {
     onBranch: (source) => texts.receive(source),
     onStatus: (now) => {
       showStatus(now)
+      if (now === 'held') land()
       if (now !== 'saved' || loaded) return
       loaded = true
+      land()
       clashes.look()
       describe()
     },

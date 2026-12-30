@@ -35,7 +35,7 @@ export function drawMap(picture: SVGSVGElement, list: HTMLElement, lines: readon
   // A line ends at the name on its card, which stays there when the card opens.
   const y = new Map(lines.map(({ id }, i) => {
     const name = cards[i]!.querySelector<HTMLElement>('.about')!
-    return [id, cards[i]!.offsetTop + name.offsetTop + name.offsetHeight / 2]
+    return [id, cards[i]!.offsetTop + cards[i]!.clientTop + name.offsetTop + name.offsetHeight / 2]
   }))
   const parts: SVGElement[] = []
   lines.forEach(({ id, parent, look, live, asks }, i) => {

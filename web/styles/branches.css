@@ -89,22 +89,47 @@
 @keyframes spark { from { stroke-dashoffset: 0.03; } to { stroke-dashoffset: -1.17; } }
 @keyframes beat-ring { to { stroke-width: 9; } }
 
-/* From one branch to another. web/travel.ts moves these. */
-.trip { position: fixed; inset: 0; z-index: 4; overflow: clip; pointer-events: none; }
-.trip.comes { background: linear-gradient(var(--bar) 0 0) 0 0 / 100% var(--from) no-repeat; }
-.trip-desk { position: absolute; inset: var(--from) 0 0; background: var(--desk); }
+/* From one branch to another. web/travel.ts moves these, and the script in index.html draws them again on the next page. */
+.trip, .soak { position: fixed; inset: 0; z-index: 20; overflow: clip; pointer-events: none; }
+.trip-desk { position: absolute; inset: 0; background: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 1.6px) 0 0 / 1.4rem 1.4rem, var(--desk); }
+.world { position: absolute; inset: 0; will-change: transform; }
 .trip-sheet { position: absolute; background: var(--sheet); box-shadow: var(--paper), var(--high); }
-.trip-sheet i, .weave-page i { position: absolute; border-radius: 1rem; background: color-mix(in srgb, var(--text) 26%, var(--sheet)); }
+.trip-sheet .words { position: absolute; inset: 0; overflow: hidden; }
+.row { position: absolute; white-space: pre; }
+.row.block { border-radius: 0.3rem; background: color-mix(in srgb, var(--ink) 18%, var(--tint)); }
+.trip-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.trip-line path, .merge-line path { fill: none; stroke: var(--ink); stroke-width: 14; stroke-dasharray: 1; }
 .ribbon { position: absolute; z-index: 1; top: 1.6rem; left: -0.9rem; max-width: 20rem; padding: 0.45rem 1.5rem 0.45rem 1.1rem; overflow: hidden; border-radius: 0.2rem 0 0 0.2rem; background: var(--ink); color: var(--on-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 50%, 100% 100%, 0 100%); font: 600 1.25rem/1.3 var(--display); text-overflow: ellipsis; white-space: nowrap; transform-origin: 0 50%; }
-.trip > .ribbon { max-width: none; }
-.arrives body::before { content: ''; position: fixed; inset: 0; z-index: 20; background: linear-gradient(var(--bar) 0 0) 0 0 / 100% var(--trip-bar) no-repeat, var(--desk); }
-.arrives body::after { content: ''; position: fixed; left: var(--trip-left); top: var(--trip-top); width: var(--trip-width); height: var(--trip-height); z-index: 21; background: var(--sheet); box-shadow: var(--paper), var(--high); }
+.world .ribbon { font-size: 1.9rem; } /* it is read from far away */
+.world .target .ribbon { font-size: 1.25rem; }
+:is(.trip, .soak) > .ribbon { max-width: none; }
 .arrived :is(#bar, .sheet, #editor::before, #editor::after, .folders) { animation: none; }
+.unseen-page { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
 
-/* The lines of a branch slide into the page. web/weave.ts moves them. */
-.weave { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: clip; background: var(--veil); pointer-events: none; }
-.weave-page { position: absolute; inset: 0; width: min(24rem, 44vw); height: min(27rem, 80vh); margin: auto; background: var(--sheet); box-shadow: var(--paper), var(--high); }
-.weave-page i { left: 10%; height: 0.55rem; }
-.weave-page .new { height: 0.75rem; margin-top: -0.1rem; background: var(--ink); }
-.seal { position: absolute; right: -1.6rem; bottom: 1.4rem; width: 5.4rem; height: 5.4rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0.3rem var(--sheet), 0 0 0 0.5rem var(--accent), var(--high); }
-.seal::before { content: ''; position: absolute; inset: 1.35rem; border: solid var(--sheet); border-width: 0 0.6rem 0.6rem 0; width: 1.3rem; height: 2.3rem; margin: -0.3rem 0 0 0.75rem; transform: rotate(42deg); }
+/* The Merge window is the sheet of the branch, lying on the page it goes into. */
+#merge-window { position: fixed; inset: var(--top) auto auto var(--left); width: var(--width); min-height: min(24rem, var(--high)); max-height: var(--high); margin: 0; overflow: visible; border: 0; border-radius: 0; box-shadow: var(--paper), var(--high); transition: none; }
+#merge-window[open] { display: flex; flex-direction: column; }
+#merge-window::backdrop { background: color-mix(in srgb, var(--desk) 35%, transparent); }
+#merge-window > header { position: relative; padding: 1.4rem 1.2rem 0.9rem 0; background: none; color: var(--text); }
+#merge-window > header h2 { display: block; margin-left: -0.9rem; padding: 0.5rem 1.9rem 0.5rem 1.4rem; border-radius: 0.2rem 0 0 0.2rem; background: var(--ink, var(--main)); color: var(--on-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 0.8rem) 50%, 100% 100%, 0 100%); font-size: 1.3rem; }
+#merge-window > header h2::before { display: none; }
+#merge-window > header :focus-visible { outline-color: var(--focus); }
+#merge-window #merge-state { padding: 0 clamp(1rem, 5vw, 3.2rem) 0.9rem; background: none; color: var(--quiet); }
+#merge-window #merge-changes { flex: 1; min-height: 0; overflow-y: auto; padding: 0.6rem clamp(1rem, 5vw, 3.2rem) 1.4rem; }
+#merge-window #merge-clashes { flex: 1; min-height: 0; overflow-y: auto; border: 0; }
+#merge-window .last-part { position: static; grid-template-columns: 1fr auto; align-items: center; margin-top: auto; padding: 0.9rem clamp(1rem, 5vw, 3.2rem); }
+#merge-window #merge { grid-column: 2; padding-inline: 1.8rem; }
+#merge-window #merge-result { grid-column: 1 / -1; }
+.merge-line { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: clip; background: none; pointer-events: none; }
+.merge-line svg { width: 100%; height: 100%; overflow: visible; }
+.merge-line path { stroke-width: 9; }
+
+/* The new lines leave that sheet for their places in the text, where the ink dries. web/soak.ts moves them. */
+.flier { color: var(--ink) !important; will-change: transform; }
+@media (prefers-reduced-motion: no-preference) {
+  .wet { border-radius: var(--round-small); animation: dry 2.4s ease-out; }
+}
+@keyframes dry {
+  from, 14% { color: transparent; }
+  30%, 45% { color: var(--ink); background: color-mix(in srgb, var(--ink) 20%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 20%, transparent); }
+}

@@ -14,18 +14,6 @@
       }
     </script>
     <script>
-      // On the way from one branch to another, the first thing drawn is the sheet that the last page ended with. web/travel.ts does the rest.
-      try {
-        const trip = JSON.parse(sessionStorage.getItem('trip'))
-        if (trip && trip.wide === innerWidth) {
-          const root = document.documentElement
-          for (const [name, size] of Object.entries({ ...trip.at, bar: trip.bar })) root.style.setProperty(`--trip-${name}`, `${size}px`)
-          root.classList.add('arrives')
-          setTimeout(() => root.classList.remove('arrives'), 4000)
-        }
-      } catch {}
-    </script>
-    <script>
       // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
       addEventListener('error', (event) => {
         if (!(event.target instanceof HTMLScriptElement)) return
@@ -38,6 +26,31 @@
     <script type="module" src="/web/main.ts"></script>
   </head>
   <body>
+    <script>
+      // On the way from one branch to another, the first thing drawn is the picture that the last page ended with. web/travel.ts does the rest.
+      try {
+        const trip = JSON.parse(sessionStorage.getItem('trip'))
+        if (trip && trip.wide === innerWidth && trip.high === innerHeight) {
+          const add = (to, tag, look, text = '', at = {}) => {
+            const made = document.createElement(tag)
+            made.className = look
+            made.textContent = text
+            for (const side of ['left', 'top', 'width', 'height']) if (side in at) made.style[side] = `${at[side]}px`
+            return to.appendChild(made)
+          }
+          const stage = add(document.body, 'div', 'trip')
+          stage.setAttribute('aria-hidden', 'true')
+          add(stage, 'div', 'trip-desk')
+          for (const { at, rows, stop, look } of trip.sheets) {
+            const sheet = add(stage, 'div', `trip-sheet ${stop.ink} ${look}`, '', at)
+            const words = add(sheet, 'div', 'words')
+            for (const row of rows) Object.assign(add(words, 'span', row.font ? 'row' : 'row block', row.text, row).style, { font: row.font ?? '', lineHeight: `${row.height}px`, color: row.ink ?? '', background: row.under ?? '', textDecorationLine: row.line ?? '' })
+            add(sheet, 'span', 'ribbon', stop.name)
+          }
+          setTimeout(() => stage.remove(), 6000) // if nobody takes over
+        }
+      } catch {}
+    </script>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <div id="welcome" data-kind="new" hidden>
       <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
@@ -175,6 +188,7 @@
               <summary>Review <span id="review-count"></span></summary>
               <div class="panel">
                 <h2>Review</h2>
+                <div id="review-sum" hidden><span class="faces" aria-hidden="true"></span><p></p></div>
                 <p id="review-note"></p>
                 <div id="review-list"></div>
               </div>
@@ -188,7 +202,6 @@
                   <label for="commit-message">What changed?</label>
                   <input id="commit-message" type="text" required autocomplete="off" />
                   <button class="main">Commit</button>
-                <div id="review-sum" hidden><span class="faces" aria-hidden="true"></span><p></p></div>
                 </form>
                 <p id="commit-result" role="status"></p>
                 <ul id="graph-legend" class="graph-legend" aria-label="Branches in the graph" hidden></ul>
@@ -282,7 +295,7 @@
       </dialog>
       <dialog id="merge-window" class="window" aria-labelledby="merge-title">
         <header>
-          <h2 id="merge-title">Merge</h2>
+          <h2 id="merge-title" tabindex="-1" autofocus>Merge</h2>
           <button id="merge-cancel" type="button">Close</button>
         </header>
         <p id="merge-state" role="status"></p>
