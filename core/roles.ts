@@ -16,11 +16,11 @@ export const canSettle = (role: Role): boolean => role === 'owner' || role === '
 export const canWrite = (role: Role): boolean => canSettle(role) || role === 'editor'
 export const canRead = (role: Role): boolean => canWrite(role) || role === 'viewer'
 
-/** Someone who signed in with Google, or a guest who only gave a name. */
+/** Someone who signed in with Google or a password, or a guest who only gave a name. */
 export interface User {
   id: string
   name: string
-  email: string | null // checked by Google; null for guests
+  email: string | null // checked by Google; null for guests and password accounts
   guest: boolean
   was?: string // the guest they were in this browser before signing in
 }

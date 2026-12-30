@@ -43,6 +43,8 @@
 #join input { width: 100%; }
 #join :is(input, .main) { min-height: 3.1rem; }
 #sign-in { display: grid; gap: 0.75rem; justify-items: start; }
+#password-form { display: grid; gap: 0.4rem; max-width: 30rem; margin-top: 0.6rem; }
+#password-form .buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.4rem; }
 #signed-in { overflow-wrap: anywhere; }
 #signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
 

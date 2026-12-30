@@ -25,8 +25,8 @@ button:disabled { opacity: 0.55; cursor: default; }
 .main:hover { background: var(--main-hover); border-color: var(--main-hover); transform: translate(0.11rem, 0.11rem); box-shadow: 0.11rem 0.11rem 0 var(--accent); }
 .main:active { transform: translate(0.22rem, 0.22rem); box-shadow: 0 0 0 var(--accent); }
 .main:disabled { transform: none; box-shadow: none; }
-input:not([type]), input[type='text'], input[type='email'] { min-height: 2.75rem; padding: 0.4rem 0.75rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--raised); transition: border-color var(--quick); }
-input:not([type]):hover, input[type='text']:hover, input[type='email']:hover { border-color: var(--text); }
+input:not([type]), input[type='text'], input[type='email'], input[type='password'] { min-height: 2.75rem; padding: 0.4rem 0.75rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--raised); transition: border-color var(--quick); }
+input:not([type]):hover, input[type='text']:hover, input[type='email']:hover, input[type='password']:hover { border-color: var(--text); }
 ::placeholder { color: var(--quiet); opacity: 1; }
 kbd { padding: 0.1rem 0.4rem; border: 1px solid var(--line); border-radius: var(--round-small); background: var(--tint); font: 0.85em/1.4 var(--reading); white-space: nowrap; }
 input[type='checkbox'] { accent-color: var(--main); }
