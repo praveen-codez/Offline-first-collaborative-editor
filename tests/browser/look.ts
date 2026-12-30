@@ -121,27 +121,25 @@ try {
   await owner.click('#welcome .theme-picker button:has-text("Auto")')
   await owner.waitForFunction(() => document.documentElement.dataset.theme === 'light')
 
-  // A lamp goes out and on again, and the colours change while it is dark.
+  // A brush paints the page for the dark theme, and an eraser brings the light one back.
   const choose = (name: string) => owner.click(`#welcome .theme-picker button:has-text("${name}")`)
   const errors: string[] = []
   owner.on('pageerror', (error) => errors.push(error.message))
-  await owner.waitForSelector('.lamp', { state: 'detached' })
-  await owner.evaluate(() => {
-    new MutationObserver(() => { const lamp = document.querySelector('.lamp i:last-child'); (window as any).darkness = lamp && Number(getComputedStyle(lamp).opacity) }).observe(document.documentElement, { attributeFilter: ['data-theme'] })
-  })
+  await owner.waitForSelector('.theme-ink', { state: 'detached' })
   for (const [name, want] of [['Dark', 'dark'], ['Light', 'light']] as const) {
     await choose(name)
-    await owner.waitForFunction((want) => document.documentElement.dataset.theme === want, want)
-    check(`${name} comes while the lamp is out`, await owner.evaluate(() => (window as any).darkness > 0.8), true)
-    await owner.waitForSelector('.lamp', { state: 'detached' })
+    await owner.waitForSelector('.theme-ink', { state: 'attached' })
+    check(`${name} is there while the colours still move`, await theme(owner), want)
+    await owner.waitForSelector('.theme-ink', { state: 'detached' })
+    check('and nothing of the movement stays', await owner.evaluate(() => document.getAnimations().filter((one) => (one.effect as KeyframeEffect)?.pseudoElement?.startsWith('::view-transition')).length), 0)
   }
   await choose('Dark')
   await choose('Light')
-  await owner.waitForTimeout(1200) // longer than both movements
-  check('the last of two quick choices counts', `${await theme(owner)} ${await owner.locator('.lamp').count()}`, 'light 0')
+  await owner.waitForTimeout(3000) // longer than both movements
+  check('the last of two quick choices counts', `${await theme(owner)} ${await owner.locator('.theme-ink').count()}`, 'light 0')
   await owner.emulateMedia({ reducedMotion: 'reduce' })
   await choose('Dark')
-  check('without movement it changes at once', `${await theme(owner)} ${await owner.locator('.lamp').count()}`, 'dark 0')
+  check('without movement it changes at once', `${await theme(owner)} ${await owner.locator('.theme-ink').count()}`, 'dark 0')
   await choose('Auto')
   check('and none of it fails', errors.join(), '')
   await owner.emulateMedia({ reducedMotion: 'no-preference' })
