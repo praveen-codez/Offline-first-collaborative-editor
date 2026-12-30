@@ -58,9 +58,11 @@ export interface RoomState {
   access: Access
   guests: boolean
   here: { connection: number; name: string; role: Role }[] // on the same branch
+  elsewhere: { branch: BranchId; name: string }[] // people who have another branch open
   branches: BranchInfo[]
   requests: RequestInfo[] // merge requests, oldest first
   protectedMain: boolean // only the owner and co-owners change main directly
+  ownersBranch: boolean // only the owner and co-owners start branches
   noBranch: boolean // the address names a branch that this document does not have
   people: PersonInfo[] // only for the owner and co-owners
   proposals: { id: string; name: string; size: number; branch: BranchId }[] // only for the owner and co-owners
@@ -81,7 +83,9 @@ export type Ask =
   | { ask: 'update' } // brings in what is new on the branch this one was copied from
   | { ask: 'fetch'; id: BranchId } // the whole text of a branch, to merge it into the open one
   | { ask: 'close'; id: BranchId; closed: boolean }
+  | { ask: 'rename'; id: BranchId; name: string }
   | { ask: 'protect'; on: boolean }
+  | { ask: 'owners-branch'; on: boolean }
   | { ask: 'request'; message: string } // to merge the branch this page has open
   | { ask: 'withdraw'; n: number }
   | { ask: 'decline'; n: number; reason: string }
@@ -91,7 +95,8 @@ export type FromServer =
   | { state: RoomState }
   | { grant: Grant }
   | { branched: BranchId } // it is ready to open
-  | { refused: 'name' | 'many' } // why there is no new or reopened branch
+  | { refused: 'name' | 'many' } // why there is no new, reopened or renamed branch
+  | { text: BranchId } // the message after this one is the whole text of that branch
   | { unmerged: BranchId } // it holds something that the branch it was merged into lacks, so it stays open
   | { updated: boolean } // false: there was nothing new
 
@@ -112,7 +117,8 @@ export function readAsk(data: Uint8Array): Ask | null {
       case 'accept': case 'reject': return isText(id) && typeof size === 'number' ? { ask, id, size } : null
       case 'seen': case 'update': return { ask }
       case 'branch': return isText(name) ? { ask, name } : null
-      case 'protect': return typeof on === 'boolean' ? { ask, on } : null
+      case 'rename': return isText(id) && isText(name) ? { ask, id, name } : null
+      case 'protect': case 'owners-branch': return typeof on === 'boolean' ? { ask, on } : null
       case 'request': return isText(message) ? { ask, message } : null
       case 'withdraw': return typeof n === 'number' ? { ask, n } : null
       case 'decline': return typeof n === 'number' && isText(reason) ? { ask, n, reason } : null
