@@ -1,4 +1,4 @@
-// Roles, what pages may ask the server, grants for co-owners, and spotting changes that add nothing.
+// Proof of ownership, grants for co-owners, and spotting changes that add nothing.
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { addsAnything, hasGrantedPick } from '../core/changes.ts'
@@ -6,34 +6,6 @@ import { createDoc, notesOf, textOf } from '../core/doc.ts'
 import { checkClaim, checkGrant, createKey, createOwnerKey, signClaim, signGrant, type Signer } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { Recorder } from '../core/recorder.ts'
-import { canRead, canSettle, canWrite, packJson, readAsk, roleOf, type Access, type GivenRole, type User } from '../core/roles.ts'
-
-const guest: User = { id: 'g', name: 'Asha', email: null, guest: true }
-const member: User = { id: 'm', name: 'Ravi', email: 'ravi@example.com', guest: false }
-
-test('a given role wins, then the document\'s setting decides', () => {
-  const role = (user: User | null, given: GivenRole | null, access: Access, guests = true, owners = ['o']) => roleOf(user, given, { owners, access, guests })
-  expect(role({ ...member, id: 'o' }, 'blocked', 'invited')).toBe('owner')
-  expect((['edit', 'view', 'ask', 'invited'] as const).map((access) => role(member, null, access))).toEqual(['editor', 'viewer', 'waiting', 'uninvited'])
-  expect(role(member, 'blocked', 'edit')).toBe('blocked')
-  expect(role(guest, 'editor', 'invited', false)).toBe('editor')
-  expect(role(guest, null, 'edit', false)).toBe('guest-refused')
-  expect(role(null, null, 'edit', false)).toBe('guest-refused')
-  expect(role(member, null, 'edit', false)).toBe('editor')
-  expect(role(null, null, 'invited', false, [])).toBe('editor')
-  const can = (['owner', 'coowner', 'editor', 'viewer', 'blocked', 'waiting', 'uninvited', 'guest-refused'] as const).map((r) => [canRead(r), canWrite(r), canSettle(r)].map(Number).join(''))
-  expect(can).toEqual(['111', '111', '110', '100', '000', '000', '000', '000'])
-})
-
-test('only well-formed requests are read', () => {
-  const read = (value: unknown) => readAsk(new TextEncoder().encode(JSON.stringify(value)))
-  expect(readAsk(packJson({ ask: 'role', id: 'x', role: null }))).toEqual({ ask: 'role', id: 'x', role: null })
-  expect(read({ ask: 'invite', email: ' Ravi@Example.com ', role: 'viewer' })).toEqual({ ask: 'invite', email: 'ravi@example.com', role: 'viewer' })
-  for (const bad of [null, 5, {}, { ask: 'role', id: 'x', role: 'owner' }, { ask: 'role', id: 'x' }, { ask: 'invite', email: 'x', role: 'viewer' }, { ask: 'access', access: 'all', guests: true }, { ask: 'claim', pub: 1 }]) {
-    expect(read(bad)).toBeNull()
-  }
-  expect(readAsk(new Uint8Array([1, 2]))).toBeNull()
-})
 
 test('an account proves it holds the owner key, for itself and this room only', async () => {
   const [owner, room, other] = [await createOwnerKey(), await createKey(), await createOwnerKey()]

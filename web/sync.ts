@@ -2,7 +2,7 @@
 import * as Y from 'yjs'
 import { MessageType, pack, unpack, type Message } from '../core/protocol.ts'
 import { isTidying, type Recorder } from '../core/recorder.ts'
-import { packJson, type Ask, type FromServer } from '../core/roles.ts'
+import { packJson, type Ask, type FromServer } from '../core/room-messages.ts'
 import type { PresenceClient } from './presence.ts'
 
 /** `held`: connected, but this person may not read the document. */

@@ -73,7 +73,8 @@ core/        pure logic, shared by the app, demo and tests
   policy.ts    OwnerPolicy: who may close a clash
   owner.ts     owner key, picks, claims and grants: signing and checking
   protocol.ts  message types, pack, unpack
-  roles.ts     who may do what, and the messages about it
+  roles.ts     the table of roles and rights, and how a person gets a role
+  room-messages.ts  what a page and a room say to each other, and reading requests safely
   changes.ts   looks inside a change: does it add anything, does it hold a co-owner's pick
   proposal.ts  what someone's refused change would do
   presence.ts  where a person is and what they have typed but not sent

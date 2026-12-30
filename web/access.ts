@@ -3,7 +3,8 @@
 import { MAIN, type BranchId, type BranchInfo } from '../core/branches.ts'
 import type { Grant } from '../core/doc.ts'
 import { createKey, signClaim, type KeyPair, type Signer } from '../core/owner.ts'
-import { canRead, canSettle, canWrite, type Ask, type FromServer, type Review, type Role, type RoomState } from '../core/roles.ts'
+import type { Ask, FromServer, Review, RoomState } from '../core/room-messages.ts'
+import { may, type Role } from '../core/roles.ts'
 import { deviceKey, localStore, type KeptOwner } from './store.ts'
 
 interface Kept {
@@ -77,18 +78,18 @@ export class Access {
   }
   get mayBranch(): boolean {
     const { role, ownersBranch } = this.kept
-    return !this.missing && !!role && canWrite(role) && (!ownersBranch || canSettle(role))
+    return !this.missing && !!role && may(role, 'write') && (!ownersBranch || may(role, 'settle'))
   }
   get mayRead(): boolean {
     if (this.missing) return false
-    return !this.kept.role || canRead(this.kept.role)
+    return !this.kept.role || may(this.kept.role, 'read')
   }
   /** Changes that the owner has yet to accept, or has rejected, must be dealt with before typing more. */
   get mayWrite(): boolean {
     const { review, role } = this.kept
     if (this.missing || this.isClosed || this.mustBranch) return false
     if (review && review !== 'accepted') return false
-    return role ? canWrite(role) : !!this.options.ownerKey || this.options.opened
+    return role ? may(role, 'write') : !!this.options.ownerKey || this.options.opened
   }
 
   receive(message: FromServer): void {
@@ -100,7 +101,7 @@ export class Access {
     if (!('state' in message)) return
     const { state } = message
     this.state = state
-    this.keep({ protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(canRead(state.you.role) && { branches: state.branches }) })
+    this.keep({ protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(may(state.you.role, 'read') && { branches: state.branches }) })
     void this.prepareToSettle(state).catch(console.error)
     this.options.onChange()
   }
@@ -115,7 +116,7 @@ export class Access {
       return
     }
     const { grant } = this.kept
-    if (!canSettle(you.role)) {
+    if (!may(you.role, 'settle')) {
       this.signer = null
       if (grant) this.keep({ grant: null })
     } else if (!grant || grant.room !== roomKey || grant.user !== you.id) ask({ ask: 'key', pub: (await this.deviceKey()).pub })
@@ -123,7 +124,7 @@ export class Access {
 
   private async useGrant(grant: Grant): Promise<void> {
     const key = await this.deviceKey()
-    if (this.options.ownerKey || !this.kept.role || !canSettle(this.kept.role)) return // not needed, or no longer allowed
+    if (this.options.ownerKey || !this.kept.role || !may(this.kept.role, 'settle')) return // not needed, or no longer allowed
     this.signer = { ...key, docId: this.options.docId, grant }
   }
 

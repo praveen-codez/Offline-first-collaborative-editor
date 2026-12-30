@@ -1,6 +1,7 @@
 // The "People" window: who owns the document, who may do what, and invitations. The server checks every request
 // again, so hiding a control here is only for clarity.
-import { canSettle, USERNAME, type Access as Rule, type Ask, type GivenRole, type PersonInfo, type Role } from '../core/roles.ts'
+import type { Ask, PersonInfo } from '../core/room-messages.ts'
+import { may, USERNAME, type GivenRole, type LinkAccess as Rule, type Role } from '../core/roles.ts'
 import type { Access } from './access.ts'
 import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
 
@@ -74,8 +75,8 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     showHere([...new Set(state.here.map(({ name }) => name))])
     const here = new Map(state.here.map((person) => [person.name, person] as const))
     const list = element('everyone')
-    const everyone = canSettle(you.role) ? state.people : []
-    show('everyone-part', canSettle(you.role))
+    const everyone = may(you.role, 'settle') ? state.people : []
+    show('everyone-part', may(you.role, 'settle'))
     if (list.contains(document.activeElement) && document.activeElement instanceof HTMLSelectElement) return
     const order = (person: PersonInfo) => [person.role !== 'waiting', person.role !== 'owner', !person.given, person.name].join()
     list.replaceChildren(...[...everyone].sort((x, y) => (order(x) < order(y) ? -1 : 1)).map((person, turn) => {

@@ -6,7 +6,8 @@ import { createDoc, metaOf, notesOf, textOf } from '../core/doc.ts'
 import { announceOwner, ownerName } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import { NOTE, Recorder } from '../core/recorder.ts'
-import { canRead, canSettle, canWrite, type Ask } from '../core/roles.ts'
+import type { Ask } from '../core/room-messages.ts'
+import { may } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
 import { BranchTexts } from './branch-text.ts'
@@ -205,7 +206,7 @@ async function start(author: string): Promise<void> {
   let listed: boolean | null = null
   let listedAs = ''
   const list = () => {
-    const now = access.state ? canRead(access.state.you.role) && !access.state.noBranch : readable
+    const now = access.state ? may(access.state.you.role, 'read') && !access.state.noBranch : readable
     if (now === listed) return
     listed = now
     if (now) recent.opened(place, (listedAs = titleOf(shownText())), wordsAfterTitle(shownText()))
@@ -228,7 +229,7 @@ async function start(author: string): Promise<void> {
     }
     if (access.state) {
       presence.names = new Map(access.state.here.map(({ connection, name }) => [connection, name]))
-      sync.setHeld(!canRead(access.state.you.role) || access.state.noBranch)
+      sync.setHeld(!may(access.state.you.role, 'read') || access.state.noBranch)
       void renewSession(access.state.you.id)
     }
     // Text already on this device stays readable, but an empty page would look like an empty document.
@@ -367,11 +368,11 @@ function offerBackup(owner: KeptOwner): void {
 async function describeOwner(doc: Y.Doc, docId: string, access: Access, hasKey: boolean, loaded: boolean): Promise<void> {
   const name = access.ownerName ?? (await ownerName(doc, docId))
   const { role } = access
-  const settles = hasKey || (!!role && canSettle(role))
+  const settles = hasKey || (!!role && may(role, 'settle'))
   const hasAccount = session.account.user?.guest === false
   // Whoever decides sees a page with more on it than whoever writes.
   element('app').classList.toggle('decides', settles)
-  setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && canWrite(role) ? 'Editor' : '')
+  setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && may(role, 'write') ? 'Editor' : '')
   show('owner', settles)
   show('guest', !settles)
   show('backup-part', hasKey && !hasAccount)

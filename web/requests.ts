@@ -2,7 +2,8 @@
 // the list of past ones. The server checks every request again.
 import { branchName, MAIN, type BranchId } from '../core/branches.ts'
 import { LONGEST_REQUEST, type RequestInfo } from '../core/requests.ts'
-import { canSettle, type Ask } from '../core/roles.ts'
+import type { Ask } from '../core/room-messages.ts'
+import { may } from '../core/roles.ts'
 import type { Access } from './access.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 
@@ -69,7 +70,7 @@ export function requestsPanel({ here, access, ask, review }: RequestsOptions): {
     const { state, role } = access
     const requests = state?.requests ?? []
     const online = !!state && access.online
-    const settles = !!role && canSettle(role)
+    const settles = !!role && may(role, 'settle')
     const mayMerge = online && access.mayWrite && !!access.signer
     const wanted = new Map<string, () => HTMLElement>()
     for (const request of requests) {

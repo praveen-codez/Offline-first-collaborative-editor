@@ -1,6 +1,6 @@
 // Gets the text of another branch from the server, for merging it and for looking into it without going there.
 import type { BranchId } from '../core/branches.ts'
-import type { Ask } from '../core/roles.ts'
+import type { Ask } from '../core/room-messages.ts'
 
 const LIMIT = 15_000 // ms to wait
 type Source = Uint8Array | null

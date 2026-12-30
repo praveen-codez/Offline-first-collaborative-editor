@@ -1,6 +1,7 @@
 // One document's people and rules, kept in its room's database. It answers "what may this person do?".
 import { checkClaim, createKey, exportPrivate, importPrivate, signGrant, type KeyPair } from '../core/owner.ts'
-import { canWrite, roleOf, type Access, type Ask, type GivenRole, type PersonInfo, type Review, type Role, type User } from '../core/roles.ts'
+import type { Ask, PersonInfo, Review } from '../core/room-messages.ts'
+import { may, roleOf, type GivenRole, type LinkAccess, type Role, type User } from '../core/roles.ts'
 import { MAIN, type BranchId } from '../core/branches.ts'
 import type { Grant } from '../core/doc.ts'
 
@@ -23,7 +24,7 @@ interface Settings {
   owners: string[]
   ownerKey: string | null
   roomSig: string | null // the owner key's permission for this room to vouch for co-owners
-  access: Access
+  access: LinkAccess
   guests: boolean
   protectedMain: boolean
   ownersBranch: boolean
@@ -86,7 +87,7 @@ export class DocumentAccess {
       for (const table of ['proposals', 'branch_reviews']) this.sql.exec(`UPDATE OR IGNORE ${table} SET person = ? WHERE person = ?`, user.id, guest.id)
       this.forget(guest.id)
     }
-    next.trusted ||= canWrite(roleOf(user, next.role, this.settings))
+    next.trusted ||= may(roleOf(user, next.role, this.settings), 'write')
     if (!known || JSON.stringify(known) !== JSON.stringify(next)) this.save(next)
   }
 
@@ -94,7 +95,7 @@ export class DocumentAccess {
   trustWriters(users: Iterable<User>): void {
     for (const user of users) {
       const person = this.people.get(user.id)
-      if (person && !person.trusted && canWrite(this.roleOf(user))) this.save({ ...person, trusted: true })
+      if (person && !person.trusted && may(this.roleOf(user), 'write')) this.save({ ...person, trusted: true })
     }
   }
 

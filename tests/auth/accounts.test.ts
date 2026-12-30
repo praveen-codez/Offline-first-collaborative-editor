@@ -1,0 +1,297 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { AccountStore, type Browser } from '../../server/auth/accounts.ts'
+import { memorySql } from './sql.ts'
+
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+const horse = 'correct horse battery'
+const asha: { username: string; password: string; email: string | null } = { username: 'Asha', password: horse, email: null }
+
+let now: number
+let ended: string[]
+let sql: ReturnType<typeof memorySql>
+let store: AccountStore
+beforeEach(() => {
+  now = 1_000_000_000
+  ended = []
+  sql = memorySql()
+  store = new AccountStore(sql, (session, documents) => void ended.push(`${session}:${documents.join()}`), () => now, { log2N: 10, r: 8, p: 1 }) // cheap, as these tests are about the rules
+})
+
+const from = (network: string, token: string | null = null): Browser => ({ network, device: 'Edge on Windows', token })
+const home = from('home')
+const got = <T extends object>(result: T | string): T => {
+  if (typeof result === 'string') throw new Error(`refused: ${result}`)
+  return result
+}
+const signUp = async (fields: Partial<typeof asha> = {}, browser = home) => got(await store.signUp({ ...asha, ...fields }, browser))
+const userOf = (token: string) => store.who(token)?.user
+const infoOf = (token: string) => store.infoOf(token)!
+const googleAs = (sub: string, email: string, browser = home) => store.google({ sub, name: 'Asha K', email }, browser)
+
+describe('guests and sessions', () => {
+  it('a guest is known by a token, and only a hash of it is stored', () => {
+    const { token } = got(store.addGuest('Asha', home))
+    expect(userOf(token)).toMatchObject({ name: 'Asha', guest: true, email: null })
+    expect(JSON.stringify(sql.exec('SELECT * FROM sessions').toArray())).not.toContain(token)
+    expect(store.who('made up')).toBe(null)
+  })
+  it('a session lasts 180 days after it was last used', () => {
+    const { token } = got(store.addGuest('Asha', home))
+    now += 170 * DAY
+    expect(userOf(token)).toBeTruthy()
+    now += 170 * DAY
+    expect(userOf(token)).toBeTruthy()
+    now += 181 * DAY
+    expect(store.who(token)).toBe(null)
+  })
+  it('one network can make sixty people in an hour, guests and accounts together', async () => {
+    for (let i = 0; i < 59; i++) got(store.addGuest('Someone', home))
+    await signUp()
+    expect(store.addGuest('One more', home)).toBe('many')
+    expect(await store.signUp({ ...asha, username: 'ravi' }, home)).toBe('many')
+    expect(store.addGuest('Neighbour', from('elsewhere'))).not.toBe('many')
+  })
+  it('the clean-up removes guests without a session, and never an account', async () => {
+    got(store.addGuest('Passer-by', home))
+    const { token } = await signUp()
+    got(googleAs('g1', 'ravi@example.com'))
+    store.signOut(token)
+    now += 200 * DAY
+    store.clean()
+    expect(sql.exec('SELECT name FROM people ORDER BY name').toArray().map(({ name }) => name)).toEqual(['Asha', 'Asha K'])
+    expect(sql.exec('SELECT * FROM sessions').toArray()).toEqual([])
+  })
+})
+
+describe('a password account', () => {
+  it('signs up, out and in again', async () => {
+    const { token, codes } = await signUp({ email: ' Asha@Example.com ' })
+    expect(codes).toHaveLength(8)
+    const user = userOf(token)!
+    expect(user).toMatchObject({ name: 'Asha', username: 'asha', guest: false, email: null }) // the address is not proven, so others never get it
+    expect(infoOf(token)).toMatchObject({ username: 'asha', email: 'asha@example.com', google: null, password: true, codes: 8 })
+    store.signOut(token)
+    expect(store.who(token)).toBe(null)
+    for (const login of ['ASHA', 'asha@example.com']) expect(userOf(got(await store.signIn(login, horse, home)).token)?.id).toBe(user.id)
+  })
+  it('refuses names and addresses that are bad or taken', async () => {
+    await signUp({ email: 'asha@example.com' })
+    const attempt = (username: string, email: string | null = null, password = horse) => store.signUp({ username, password, email }, home)
+    expect(await attempt('ASHA')).toBe('taken')
+    expect(await attempt('a b')).toBe('username')
+    expect(await attempt('ravi', 'not an address')).toBe('email')
+    expect(await attempt('ravi', 'ASHA@example.com')).toBe('email-taken')
+    expect(await attempt('ravi', null, 'short')).toBe('short')
+    expect(await attempt('ravindran', 'ravi.k@example.com', 'ravi.k@example.com')).toBe('personal')
+  })
+  it('two people who want the same name at the same moment do not both get it', async () => {
+    const results = await Promise.all([store.signUp(asha, home), store.signUp(asha, home)])
+    expect(results.filter((result) => result === 'taken')).toHaveLength(1)
+  })
+  it('remembers which guest signed in, and ends that guest\'s session', async () => {
+    const guest = got(store.addGuest('Visitor', home))
+    const { id } = userOf(guest.token)!
+    const { token } = await signUp({}, from('home', guest.token))
+    expect(userOf(token)?.was).toBe(id)
+    expect(store.who(guest.token)).toBe(null)
+  })
+})
+
+describe('guessing', () => {
+  it('answers the same for a wrong password and an unknown name, and locks both', async () => {
+    await signUp()
+    for (const login of ['asha', 'nobody']) {
+      for (let i = 0; i < 5; i++) expect(await store.signIn(login, 'wrong horse battery', from('thief'))).toBe('wrong')
+      expect(await store.signIn(login, horse, from('thief'))).toBe('locked')
+    }
+    expect(await store.signIn('asha', horse, home)).toMatchObject({}) // elsewhere they still get in
+    now += 15 * MINUTE
+    expect(await store.signIn('asha', horse, from('thief'))).toMatchObject({})
+  })
+  it('counts guesses made at the same moment', async () => {
+    await signUp()
+    const results = await Promise.all(Array.from({ length: 12 }, () => store.signIn('asha', 'wrong horse battery', from('thief'))))
+    expect(results.filter((result) => result === 'wrong')).toHaveLength(5)
+  })
+  it('stops one network that tries a different name each time', async () => {
+    const results = await Promise.all(Array.from({ length: 32 }, (_, i) => store.signIn(`person${i}`, horse, from('thief'))))
+    expect(results.filter((result) => result === 'locked')).toHaveLength(2)
+  })
+  it('does not count the right password against the people of one Wi-Fi', async () => {
+    await signUp()
+    for (let i = 0; i < 31; i++) got(await store.signIn('asha', horse, home))
+  })
+  it('one name with both ways to write it has one count', async () => {
+    await signUp({ email: 'asha@example.com' })
+    for (let i = 0; i < 5; i++) await store.signIn(i % 2 ? 'asha' : 'asha@example.com', 'wrong horse battery', from('thief'))
+    expect(await store.signIn('asha', horse, from('thief'))).toBe('locked')
+  })
+})
+
+describe('recovery codes', () => {
+  it('replace a forgotten password once each, and sign everyone out', async () => {
+    const { token, codes } = await signUp()
+    store.visited(store.who(token)!.session, 'doc1')
+    expect(await store.recover('asha', codes[0]!.toLowerCase(), 'a new battery horse', home)).toBe('done')
+    expect(store.who(token)).toBe(null)
+    expect(ended).toHaveLength(1)
+    expect(await store.signIn('asha', horse, home)).toBe('wrong')
+    const again = got(await store.signIn('asha', 'a new battery horse', home))
+    expect(infoOf(again.token).codes).toBe(7)
+    expect(await store.recover('asha', codes[0]!, horse, home)).toBe('wrong')
+  })
+  it('a password that is refused does not use up the code', async () => {
+    const { codes } = await signUp()
+    expect(await store.recover('asha', codes[0]!, 'short', home)).toBe('short')
+    expect(await store.recover('asha', codes[0]!, 'a new battery horse', home)).toBe('done')
+  })
+  it('used twice at the same moment, one of them works', async () => {
+    const { codes } = await signUp()
+    const results = await Promise.all(['the first new battery', 'the second new battery'].map((password) => store.recover('asha', codes[0]!, password, home)))
+    expect(results.sort()).toEqual(['done', 'wrong'])
+  })
+  it('belong to one account, are limited, and say nothing about names', async () => {
+    const { codes } = await signUp()
+    await signUp({ username: 'ravi' })
+    for (const login of ['ravi', 'nobody']) {
+      for (let i = 0; i < 5; i++) expect(await store.recover(login, codes[0]!, 'a new battery horse', from('thief'))).toBe('wrong')
+      expect(await store.recover(login, codes[0]!, 'a new battery horse', from('thief'))).toBe('locked')
+    }
+  })
+  it('new ones replace the old ones', async () => {
+    const { token, codes } = await signUp()
+    const fresh = got(await store.renewCodes(token, horse, home))
+    expect(await store.recover('asha', codes[0]!, 'a new battery horse', home)).toBe('wrong')
+    expect(await store.recover('asha', fresh.codes[0]!, 'a new battery horse', home)).toBe('done')
+  })
+})
+
+describe('changing an account', () => {
+  it('needs the current password, even right after signing in', async () => {
+    const { token } = await signUp()
+    expect(await store.setPassword(token, { password: 'a new battery horse' }, null, home)).toBe('proof')
+    expect(await store.setPassword(token, { password: 'a new battery horse' }, 'wrong horse battery', home)).toBe('wrong')
+    expect(await store.setEmail(token, 'asha@example.com', null, home)).toBe('proof')
+    expect(await store.renewCodes(token, null, home)).toBe('proof')
+  })
+  it('a stolen session cannot be used to guess the password', async () => {
+    const { token } = await signUp()
+    for (let i = 0; i < 5; i++) expect(await store.renewCodes(token, 'wrong horse battery', home)).toBe('wrong')
+    expect(await store.renewCodes(token, horse, home)).toBe('locked')
+  })
+  it('a new password ends every other session, and keeps this one', async () => {
+    const { token } = await signUp()
+    const other = got(await store.signIn('asha', horse, from('phone')))
+    const otherSession = store.who(other.token)!.session
+    store.visited(otherSession, 'doc1')
+    store.visited(otherSession, 'doc2')
+    expect(await store.setPassword(token, { password: 'a new battery horse' }, horse, home)).toBe('done')
+    expect(userOf(token)).toBeTruthy()
+    expect(store.who(other.token)).toBe(null)
+    expect(ended).toEqual([`${otherSession}:doc1,doc2`])
+  })
+  it('changes the name and the email address', async () => {
+    const { token } = await signUp()
+    expect(store.rename(token, 'Asha Kumar')?.name).toBe('Asha Kumar')
+    expect(await store.setEmail(token, 'Asha@example.com', horse, home)).toBe('done')
+    expect(infoOf(token).email).toBe('asha@example.com')
+    expect(await store.setEmail(token, null, horse, home)).toBe('done')
+    expect(infoOf(token).email).toBe(null)
+  })
+  it('a guest and a stranger have no account to change', async () => {
+    const { token } = got(store.addGuest('Visitor', home))
+    for (const who of [token, 'made up']) {
+      expect(store.infoOf(who)).toBe(null)
+      expect(await store.setPassword(who, { username: 'visitor', password: horse }, null, home)).toBe('signed-out')
+    }
+  })
+})
+
+describe('devices', () => {
+  it('lists the sessions, and ends one or all others', async () => {
+    const { token } = await signUp()
+    now += MINUTE
+    const phone = got(await store.signIn('asha', horse, { ...from('phone'), device: 'Safari on iPhone' }))
+    now += MINUTE
+    got(await store.signIn('asha', horse, home))
+    expect(infoOf(token).sessions.map(({ device, current }) => [device, current])).toEqual([['Edge on Windows', false], ['Safari on iPhone', false], ['Edge on Windows', true]])
+    store.endSession(token, store.who(phone.token)!.session)
+    expect(store.who(phone.token)).toBe(null)
+    store.endOthers(token)
+    expect(infoOf(token).sessions).toHaveLength(1)
+    expect(userOf(token)).toBeTruthy()
+  })
+  it('nobody can end a session of someone else', async () => {
+    const [one, two] = [await signUp(), await signUp({ username: 'ravi' })]
+    store.endSession(one.token, store.who(two.token)!.session)
+    expect(userOf(two.token)).toBeTruthy()
+  })
+})
+
+describe('Google', () => {
+  it('knows the same person again, whatever their address is now', () => {
+    const one = got(googleAs('g1', 'asha@example.com'))
+    expect(userOf(tokenOf(one))).toMatchObject({ name: 'Asha K', email: 'asha@example.com', guest: false })
+    const two = got(googleAs('g1', 'new@example.com'))
+    expect(userOf(tokenOf(two))?.id).toBe(userOf(tokenOf(one))?.id)
+    expect(userOf(tokenOf(two))?.email).toBe('new@example.com')
+  })
+  it('never joins an account only because the address is the same', async () => {
+    await signUp({ email: 'asha@example.com' }) // maybe not by the person who has that address
+    const result = got(googleAs('g1', 'asha@example.com'))
+    if (!('join' in result)) throw new Error('it signed in')
+    expect(store.joinInfo(result.join)).toEqual({ username: 'asha', email: 'asha@example.com' })
+    expect(await store.join(result.join, 'wrong horse battery', home)).toBe('wrong')
+    const { token } = got(await store.join(result.join, horse, home))
+    expect(infoOf(token)).toMatchObject({ username: 'asha', google: 'asha@example.com' })
+    expect(store.joinInfo(result.join)).toBe(null)
+  })
+  it('"Not mine" makes another account, and takes the address from the first', async () => {
+    const first = await signUp({ email: 'asha@example.com' })
+    const result = got(googleAs('g1', 'asha@example.com'))
+    if (!('join' in result)) throw new Error('it signed in')
+    const { token } = got(store.keepApart(result.join, home))
+    expect(userOf(token)?.id).not.toBe(userOf(first.token)?.id)
+    expect(infoOf(first.token).email).toBe(null)
+    expect(await store.signIn('asha@example.com', horse, home)).toBe('wrong')
+    expect(store.keepApart(result.join, home)).toBe('signed-out')
+  })
+  it('gives ten minutes to decide', async () => {
+    await signUp({ email: 'asha@example.com' })
+    const result = got(googleAs('g1', 'asha@example.com')) as { join: string }
+    now += 10 * MINUTE
+    expect(store.joinInfo(result.join)).toBe(null)
+  })
+  it('counts as proof for ten minutes, so a first password can be added', async () => {
+    const token = tokenOf(got(googleAs('g1', 'asha@example.com')))
+    expect(await store.setPassword(token, { password: horse }, null, home)).toBe('username')
+    const { codes } = got(await store.setPassword(token, { username: 'asha', password: horse }, null, home)) as { codes: string[] }
+    expect(codes).toHaveLength(8)
+    expect(userOf(got(await store.signIn('asha@example.com', horse, home)).token)?.email).toBe('asha@example.com')
+    now += 10 * MINUTE
+    expect(await store.setPassword(token, { password: 'a new battery horse' }, null, home)).toBe('proof')
+  })
+  it('can be added to a password account and taken away again, but never the last way in', async () => {
+    const { token } = await signUp()
+    expect(await store.proves(token, null, home)).toBe('proof')
+    expect(await store.proves(token, horse, home)).toBe('done')
+    expect(store.linkGoogle(token, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('done')
+    expect(userOf(token)?.email).toBe('asha@example.com')
+    expect(await store.unlinkGoogle(token, horse, home)).toBe('done')
+    expect(infoOf(token).google).toBe(null)
+    const only = tokenOf(got(googleAs('g2', 'ravi@example.com')))
+    expect(await store.unlinkGoogle(only, null, home)).toBe('last-way')
+  })
+  it('one Google account signs in to one account', async () => {
+    got(googleAs('g1', 'asha@example.com'))
+    const { token } = await signUp()
+    expect(store.linkGoogle(token, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('google-taken')
+    expect(await store.signUp({ username: 'ravi', password: horse, email: 'asha@example.com' }, home)).toBe('email-taken')
+  })
+})
+
+const tokenOf = (result: { token: string } | { join: string }): string => {
+  if ('join' in result) throw new Error('asked to join')
+  return result.token
+}

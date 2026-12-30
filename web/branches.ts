@@ -4,7 +4,7 @@
 import * as Y from 'yjs'
 import { branchName, cleanBranchName, MAIN, MAIN_NAME, MOST_OPEN, placeOf, type BranchId, type BranchInfo } from '../core/branches.ts'
 import { createDoc, notesOf, textOf } from '../core/doc.ts'
-import type { Ask, FromServer } from '../core/roles.ts'
+import type { Ask, FromServer } from '../core/room-messages.ts'
 import { titleOf, wordsAfterTitle } from '../core/title.ts'
 import type { Access } from './access.ts'
 import { drawMap, inMapOrder } from './branch-map.ts'
