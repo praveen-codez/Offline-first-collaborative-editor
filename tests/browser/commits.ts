@@ -24,7 +24,7 @@ async function commit(page: Page, message: string): Promise<void> {
 /** Newest first. */
 const listOn = async (page: Page) => (await page.locator('#commit-list .message').allInnerTexts()).join(' | ')
 const hasList = (page: Page, list: string) =>
-  page.waitForFunction((t) => [...document.querySelectorAll('#commit-list .message')].map((m) => m.textContent).join(' | ') === t, list)
+  page.waitForFunction((t) => [...document.querySelectorAll<HTMLElement>('#commit-list .message')].map((m) => m.innerText).join(' | ') === t, list)
 const comparison = async (page: Page) => (await page.locator('#compare-text').innerText()).trim()
 const press = (page: Page, message: string, button: string) => page.locator('#commit-list li', { has: page.getByText(message, { exact: true }) }).getByText(button).click()
 
