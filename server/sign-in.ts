@@ -1,13 +1,12 @@
 // Cookies, guests, passwords, and signing in with Google (OpenID Connect, authorization code flow with PKCE).
 // https://developers.google.com/identity/openid-connect/openid-connect
 import { readPlace } from '../core/branches.ts'
-import type { User } from '../core/roles.ts'
+import { USERNAME, type User } from '../core/roles.ts'
 import { randomToken, SESSION_DAYS, sha256, toBase64Url } from './accounts.ts'
 import type { Env } from './worker.ts'
 
 const MAX_NAME = 40
 const FLOW_SECONDS = 600
-const USERNAME = /^[a-z0-9_.-]{3,30}$/
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 200
 // The ones guessed first. Only those long enough to be allowed at all.

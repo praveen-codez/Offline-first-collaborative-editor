@@ -10,7 +10,7 @@ const INVITE = 'invite:'
 export interface Person {
   id: string // or "invite:<email>" until that person opens the document
   name: string
-  email: string | null
+  email: string | null // or the username of a password account
   guest: boolean
   role: GivenRole | null // given by the owner
   trusted: boolean // was able to edit at some time, so changes made since are worth showing to the owner
@@ -62,14 +62,15 @@ export class DocumentAccess {
     return owners.find(({ guest }) => !guest) ?? owners[0]
   }
 
-  /** Remembers someone who opened the document, and gives them what was promised to their email address. */
+  /** Remembers someone who opened the document, and gives them what was promised to their email address or username. */
   arrive(user: User): void {
     const known = this.people.get(user.id)
     if (!known && this.people.size >= MOST_PEOPLE) return
-    const person: Person = known ?? { id: user.id, name: user.name, email: user.email, guest: user.guest, role: null, trusted: false, review: null }
-    const invite = user.email ? this.people.get(INVITE + user.email) : undefined
+    const handle = user.email ?? user.username ?? null
+    const person: Person = known ?? { id: user.id, name: user.name, email: handle, guest: user.guest, role: null, trusted: false, review: null }
+    const invite = handle ? this.people.get(INVITE + handle) : undefined
     const guest = user.was ? this.people.get(user.was) : undefined
-    const next = { ...person, name: user.name, email: user.email }
+    const next = { ...person, name: user.name, email: handle }
     if (invite) {
       next.role = invite.role
       this.forget(invite.id)

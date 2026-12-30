@@ -1,6 +1,6 @@
 // The "People" window: who owns the document, who may do what, and invitations. The server checks every request
 // again, so hiding a control here is only for clarity.
-import { canSettle, type Access as Rule, type Ask, type GivenRole, type PersonInfo, type Role } from '../core/roles.ts'
+import { canSettle, USERNAME, type Access as Rule, type Ask, type GivenRole, type PersonInfo, type Role } from '../core/roles.ts'
 import type { Access } from './access.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 
@@ -22,7 +22,7 @@ const YOURS: Partial<Record<Role, string>> = {
   viewer: 'You can read this document, but not change it.',
 }
 
-export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () => boolean): { update: () => void } {
+export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () => boolean): { update: () => void; noAccount: (name: string) => void } {
   const dialog = element<HTMLDialogElement>('people-window')
   const rule = element<HTMLSelectElement>('access-rule')
   const guests = element<HTMLInputElement>('access-guests')
@@ -41,9 +41,10 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
   protect.addEventListener('change', () => ask({ ask: 'protect', on: protect.checked }))
   element('invite').addEventListener('submit', (event) => {
     event.preventDefault()
-    const address = email.value.trim()
+    const address = email.value.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+$/.test(address) && !USERNAME.test(address)) return setText('invite-result', 'Type a username or an email address.')
     ask({ ask: 'invite', email: address, role: inviteRole.value as GivenRole })
-    setText('invite-result', `${address} can use this document's link after signing in with Google. Nothing is emailed, so send them the link.`)
+    setText('invite-result', `${address} can use this document's link after signing in${address.includes('@') ? ' with Google' : ''}. Nothing is sent to them, so send them the link.`)
     email.value = ''
   })
 
@@ -66,7 +67,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     protect.checked = state.protectedMain
     show('guests-row', google())
     setText('rules-note', noteFor(state.access, state.guests))
-    show('invite', isOwner && google())
+    show('invite', isOwner)
 
     const here = new Map(state.here.map((person) => [person.name, person] as const))
     const list = element('everyone')
@@ -110,7 +111,8 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     item.append(select)
     return item
   }
-  return { update }
+  const noAccount = (name: string) => setText('invite-result', `Nobody has the username ${name}. Ask them to create an account first.`)
+  return { update, noAccount }
 }
 
 function noteFor(rule: Rule, guests: boolean): string {
