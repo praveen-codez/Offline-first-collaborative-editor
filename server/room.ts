@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 import { MAIN, type BranchId } from '../core/branches.ts'
-import { addsAnything, hasGrantedPick } from '../core/changes.ts'
+import { addsAnything, holdsPick } from '../core/changes.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { packJson, readAsk, type Ask, type FromServer, type RoomState } from '../core/room-messages.ts'
@@ -131,7 +131,7 @@ export class Room extends DurableObject<Env> {
   private stateFor(socket: WebSocket, leaving?: WebSocket): RoomState {
     const { user, branch } = connectionOf(socket)
     const role = this.access.roleOf(user)
-    const { access, guests, roomSig, protectedMain, ownersBranch } = this.access.rules.settings
+    const { access, guests, roomSig, keyRetired, protectedMain, ownersBranch } = this.access.rules.settings
     const boss = this.access.owner()
     const others = may(role, 'read') ? this.sockets.filter((other) => other !== leaving) : []
     const here = others.filter((other) => connectionOf(other).branch === branch)
@@ -152,6 +152,7 @@ export class Room extends DurableObject<Env> {
       proposals: may(role, 'settle') ? this.access.waiting() : [],
       roomKey: this.access.rules.roomPub,
       signed: !!roomSig,
+      keyRetired,
     }
   }
   private nameOf(socket: WebSocket): string {
@@ -194,6 +195,9 @@ export class Room extends DurableObject<Env> {
       case 'role':
         if (!may(role, 'manage')) return
         access.give(ask.id, ask.role)
+        break
+      case 'transfer':
+        if (!may(role, 'manage') || !access.transfer(ask.id)) return
         break
       case 'invite':
         if (!may(role, 'manage')) return
@@ -380,7 +384,7 @@ export class Room extends DurableObject<Env> {
       return
     }
     const { user, branch } = connectionOf(socket)
-    const allowed = this.mayEdit(user, branch) && (may(this.access.roleOf(user), 'settle') || !hasGrantedPick(change))
+    const allowed = this.mayEdit(user, branch) && (may(this.access.roleOf(user), 'settle') || !holdsPick(change, this.access.rules.settings.keyRetired))
     if ((type === MessageType.missing || !allowed) && !addsAnything(this.textOf(branch).doc, change)) {
       send(socket, pack(MessageType.saved, id)) // most reconnections, so do not use up a row
       return

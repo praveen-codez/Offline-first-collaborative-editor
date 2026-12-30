@@ -1,7 +1,7 @@
 // Proof of ownership, grants for co-owners, and spotting changes that add nothing.
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
-import { addsAnything, hasGrantedPick } from '../core/changes.ts'
+import { addsAnything, holdsPick } from '../core/changes.ts'
 import { createDoc, notesOf, textOf } from '../core/doc.ts'
 import { checkClaim, checkGrant, createKey, createOwnerKey, signClaim, signGrant, type Signer } from '../core/owner.ts'
 import { OwnerPolicy } from '../core/policy.ts'
@@ -47,7 +47,9 @@ test('a granted device can settle a clash, and a forged grant cannot', async () 
     expect((await policy.clashes()).length).toBe(1)
     await recorder.pick(async () => (await policy.clashes())[0], '6', signer)
     expect([...notesOf(doc).values()].filter((note) => note.sig).length).toBe(1)
-    expect(hasGrantedPick(Y.decodeUpdate(Y.encodeStateAsUpdate(doc)))).toBe(!!signer.grant)
+    const change = Y.decodeUpdate(Y.encodeStateAsUpdate(doc))
+    expect([holdsPick(change, false), holdsPick(change, true)]).toEqual([!!signer.grant, true])
+    expect(holdsPick(Y.decodeUpdate(base), true)).toBe(false)
     return (await policy.clashes()).length === 0
   }
   expect(await settles(owner)).toBe(true)

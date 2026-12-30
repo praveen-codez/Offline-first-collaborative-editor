@@ -47,6 +47,16 @@ export class DocumentAccess {
     if (!this.rules.settings.owners.includes(id)) this.members.give(id, role)
   }
 
+  /** Makes a member with an account the only owner. Those before become co-owners. */
+  transfer(id: string): boolean {
+    const { owners } = this.rules.settings
+    const next = this.members.get(id)
+    if (!next || next.guest || this.members.isInvitation(next) || owners.includes(id)) return false
+    this.rules.change({ owners: [id], keyRetired: true })
+    for (const before of owners) this.members.give(before, 'coowner')
+    return true
+  }
+
   /** The owner to show to others. */
   owner(): Member | undefined {
     return this.rules.settings.owners.flatMap((id) => this.members.get(id) ?? [])[0]

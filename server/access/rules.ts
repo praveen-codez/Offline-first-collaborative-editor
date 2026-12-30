@@ -8,11 +8,12 @@ import { KeyValues, type Sql } from '../sql.ts'
 export interface Settings extends Rules {
   ownerKey: string | null // public half. The document's ID is made from it
   roomSig: string | null // the owner key's permission for this room to vouch for people
+  keyRetired: boolean // the document was given away, and whoever has the first key must not take it back
   protectedMain: boolean
   ownersBranch: boolean
 }
 /** A document nobody has claimed. What is here about access counts only once somebody has. */
-const START: Settings = { owners: [], owned: false, access: 'ask', guests: false, ownerKey: null, roomSig: null, protectedMain: false, ownersBranch: false }
+const START: Settings = { owners: [], owned: false, access: 'ask', guests: false, ownerKey: null, roomSig: null, keyRetired: false, protectedMain: false, ownersBranch: false }
 
 export class RuleBook {
   settings: Settings
@@ -33,7 +34,7 @@ export class RuleBook {
 
   /** Makes an account that proves it holds the owner key an owner. False if the proof is wrong. */
   async claim(user: string, docId: string, claim: Extract<Ask, { ask: 'claim' }>): Promise<boolean> {
-    if (!(await checkClaim(docId, user, this.roomPub, claim))) return false
+    if (this.settings.keyRetired || !(await checkClaim(docId, user, this.roomPub, claim))) return false
     this.change({ owned: true, ownerKey: claim.pub, roomSig: claim.roomSig, owners: [...new Set([...this.settings.owners, user])] })
     return true
   }

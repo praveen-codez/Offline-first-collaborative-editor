@@ -38,6 +38,7 @@ export interface RoomState {
   proposals: { id: string; name: string; size: number; branch: BranchId }[] // only for the owner and co-owners
   roomKey: string // public key the owner key must sign before the room can vouch for co-owners
   signed: boolean // that has been done
+  keyRetired: boolean // the document was given to somebody else, so the owner key proves nothing any more
 }
 
 export type FromServer =
@@ -56,6 +57,7 @@ export type Ask =
   | { ask: 'claim'; pub: string; sig: string; roomSig: string }
   | { ask: 'key'; pub: string }
   | { ask: 'role'; id: string; role: GivenRole | null } // null: back to what everyone else gets
+  | { ask: 'transfer'; id: string } // makes someone else the owner, and the owner a co-owner
   | { ask: 'invite'; email: string; role: GivenRole } // an email address or a username
   | { ask: 'access'; access: LinkAccess }
   | { ask: 'guests'; on: boolean }
@@ -94,6 +96,7 @@ const PARTS: { [K in Ask['ask']]: { [P in keyof PartsOf<K>]: Reader<PartsOf<K>[P
   claim: { pub: text, sig: text, roomSig: text },
   key: { pub: text },
   role: { id: text, role: (value) => (value === null ? null : givenRole(value)) },
+  transfer: { id: text },
   invite: { email: handle, role: givenRole },
   access: { access: linkAccess },
   guests: { on: yesNo },

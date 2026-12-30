@@ -9,6 +9,7 @@ const EACH: { [K in Ask['ask']]: Extract<Ask, { ask: K }> } = {
   claim: { ask: 'claim', pub: 'p', sig: 's', roomSig: 'r' },
   key: { ask: 'key', pub: 'p' },
   role: { ask: 'role', id: 'x', role: null },
+  transfer: { ask: 'transfer', id: 'x' },
   invite: { ask: 'invite', email: 'ravi@example.com', role: 'viewer' },
   access: { ask: 'access', access: 'ask' },
   guests: { ask: 'guests', on: false },

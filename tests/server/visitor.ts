@@ -84,11 +84,15 @@ export function visitors(server: LocalServer, key: Owner) {
     owner.sync.ask({ ask: 'role', id: idOf(owner, name), role })
     await pause(150)
   }
-  /** Shows the owner key. The document is private from then on. */
-  const own = async (person: Joined) => {
+  /** Proves that this person holds the owner key. */
+  const showKey = async (person: Joined) => {
     await until('the room', () => !!person.got.state)
     const { you, roomKey } = person.got.state!
     person.sync.ask({ ask: 'claim', pub: key.pub, ...(await signClaim(key, you.id!, roomKey)) })
+  }
+  /** Makes somebody the owner. The document is private from then on. */
+  const own = async (person: Joined) => {
+    await showKey(person)
     await until('the owner', () => person.got.state!.you.role === 'owner')
   }
   /** The same, and then everybody may edit: most tests are not about who may open it. */
@@ -98,5 +102,5 @@ export function visitors(server: LocalServer, key: Owner) {
     person.sync.ask({ ask: 'guests', on: true })
     await until('the rule', () => person.got.state!.access === 'edit' && person.got.state!.guests)
   }
-  return { guest, member, join, idOf, give, own, claim }
+  return { guest, member, join, idOf, give, showKey, own, claim }
 }

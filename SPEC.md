@@ -331,6 +331,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Invitations** are for an address proven by Google, or for a username, and become a role when that account opens the document. A username nobody has is refused, or whoever takes it first would get the role. Nothing is emailed.
 - **The list of people** ends at 500. Someone who only looked in makes room for the next. Guests who are turned away are not on it.
 - **Signing in as a former guest** keeps the guest's role, including "blocked".
+- **Giving a document away:** the owner chooses a member with an account. They become the only owner, and those before them co-owners. The first owner key still makes valid signatures, and the document's ID comes from it, so from then on the server refuses claims with it, and refuses picks signed with it from anyone who is not an owner or co-owner now. The new owner settles clashes with a grant, as co-owners do.
 - **Co-owners:** the room signs a grant for a device key when its account may settle. The server refuses picks made with a grant by someone who is not a co-owner any more.
 - **Refused changes** of someone who could edit before are stored in `refused` (one merged update for each person and branch, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
 - After a rejection that person cannot edit until their page has deleted its copy. Otherwise the rejected text would come back with their next change.
@@ -460,7 +461,8 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Where guests are allowed, a blocked person can come back as a new guest.
 - Names in the text's history come from each person's page and are not verified. The People window shows the server's names.
 - The room refuses any single message over 16 MB. Pictures are shrunk to about 200 KB, and none can be added once a document holds 8 MB, so this should not be reached.
-- Whoever has the spare key file of a document can make it theirs.
+- Whoever has the spare key file of a document can make it theirs, until it is given to someone else.
+- Every device still accepts a pick signed with the first owner key, as it checks picks offline. Only the server refuses them, so after a document was given away, a former owner who keeps the key could still settle clashes on a copy that never reaches the server.
 - Edits that touch count as a clash even if a person would not call it one, such as splitting a line right beside a changed word.
 - Two people online in one word during network delay can still produce mixed text. They see it and fix it.
 - Frequent remote changes close notes often, so notes add up. 1,000 notes on 10,000 words took 271 KB, and the finder took 0.13 seconds.
@@ -507,7 +509,7 @@ Claude writes every part, porting from `reference/`. The first deployment happen
 ## 10. Ask first
 
 - Whether `reference/` may be reused in the submission. Praveen reports that the organisers allow code before 1 January 2027; whether that covers `reference/` is not confirmed.
-- Transferring ownership, or a backup owner.
+- A backup owner.
 - Majority voting: who can vote, ties, late votes.
 - Merging or removing old notes.
 

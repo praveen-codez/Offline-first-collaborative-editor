@@ -25,9 +25,11 @@ export function addsAnything(doc: Y.Doc, { structs, ds }: Change): boolean {
   return false
 }
 
-/** Whether a change holds a pick made with the server's permission rather than with the owner key itself. */
-export function hasGrantedPick({ structs }: Change): boolean {
-  return structs.some(
-    (struct) => struct instanceof Y.Item && struct.content instanceof Y.ContentAny && struct.content.arr.some((value) => !!(value as Partial<Note> | null)?.grant),
-  )
+/**
+ * Whether a change holds a pick, which only some may make: one made with the server's permission, and, once the
+ * document was given to somebody else, also one made with the owner key itself.
+ */
+export function holdsPick({ structs }: Change, alsoOwnerKey: boolean): boolean {
+  const isPick = (note: Partial<Note> | null) => !!note?.grant || (alsoOwnerKey && !!note?.sig)
+  return structs.some((struct) => struct instanceof Y.Item && struct.content instanceof Y.ContentAny && struct.content.arr.some(isPick))
 }

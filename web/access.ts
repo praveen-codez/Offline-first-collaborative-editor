@@ -15,8 +15,9 @@ interface Kept {
   branches: BranchInfo[] // so that they can be opened offline
   protectedMain: boolean
   ownersBranch: boolean
+  keyRetired: boolean
 }
-const NOTHING: Kept = { role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false, ownersBranch: false }
+const NOTHING: Kept = { keyRetired: false, role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false, ownersBranch: false }
 
 export interface AccessOptions {
   docId: string
@@ -43,9 +44,9 @@ export class Access {
   constructor(options: AccessOptions) {
     this.options = options
     this.slot = `access:${options.docId}`
-    this.signer = options.ownerKey
     this.reviewSlot = `review:${options.docId}/${options.branch}`
     this.kept = this.stored()
+    this.signer = this.ownerKey
     if (options.branch !== MAIN) this.kept.review = localStore.getItem(this.reviewSlot) as Review | null
   }
 
@@ -54,6 +55,13 @@ export class Access {
     if (this.kept.grant) await this.useGrant(this.kept.grant)
   }
 
+  /** The key this document was made with, if this device has it. It means nothing once the document was given away. */
+  get ownerKey(): KeptOwner | null {
+    return this.kept.keyRetired ? null : this.options.ownerKey
+  }
+  get keyRetired(): boolean {
+    return this.kept.keyRetired
+  }
   get role(): Role | null {
     return this.kept.role
   }
@@ -89,7 +97,7 @@ export class Access {
     const { review, role } = this.kept
     if (this.missing || this.isClosed || this.mustBranch) return false
     if (review && review !== 'accepted') return false
-    return role ? may(role, 'write') : !!this.options.ownerKey || this.options.opened
+    return role ? may(role, 'write') : !!this.ownerKey || this.options.opened
   }
 
   receive(message: FromServer): void {
@@ -101,14 +109,15 @@ export class Access {
     if (!('state' in message)) return
     const { state } = message
     this.state = state
-    this.keep({ protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(may(state.you.role, 'read') && { branches: state.branches }) })
+    this.keep({ keyRetired: state.keyRetired, protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(may(state.you.role, 'read') && { branches: state.branches }) })
     void this.prepareToSettle(state).catch(console.error)
     this.options.onChange()
   }
 
   /** Proves ownership if this device holds the owner key, or asks to be allowed to settle clashes without it. */
   private async prepareToSettle({ you, roomKey, signed }: RoomState): Promise<void> {
-    const { ownerKey, ask, mayClaim } = this.options
+    const { ask, mayClaim } = this.options
+    const { ownerKey } = this
     if (ownerKey) {
       if (you.id && (you.role !== 'owner' || !signed) && mayClaim()) {
         ask({ ask: 'claim', pub: ownerKey.pub, ...(await signClaim(ownerKey, you.id, roomKey)) })
@@ -124,7 +133,7 @@ export class Access {
 
   private async useGrant(grant: Grant): Promise<void> {
     const key = await this.deviceKey()
-    if (this.options.ownerKey || !this.kept.role || !may(this.kept.role, 'settle')) return // not needed, or no longer allowed
+    if (this.ownerKey || !this.kept.role || !may(this.kept.role, 'settle')) return // not needed, or no longer allowed
     this.signer = { ...key, docId: this.options.docId, grant }
   }
 

@@ -143,7 +143,7 @@ async function start(author: string): Promise<void> {
   element('clash-next').addEventListener('click', () => goToClash(view, 1))
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
   const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, branches: () => access.branches, edit: (work) => editText(view, work) })
-  if (owner) {
+  if (owner && !access.keyRetired) {
     announceOwner(doc, owner, author, NOTE)
     offerBackup(owner)
   } else offerKeyFile(docId)
@@ -160,7 +160,7 @@ async function start(author: string): Promise<void> {
     loaded: () => loaded,
   })
   watchNews(author, doc, policy, () => loaded)
-  const describe = () => void describeOwner(doc, docId, access, !!owner, loaded).catch(console.error)
+  const describe = () => void describeOwner(doc, docId, access, loaded).catch(console.error)
   metaOf(doc).observe(describe)
 
   const panel = peoplePanel(access, (ask) => sync.ask(ask))
@@ -192,7 +192,6 @@ async function start(author: string): Promise<void> {
     access,
     ask: (ask) => sync.ask(ask),
     go: branches.go,
-    hasKey: !!owner,
     signIn: () => (session.signedIn ? null : () => openSignIn('enter')),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
@@ -378,16 +377,17 @@ function offerBackup(owner: KeptOwner): void {
 }
 
 /** Says who can settle clashes, or that nobody can. */
-async function describeOwner(doc: Y.Doc, docId: string, access: Access, hasKey: boolean, loaded: boolean): Promise<void> {
+async function describeOwner(doc: Y.Doc, docId: string, access: Access, loaded: boolean): Promise<void> {
   const name = access.ownerName ?? (await ownerName(doc, docId))
-  const { role } = access
-  const settles = hasKey || (!!role && may(role, 'settle'))
+  const { role, ownerKey } = access
+  const settles = !!ownerKey || (!!role && may(role, 'settle'))
   // Whoever decides sees a page with more on it than whoever writes.
   element('app').classList.toggle('decides', settles)
   setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && may(role, 'write') ? 'Editor' : '')
   show('owner', settles)
   show('guest', !settles)
-  show('backup-part', hasKey)
+  show('backup-part', !!ownerKey)
+  show('claim', !access.keyRetired)
   setText('owner-text', role === 'coowner' ? `You are a co-owner. The owner is ${name}.` : session.signedIn ? 'You are the owner, on every device where you sign in.' : 'This device holds the owner key, so it can settle clashes.')
   if (name !== null) setText('guest-text', `Owner: ${name}. Only the owner and co-owners can settle clashes.`)
   else if (loaded) {

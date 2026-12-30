@@ -1,13 +1,98 @@
 // What only the owner of a document can do, tested against the server itself: having it to themselves, giving it
 // away, deleting it and bringing it back.
-import { createKey, createOwnerKey, exportPrivate } from '../../core/owner.ts'
+import type { Ask } from '../../core/room-messages.ts'
+import { checkGrant, createKey, createOwnerKey, exportPrivate, type Signer } from '../../core/owner.ts'
+import { OwnerPolicy } from '../../core/policy.ts'
 import { Checks, LocalServer, until } from './local.ts'
 import { visitors, type Joined } from './visitor.ts'
 
+const server = new LocalServer(8837)
 const checks = new Checks()
 const check = checks.check.bind(checks)
 const roleOf = (person: Joined) => person.got.state?.you.role
 const is = (person: Joined, role: string) => until(`${person.name} to be ${role}, not ${roleOf(person)}`, () => roleOf(person) === role)
+
+const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms))
+const grantOf = async (person: Joined, docId: string): Promise<Signer | null> => {
+  const device = await createKey()
+  const answer = JSON.parse(await person.ask({ ask: 'key', pub: device.pub })) as { grant: Signer['grant'] } | null
+  return answer?.grant ? { ...device, docId, grant: answer.grant } : null
+}
+
+/** The owner gives the document to somebody else, and the first key loses its power. */
+async function transfer(server: LocalServer): Promise<void> {
+  const key = await createOwnerKey()
+  const { docId } = key
+  const { join, member, guest, showKey, claim, give, idOf } = visitors(server, key)
+  const [owner, ravi, meera, asha] = [join(await member('Praveen'), 'Praveen'), join(await member('Ravi'), 'Ravi'), join(await member('Meera'), 'Meera'), join(await guest('Asha'), 'Asha')]
+  await Promise.all([owner, ravi, meera, asha].map((person) => person.ready()))
+  await claim(owner)
+  await until('everyone to be listed', () => owner.got.state!.people.length === 4)
+  owner.text.insert(0, 'boats: 5')
+  await Promise.all([ravi, meera, asha].map((person) => person.has('boats: 5')))
+
+  const transferTo = (id: string): Ask => ({ ask: 'transfer', id })
+  ravi.sync.ask(transferTo(idOf(owner, 'Ravi')))
+  owner.sync.ask(transferTo(idOf(owner, 'Asha')))
+  owner.sync.ask({ ask: 'invite', email: 'praveen@example.com', role: 'editor' })
+  await until('the invitation', () => owner.got.state!.people.some(({ invited }) => invited))
+  owner.sync.ask(transferTo('invite:praveen@example.com'))
+  await pause()
+  check('nobody can take it, and it cannot go to a guest or to an invitation', owner.got.state!.people.filter(({ role }) => role === 'owner').map(({ name }) => name).join(), 'Praveen')
+
+  owner.sync.ask(transferTo(idOf(owner, 'Ravi')))
+  await Promise.all([is(ravi, 'owner'), is(owner, 'coowner')])
+  await until('everyone to hear of it', () => asha.got.state!.owner?.name === 'Ravi')
+  check('there is one owner, and the one before is a co-owner', ravi.got.state!.people.filter(({ role }) => role === 'owner' || role === 'coowner').map(({ name, role }) => `${name} ${role}`).sort().join(), 'Praveen coowner,Ravi owner')
+  check('pages are told that the first key counts no more', String(owner.got.state!.keyRetired), 'true')
+
+  // The first key again, in the hands of the former owner and of somebody who found the file.
+  for (const person of [owner, meera]) await showKey(person)
+  await pause()
+  check('the first key takes nothing back', `${roleOf(owner)} ${roleOf(meera)} ${roleOf(ravi)}`, 'coowner editor owner')
+
+  // The new owner settles with a grant that everyone can check.
+  const signer = await grantOf(ravi, docId)
+  check('the new owner can settle clashes, on any device', signer && (await checkGrant(docId, signer.pub, signer.grant!)), true)
+  const clash = async (digit: RegExp) => {
+    const at = ravi.text.toString().search(digit)
+    asha.sync.disconnect()
+    for (const [person, to] of [[asha, '1'], [ravi, '2']] as const) {
+      person.doc.transact(() => {
+        person.text.delete(at, 1)
+        person.text.insert(at, to)
+      })
+      person.recorder.closeNote()
+    }
+    await pause(200)
+    asha.sync.connect()
+    await until('both versions to be everywhere', () => [asha, ravi, meera, owner].every(({ text }) => text.toString() === asha.text.toString() && text.length === 9))
+  }
+  const settle = async (person: Joined, by: Signer) => {
+    const policy = new OwnerPolicy(person.doc, docId)
+    await person.recorder.pick(async () => (await policy.clashes())[0], '7', by)
+    await pause()
+    return (await new OwnerPolicy(asha.doc, docId).clashes()).length
+  }
+  await clash(/5/)
+  check('and does', await settle(ravi, signer!), 0)
+
+  await clash(/7/)
+  check('an editor with the first key cannot settle', await settle(meera, key), 1)
+  await until('it to be offered instead', () => ravi.got.state!.proposals.length === 1)
+  check('it waits for the new owner like any other change that was not allowed', ravi.got.state!.proposals[0]!.name, 'Meera')
+  check('but the former owner still can, as a co-owner', await settle(owner, key), 0)
+  await give(ravi, 'Praveen', 'viewer')
+  await is(owner, 'viewer')
+  check('until the new owner takes that away', roleOf(owner), 'viewer')
+
+  // It can go on, and come back.
+  await give(ravi, 'Praveen', 'editor')
+  ravi.sync.ask(transferTo(idOf(ravi, 'Praveen')))
+  await Promise.all([is(owner, 'owner'), is(ravi, 'coowner')])
+  check('it can be given back', owner.got.state!.owner?.name, 'Praveen')
+  for (const person of [owner, ravi, meera, asha]) person.sync.disconnect()
+}
 
 /** Documents from before the accounts were written again. */
 async function oldDocuments(): Promise<void> {
@@ -42,8 +127,10 @@ async function oldDocuments(): Promise<void> {
 }
 
 try {
-  await Promise.all([oldDocuments()])
+  await server.start()
+  await Promise.all([oldDocuments(), transfer(server)])
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
+  console.log(server.output.slice(-1000))
 }
 checks.finish()

@@ -44,6 +44,20 @@ test('only an account with the right key can claim a document', async () => {
   expect(access.roleOf(praveen)).toBe('editor') // it still has no owner
 })
 
+test('a document given away has one owner, and the first key counts no more', async () => {
+  const { access, key } = await owned()
+  access.arrive(ravi)
+  access.arrive(asha)
+  expect(access.transfer(praveen.id)).toBe(false) // it is theirs
+  expect(access.transfer(asha.id)).toBe(false) // a guest
+  expect(access.transfer('nobody')).toBe(false)
+  expect(access.transfer(ravi.id)).toBe(true)
+  expect([praveen, ravi].map((user) => access.roleOf(user))).toEqual(['coowner', 'owner'])
+  expect(await claim(access, key, praveen)).toBe(false)
+  expect(await claim(access, key, account('finder'))).toBe(false)
+  expect(await access.rules.grant(key.docId, 'device', ravi.id)).not.toBe(null)
+})
+
 test('nobody can give the owner another role', async () => {
   const { access } = await owned()
   access.give(praveen.id, 'blocked')
