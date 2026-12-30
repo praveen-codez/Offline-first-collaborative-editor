@@ -26,10 +26,11 @@ interface Settings {
   access: Access
   guests: boolean
   protectedMain: boolean
+  ownersBranch: boolean
 }
 
 export class DocumentAccess {
-  settings: Settings = { owners: [], ownerKey: null, roomSig: null, access: 'edit', guests: true, protectedMain: false }
+  settings: Settings = { owners: [], ownerKey: null, roomSig: null, access: 'edit', guests: true, protectedMain: false, ownersBranch: false }
   readonly people = new Map<string, Person>()
   roomPub = '' // public half of the room's key
   private readonly sql: SqlStorage
