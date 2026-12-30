@@ -19,7 +19,8 @@ function securityHeaders(): Plugin {
       const hashes = new Set<string>()
       for (const page of readdirSync(out).filter((name) => name.endsWith('.html'))) {
         for (const [, script] of readFileSync(join(out, page), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) {
-          hashes.add(`'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
+          // A browser reads CRLF, which git writes on Windows, as LF before it works out the hash.
+          hashes.add(`'sha256-${createHash('sha256').update(script!.replace(/\r\n?/g, '\n')).digest('base64')}'`)
         }
       }
       const policy = [
