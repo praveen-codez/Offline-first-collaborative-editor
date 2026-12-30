@@ -53,6 +53,8 @@ class RichText {
   private readonly text: Y.Text
   private readonly origin: object
   private typing = false
+  /** The look of the line that Enter just ended, for whatever is typed on the new, still empty one. */
+  private carried: { at: number; look: TextFormat } | null = null
   private readonly observer = (event: Y.YTextEvent) => {
     if (this.typing) return // the editor has this change already
     let at = 0
@@ -81,7 +83,10 @@ class RichText {
 
   update(update: ViewUpdate): void {
     const fromOutside = update.transactions.some((tr) => tr.annotation(ySyncAnnotation))
-    if (update.docChanged && !fromOutside) this.write(update)
+    const was = this.carried
+    if (!fromOutside && (update.docChanged || update.selectionSet)) this.carried = null
+    else if (this.carried) this.carried.at = update.changes.mapPos(this.carried.at, 1)
+    if (update.docChanged && !fromOutside) this.write(update, was)
     if (update.docChanged || fromOutside) {
       this.runs = runsOf(this.text)
       this.lines = linesOf(this.runs)
@@ -95,9 +100,10 @@ class RichText {
   }
 
   /** Copies what was typed into the shared text. */
-  private write({ changes, transactions, startState }: ViewUpdate): void {
+  private write({ changes, transactions, startState, state }: ViewUpdate, was: RichText['carried']): void {
     const given = transactions.map((tr) => tr.annotation(insertedAs)).find(Boolean)
-    const next = startState.field(nextFormat)
+    const { from, empty } = startState.selection.main
+    const next = startState.field(nextFormat) ?? (empty ? was?.at === from ? was.look : null : null)
     this.typing = true
     this.text.doc!.transact(() => {
       let shift = 0
@@ -114,6 +120,15 @@ class RichText {
       })
     }, this.origin)
     this.typing = false
+    const { head } = state.selection.main
+    if (empty && head === from + 1 && state.sliceDoc(from, head) === '\n' && transactions.some((tr) => tr.isUserEvent('input'))) {
+      const { link: _link, ...look } = next ?? formatForTyping(this.runs, from)
+      if (Object.keys(look).length) this.carried = { at: head, look }
+    }
+  }
+  /** How the next letter would look, if that does not follow from the letters around it. */
+  chosenAt(at: number): TextFormat | null {
+    return this.view.state.field(nextFormat) ?? (this.carried?.at === at ? this.carried.look : null)
   }
 
   private lookOf(typed: string, from: number, to: number, next: TextFormat | null): Piece[] {
@@ -260,8 +275,7 @@ export function lookAt(view: EditorView): Look {
   const touched = lines.filter((line) => line.from <= to && line.to >= from)
   const line = shared(touched.map(({ format }) => format)) as LineFormat
   if (empty) {
-    const next = view.state.field(nextFormat)
-    return { text: next ?? formatForTyping(runs, from), line, picture: null }
+    return { text: view.plugin(richText)!.chosenAt(from) ?? formatForTyping(runs, from), line, picture: null }
   }
   const parts = runs.filter((run) => run.from < to && run.to > from)
   const picture = to - from === 1 && view.state.sliceDoc(from, to) === PICTURE ? readPicture(parts[0]!.attributes) : null

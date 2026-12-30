@@ -53,6 +53,9 @@
 .menu [aria-checked='true'] { position: relative; }
 .menu [aria-checked='true']::before { content: ''; position: absolute; left: 0.85rem; width: 0.4rem; height: 0.75rem; margin-top: -0.15rem; border: solid var(--main); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 [data-theme='dark'] .menu [aria-checked='true']::before { border-color: var(--text); }
+/* An entry with a menu of its own beside it */
+.menu [aria-haspopup]::after { content: ''; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.side-menu { min-width: 11rem; }
 @media (max-width: 57.99rem) { #menus { display: none; } }
 
 /* Others who are here. Up to three show their names; more are overlapping letters that open into names. */

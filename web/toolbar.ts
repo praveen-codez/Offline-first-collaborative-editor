@@ -34,6 +34,8 @@ export interface Toolbar {
   update: () => void
   onProblem: (text: string) => void
   editLink: () => void
+  textColour: () => void
+  highlight: () => void
   addPicture: () => void
   undo: () => void
   redo: () => void
@@ -79,10 +81,24 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
     select.title = name
     for (const [value, label] of options) select.append(new Option(label, value))
     if (looks === 'fonts') for (const option of select.options) if (option.value) option.style.fontFamily = FONTS[option.value as keyof typeof FONTS].css
+    // Closing the list gives the keyboard back to the drop-down. The next letter would then choose again, such as "N" for
+    // Narrow, so it goes on to the text at once. Also after the same choice as before, which changes nothing.
+    let chosen = false
+    const backToText = () => {
+      chosen = true
+      view.focus()
+      setTimeout(() => {
+        if (chosen) view.focus()
+        chosen = false
+      })
+    }
     select.addEventListener('change', () => {
       act(select.value)
-      view.focus()
+      backToText()
     })
+    select.addEventListener('focus', () => chosen && view.focus())
+    select.addEventListener('click', ({ target }) => target instanceof Element && target.closest('option') && backToText())
+    select.addEventListener('keydown', ({ key, target }) => key === 'Enter' && target instanceof HTMLOptionElement && backToText())
     states.push((look) => (select.value = now(look)))
     return select
   }
@@ -202,6 +218,9 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
       return [make('span', 'name', name), pick(null, `No ${name.toLowerCase()}`), ...list.map((value, i) => pick(value, `${name} ${i + 1}`)), own]
     })
 
+  const textColour = colors('Text colour', 'color', COLORS)
+  const highlight = colors('Highlight', 'highlight', HIGHLIGHTS)
+
   const chooser = document.createElement('input')
   chooser.type = 'file'
   chooser.accept = 'image/*'
@@ -262,8 +281,8 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
       button('Subscript', () => toggleScript(view, 'sub'), letter('x₂', ''), ({ text }) => text.script === 'sub'),
       button('Code in a sentence', () => toggleText(view, 'mono'), letter('<>', 'f-mono'), ({ text }) => !!text.mono)),
     group(
-      button('Text colour', colors('Text colour', 'color', COLORS), letter('A', 'ink-face'), ({ text }) => !!text.color),
-      button('Highlight', colors('Highlight', 'highlight', HIGHLIGHTS), letter('A', 'marker-face'), ({ text }) => !!text.highlight),
+      button('Text colour', textColour, letter('A', 'ink-face'), ({ text }) => !!text.color),
+      button('Highlight', highlight, letter('A', 'marker-face'), ({ text }) => !!text.highlight),
       button('Link (Ctrl+K)', editLink, icon('link'), ({ text }) => !!text.link)),
     group(list('bullet'), list('number'), list('check'),
       button('Less indent', () => indentLines(view, -1), icon('outdent')), button('More indent', () => indentLines(view, 1), icon('indent'))),
@@ -297,6 +316,8 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   let picture = ''
   return {
     editLink,
+    textColour,
+    highlight,
     onProblem: problem,
     addPicture: () => chooser.click(),
     undo: () => void undo.undo(),

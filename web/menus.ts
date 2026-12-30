@@ -2,11 +2,11 @@
 // text editors do. The entries are made each time a menu opens, so they always say what is possible now.
 import { openSearchPanel } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
-import { ALIGNS, BLOCKS, type Align } from '../core/format.ts'
+import { ALIGNS, BLOCKS, FONTS, SIZES, type Align, type Font } from '../core/format.ts'
 import { element, make } from './dom.ts'
 import { areLinesNumbered, numberLines } from './editor.ts'
 import type { RecentDocuments } from './recent.ts'
-import { clearFormatting, formatLines, indentLines, lookAt, toggleBlock, toggleScript, toggleText } from './rich.ts'
+import { clearFormatting, formatLines, formatText, indentLines, lookAt, toggleBlock, toggleScript, toggleText } from './rich.ts'
 import { chooseTheme, chosenTheme, THEMES, type Theme } from './theme.ts'
 import type { Toolbar } from './toolbar.ts'
 
@@ -16,6 +16,8 @@ interface Entry {
   act: () => void
   off?: boolean
   on?: boolean // for something that is either on or off
+  more?: Entry[] // opens beside it
+  face?: string // the font it is about
 }
 const LINE = null // between two groups of entries
 type Menu = [name: string, entries: () => (Entry | null)[]]
@@ -44,6 +46,8 @@ export function editorMenus({ view, tools, recent, place, branches, mayBranch }:
   const text = (key: 'bold' | 'italic' | 'underline' | 'strike' | 'mono', label: string, keys?: string): Entry => ({
     label, keys, off: locked(), on: !!lookAt(view).text[key], act: () => toggleText(view, key),
   })
+
+  const more = (label: string, entries: Entry[]): Entry => ({ label, off: locked(), more: entries, act: () => {} })
 
   menuBar(element('menus'), [
     ['File', () => [
@@ -82,15 +86,26 @@ export function editorMenus({ view, tools, recent, place, branches, mayBranch }:
       { label: 'Superscript', off: locked(), on: lookAt(view).text.script === 'super', act: () => toggleScript(view, 'super') },
       { label: 'Subscript', off: locked(), on: lookAt(view).text.script === 'sub', act: () => toggleScript(view, 'sub') },
       LINE,
+      more('Font', [
+        { label: 'Standard', on: !lookAt(view).text.font, act: () => formatText(view, { font: null }) },
+        ...(Object.entries(FONTS) as [Font, { name: string; css: string }][]).map(([font, { name, css }]) => ({ label: name, face: css, on: lookAt(view).text.font === font, act: () => formatText(view, { font }) })),
+      ]),
+      more('Text size', [
+        { label: 'Standard', on: !lookAt(view).text.size, act: () => formatText(view, { size: null }) },
+        ...SIZES.map((size) => ({ label: String(size), on: lookAt(view).text.size === size, act: () => formatText(view, { size }) })),
+      ]),
+      { label: 'Text colour', off: locked(), act: tools.textColour },
+      { label: 'Highlight', off: locked(), act: tools.highlight },
+      LINE,
       line('h1', 'Ctrl+Alt+1'),
       line('h2', 'Ctrl+Alt+2'),
       line('h3', 'Ctrl+Alt+3'),
       line('quote'),
       line('code'),
       LINE,
-      ...(Object.entries(ALIGNS) as [Align, string][]).map(([align, label]) => ({
-        label: `Line up: ${label.toLowerCase()}`, off: locked(), on: (lookAt(view).line.align ?? 'left') === align, act: () => formatLines(view, { align: align === 'left' ? null : align }),
-      })),
+      more('Line up', (Object.entries(ALIGNS) as [Align, string][]).map(([align, label]) => ({
+        label, on: (lookAt(view).line.align ?? 'left') === align, act: () => formatLines(view, { align: align === 'left' ? null : align }),
+      }))),
       { label: 'More indent', keys: 'Tab', off: locked(), act: () => indentLines(view, 1) },
       { label: 'Less indent', keys: 'Shift+Tab', off: locked(), act: () => indentLines(view, -1) },
       LINE,
@@ -161,7 +176,7 @@ function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
       if ((event as ToggleEvent).newState === 'open' && !popup.contains(document.activeElement)) popup.focus({ preventScroll: true })
     })
     popup.addEventListener('keydown', (event) => {
-      const rows = [...popup.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+      const rows = [...popup.querySelectorAll<HTMLElement>(':scope > button:not(:disabled), .with-more > button:not(:disabled)')]
       const at = rows.indexOf(document.activeElement as HTMLElement)
       const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key]
       if (to !== undefined) rows.at(to % rows.length)?.focus()
@@ -191,8 +206,17 @@ function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
       row.tabIndex = -1
       row.setAttribute('role', entry.on === undefined ? 'menuitem' : 'menuitemcheckbox')
       if (entry.on !== undefined) row.setAttribute('aria-checked', String(entry.on))
-      row.append(make('span', '', entry.label))
+      const label = make('span', '', entry.label)
+      if (entry.face) label.style.fontFamily = entry.face
+      row.append(label)
       if (entry.keys) row.append(make('kbd', '', entry.keys))
+      if (entry.more) {
+        const side = sideMenu(row, entry.more.map(rowOf))
+        const holder = make('div', 'with-more')
+        holder.append(row, side)
+        holder.addEventListener('pointerleave', () => side.hidePopover())
+        return holder
+      }
       row.addEventListener('click', () => {
         popup.hidePopover()
         done()
@@ -213,6 +237,47 @@ function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
     popup.showPopover()
     popup.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
   }
+}
+
+/** A menu beside an entry of another one. It opens under the pointer, with a click, or with the arrow to the right. */
+function sideMenu(row: HTMLElement, entries: HTMLElement[]): HTMLElement {
+  const side = make('div', 'menu side-menu')
+  side.popover = 'auto' // inside the other menu, so that one stays open
+  side.setAttribute('role', 'menu')
+  side.setAttribute('aria-label', row.textContent!)
+  side.append(...entries)
+  row.setAttribute('aria-haspopup', 'menu')
+  row.setAttribute('aria-expanded', 'false')
+  const open = () => {
+    if (side.matches(':popover-open') || (row as HTMLButtonElement).disabled) return
+    for (const other of row.closest('.menu')!.querySelectorAll<HTMLElement>('.side-menu:popover-open')) other.hidePopover()
+    side.showPopover()
+    const [at, box] = [row.getBoundingClientRect(), side.getBoundingClientRect()]
+    const left = at.right + box.width > innerWidth ? at.left - box.width : at.right
+    side.style.inset = `${Math.max(8, Math.min(at.top - 6, innerHeight - box.height - 8))}px auto auto ${left}px`
+  }
+  side.addEventListener('beforetoggle', (event) => row.setAttribute('aria-expanded', String((event as ToggleEvent).newState === 'open')))
+  row.addEventListener('pointerenter', open)
+  row.addEventListener('click', open)
+  row.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'Enter', ' '].includes(event.key)) return
+    event.preventDefault()
+    event.stopPropagation() // to the right lies this menu, not the next one of the bar
+    open()
+    side.querySelector<HTMLElement>('button')?.focus()
+  })
+  side.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab') return
+    event.stopPropagation()
+    const rows = [...side.querySelectorAll<HTMLElement>('button')]
+    const at = rows.indexOf(document.activeElement as HTMLElement)
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key]
+    if (to !== undefined) rows.at(to % rows.length)?.focus()
+    else if (event.key === 'ArrowLeft') (side.hidePopover(), row.focus())
+    else return
+    event.preventDefault()
+  })
+  return side
 }
 
 /** Puts a popup under its button in the bar at the top. By offsets, as the bar may still be sliding in. */

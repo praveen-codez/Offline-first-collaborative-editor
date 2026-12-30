@@ -219,6 +219,55 @@ try {
   await tool(asha, 'Save a copy')
   const [saved] = await Promise.all([asha.waitForEvent('download'), asha.locator('#tool-panel button', { hasText: 'Markdown' }).click()])
   check('the saved file is named after the text', saved.suggestedFilename(), 'blue boat blue car.md')
+
+  // The drop-downs and the Format menu
+  const faces = () => asha.evaluate(() => [...document.querySelectorAll('.cm-content .cm-line')].map((line) => [...line.childNodes].filter((node) => node.textContent).map((node) => {
+    const { fontFamily, fontSize } = getComputedStyle(node instanceof Text ? line : (node as Element))
+    return `${node.textContent}<${fontFamily.split(/[",]/).filter(Boolean)[0]!.split(' ')[0]} ${Math.round(parseFloat(fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize) * 16)}>`
+  }).join('')).join(' / '))
+  const pick = async (name: string, option: string) => {
+    await asha.click(`#tools select[aria-label="${name}"]`)
+    await asha.locator(`#tools select[aria-label="${name}"] option`, { hasText: new RegExp(`^${option}$`) }).click()
+  }
+  await clear(asha)
+  await pick('Font', 'Handwriting')
+  await asha.keyboard.type('Now')
+  check('what is typed at once after choosing a font has it', await faces(), 'Now<Segoe 16>')
+  await asha.keyboard.press('Enter')
+  await asha.keyboard.type('next')
+  check('and so has the next line', await faces(), 'Now<Segoe 16> / next<Segoe 16>')
+  await pick('Text size', '30')
+  await pick('Text size', '30')
+  await asha.keyboard.type('Big')
+  check('the same size chosen twice loses no letter either', await faces(), 'Now<Segoe 16> / next<Segoe 16>Big<Segoe 30>')
+  await asha.focus('#tools select[aria-label="Font"]')
+  await asha.keyboard.press('Enter')
+  await asha.keyboard.press('Home')
+  await asha.keyboard.press('Enter')
+  await asha.keyboard.type('Now')
+  check('nor does the keyboard', (await faces()).endsWith('Now<Atkinson 30>'), true)
+  const inMenu = async (entry: string, option: string) => {
+    await asha.keyboard.press('Control+a')
+    await asha.click('#menu-Format')
+    await asha.locator('.menu:popover-open button', { hasText: new RegExp(`^${entry}`) }).first().click()
+    await asha.locator('.side-menu:popover-open button', { hasText: new RegExp(`^${option}`) }).click()
+  }
+  await inMenu('Font', 'Serif')
+  check('the Format menu changes the font', new Set((await faces()).match(/<\w+/g)).size + (await faces()).slice(0, 4), `1${(await faces()).slice(0, 4)}`)
+  const serif = await faces()
+  await inMenu('Font', 'Handwriting')
+  check('to the one that was chosen', `${serif.includes('Segoe')} ${(await faces()).includes('Segoe')}`, 'false true')
+  await inMenu('Text size', '24')
+  check('the size', new Set((await faces()).match(/\d+>/g)).size, 1)
+  await inMenu('Line up', 'Centre')
+  check('and where lines stand', (await looks(asha)).match(/a-center/g)?.length, 2)
+  for (const entry of ['Text colour', 'Highlight']) {
+    await asha.keyboard.press('Control+a')
+    await asha.click('#menu-Format')
+    await asha.locator('.menu:popover-open button', { hasText: entry }).click()
+    await asha.locator('#tool-panel .swatch').nth(1).click()
+  }
+  check('and both colours', await asha.locator('.cm-content .f-color.f-highlight').count() > 0, true)
 } catch (error) {
   check('no errors', error, 'none')
   console.log(server.output.slice(-800))
