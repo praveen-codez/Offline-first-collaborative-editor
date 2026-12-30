@@ -1,6 +1,6 @@
 // A real SQLite database in memory that answers like the one of a Durable Object, for unit tests.
 import { DatabaseSync } from 'node:sqlite'
-import type { Sql } from '../../server/auth/limits.ts'
+import type { Sql } from '../../server/sql.ts'
 
 export function memorySql(): Sql {
   const database = new DatabaseSync(':memory:')

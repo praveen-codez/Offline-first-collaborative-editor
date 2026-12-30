@@ -5,7 +5,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 ## 1. Goal and scope
 
 **Must do**
-- Open a document from a link, enter a name, and type. Guests need no account.
+- Open a document from a link and type. Making one needs an account. Guests, who only enter a name, can open those whose owner allows it.
 - Keep working with no internet, including closing and reopening the page.
 - Merge automatically after reconnecting. Every device ends with the same text.
 - Show a clash as every version side by side with its author's name.
@@ -48,6 +48,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Named Variorum | Decided | An edition that prints every version of a text beside who wrote it. The Worker keeps its first name, `offline-editor`: a new one would mean a new address and empty storage |
 | Clashes are overlapping cards | Decided | The project owner's choice, instead of a box with columns |
 | Plain CSS, with no interface or animation library | Decided | Fewer parts to load and keep up to date |
+| New documents are private, and only accounts own documents | Decided | The project owner's choice on 30 December 2026. Before, anyone with the link could edit |
 | It looks like a text editor, not like a page that sells one | Decided | The project owner's request after seeing the first redesign: menus, a sheet of paper, a bar that says where the text is |
 | Calm enough for a text editor | Decided | The project owner's choice on 30 December 2026: a badge instead of a marigold bar, and no large logo with text in it on the opening page |
 | The brush and the eraser between the themes | Decided | The project owner's request on 30 December 2026, after a day with a lamp in their place: the lamp was calm and dull |
@@ -117,7 +118,9 @@ server/
   worker.ts    the Worker entry
   room.ts      Room Durable Object: one document with all its branches
   text.ts      the stored text of one branch; branches.ts the list of branches; requests.ts merge requests
-  access.ts    that document's people, roles and rules
+  access/      access.ts who may do what in that document: rules.ts, members.ts and refused.ts (changes that were not accepted);
+               old-tables.ts for rooms from before the accounts were written again
+  sql.ts       the part of the database the stores use
   auth/        identity.ts the Identity Durable Object; accounts.ts the rules about accounts and sessions; passwords.ts, codes.ts,
                limits.ts what they stand on; routes.ts requests; google.ts signing in with Google; browser.ts cookies and origins
 scripts/
@@ -297,6 +300,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 ### 6.5 Room
 - Use the WebSocket Hibernation API. Memory is lost when the room sleeps, so the constructor rebuilds the document from SQLite.
 - `requests` holds merge requests, and `branches` the list of branches.
+- `rules`, `members` and `refused` hold what is in section 6.7.
 - Tables: `changes(id, data)` and `snapshot(part, data)` for main. Branches have `branch_changes` and `branch_snapshot`, with a `branch` column. They are separate so that documents made before branches need no conversion. After 500 changes, merge them into a snapshot in one storage transaction.
 - Refuse text frames, frames over 16 MB, and changes that cannot be decoded. Cloudflare's own limit is 32 MiB. A change over 1 MB does not fit in one SQLite row, so it is stored by writing a new snapshot.
 - Store a change before applying it in memory. If storing fails, close the connection. The prototype applied first, so after a failed write the room claimed to have text it had never stored, and that text was lost.
@@ -320,14 +324,15 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 | Blocked | no | no | no | no | no |
 
 - The room enforces this for every message, whatever the page shows. People who may not read get no text, no presence and no list of who is here.
-- People without a given role get what the document's rule says: edit (at first), view, ask to be let in, or nothing. The owner can also refuse guests.
-- **Claiming:** the page that holds the owner key signs the account's ID and the room's key. Every account that proves this is an owner. Where Google sign-in is set up, guests may not claim, as a guest exists in one browser only.
-- **Without the Google secrets** there is no sign-in and guests may make documents. This keeps local runs and the finale backup working.
+- **A new document is private.** From its first claim on, people with the link wait until the owner lets them in, and guests are asked to sign in. The owner can let everyone with the link edit or view, or only people they chose, and can allow guests.
+- **Claiming:** the page that holds the owner key signs the account's ID and the room's key. Every account that proves this is an owner, so the spare key file gives a document back to someone who lost their account. Guests may not claim, as a guest exists in one browser only.
 - A document whose owner never claimed it has no rules: everyone with the link can edit.
-- **Invitations** are kept by email address and become a role when that Google account opens the document. Nothing is emailed.
+- **Rooms from before 30 December 2026** drop their people, roles and waiting changes, as those belong to accounts that are gone. The text, branches and room key stay. If a room had an owner, it is closed to everyone until somebody shows the owner key again; otherwise a restricted document would be open to anyone with the link.
+- **Invitations** are for an address proven by Google, or for a username, and become a role when that account opens the document. A username nobody has is refused, or whoever takes it first would get the role. Nothing is emailed.
+- **The list of people** ends at 500. Someone who only looked in makes room for the next. Guests who are turned away are not on it.
 - **Signing in as a former guest** keeps the guest's role, including "blocked".
 - **Co-owners:** the room signs a grant for a device key when its account may settle. The server refuses picks made with a grant by someone who is not a co-owner any more.
-- **Refused changes** of someone who could edit before are stored in `proposals` (one merged update per person, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
+- **Refused changes** of someone who could edit before are stored in `refused` (one merged update for each person and branch, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
 - After a rejection that person cannot edit until their page has deleted its copy. Otherwise the rejected text would come back with their next change.
 - Refused changes of someone who never could edit are dropped.
 
@@ -452,10 +457,10 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Someone who may edit could use changed client code to delete notes. Signatures only stop fake picks.
 - The server now decides who may read and edit, and vouches for co-owners, so it has to be trusted with that.
 - A viewer can copy what they read, and someone who loses access keeps the text already on their device.
-- With "anyone with the link", a blocked person can come back as a new guest.
+- Where guests are allowed, a blocked person can come back as a new guest.
 - Names in the text's history come from each person's page and are not verified. The People window shows the server's names.
 - The room refuses any single message over 16 MB. Pictures are shrunk to about 200 KB, and none can be added once a document holds 8 MB, so this should not be reached.
-- A guest who owns a document and loses the key and the backup can no longer settle its clashes. Signing in avoids this.
+- Whoever has the spare key file of a document can make it theirs.
 - Edits that touch count as a clash even if a person would not call it one, such as splitting a line right beside a changed word.
 - Two people online in one word during network delay can still produce mixed text. They see it and fix it.
 - Frequent remote changes close notes often, so notes add up. 1,000 notes on 10,000 words took 271 KB, and the finder took 0.13 seconds.

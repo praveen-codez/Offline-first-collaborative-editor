@@ -106,7 +106,7 @@ async function start(author: string): Promise<void> {
     ownerKey: owner,
     opened: textOf(doc).length > 0 || (branch !== MAIN && notesOf(doc).size > 0),
     ask: (ask) => sync.ask(ask),
-    mayClaim: () => !(session.account.google && session.account.user?.guest !== false),
+    mayClaim: () => session.signedIn,
     onChange: () => applyAccess(),
   })
   await access.load()
@@ -163,7 +163,7 @@ async function start(author: string): Promise<void> {
   const describe = () => void describeOwner(doc, docId, access, !!owner, loaded).catch(console.error)
   metaOf(doc).observe(describe)
 
-  const panel = peoplePanel(access, (ask) => sync.ask(ask), () => session.account.google)
+  const panel = peoplePanel(access, (ask) => sync.ask(ask))
   /** Waits a moment for the server to have everything typed so far. It stays on this device either way. */
   const settled = async () => {
     sync.flush()
@@ -192,6 +192,7 @@ async function start(author: string): Promise<void> {
     access,
     ask: (ask) => sync.ask(ask),
     go: branches.go,
+    hasKey: !!owner,
     signIn: () => (session.signedIn ? null : () => openSignIn('enter')),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
@@ -365,7 +366,7 @@ function countText(clashes: Clash[], maySettle: boolean): string {
   return `${places} where people wrote different things. ${maySettle ? 'Choose a version.' : 'The owner will choose.'}`
 }
 
-/** Without an account, the owner key in this browser is the only thing that makes someone the owner. */
+/** A copy of the owner key brings a document back to someone who lost their account. */
 function offerBackup(owner: KeptOwner): void {
   show('spare', !owner.backedUp)
   element('back-up').addEventListener('click', () => {
@@ -381,15 +382,13 @@ async function describeOwner(doc: Y.Doc, docId: string, access: Access, hasKey: 
   const name = access.ownerName ?? (await ownerName(doc, docId))
   const { role } = access
   const settles = hasKey || (!!role && may(role, 'settle'))
-  const hasAccount = session.account.user?.guest === false
   // Whoever decides sees a page with more on it than whoever writes.
   element('app').classList.toggle('decides', settles)
   setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && may(role, 'write') ? 'Editor' : '')
   show('owner', settles)
   show('guest', !settles)
-  show('backup-part', hasKey && !hasAccount)
-  show('claim', !session.account.google)
-  setText('owner-text', role === 'coowner' ? `You are a co-owner. The owner is ${name}.` : hasAccount ? 'You are the owner, on every device where you sign in.' : 'You are the owner: this device can settle clashes.')
+  show('backup-part', hasKey)
+  setText('owner-text', role === 'coowner' ? `You are a co-owner. The owner is ${name}.` : session.signedIn ? 'You are the owner, on every device where you sign in.' : 'This device holds the owner key, so it can settle clashes.')
   if (name !== null) setText('guest-text', `Owner: ${name}. Only the owner and co-owners can settle clashes.`)
   else if (loaded) {
     setText('guest-text', 'No owner found yet. If you made this document, open it on the device you made it on. If that device shows this message too, the document has no owner and its clashes cannot be settled. Choose "New document" to start one that you own.')
@@ -426,8 +425,8 @@ async function askName(): Promise<void> {
   show('sign-in-link', google)
   element<HTMLAnchorElement>('sign-in-link').href = session.googleLink(place())
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
-  setText('sign-in-text', linked ? 'Or open it as a guest:' : !google ? 'Or start as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
-  show('name-fields', !!linked || !google || signedIn)
+  setText('sign-in-text', linked ? 'Or, if its owner allows guests:' : 'Making a document needs an account, so that you can always come back to it.')
+  show('name-fields', !!linked || signedIn)
   if (!linked) setText('open', 'New document')
   show('join')
   if (matchMedia('(hover: hover)').matches) element('name').focus({ preventScroll: true }) // on a phone the keyboard would cover the page

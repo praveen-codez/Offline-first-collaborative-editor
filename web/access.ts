@@ -25,7 +25,7 @@ export interface AccessOptions {
   /** The document was on this device already. */
   opened: boolean
   ask: (ask: Ask) => void
-  /** A guest may not own a document on servers where people can sign in. */
+  /** Only an account can own a document, as a guest exists in one browser only. */
   mayClaim: () => boolean
   onChange: () => void
 }

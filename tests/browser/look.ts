@@ -3,7 +3,7 @@
 import type { Page } from 'playwright-core'
 import { Checks, LocalServer } from '../server/local.ts'
 import { device } from '../server/device.ts'
-import { clashesOn, hasStatus, join, launch, OFFLINE, SAVED, staysUnreadable, textIn, typeAtEnd } from './page.ts'
+import { clashesOn, hasStatus, join, signUp, launch, OFFLINE, SAVED, staysUnreadable, textIn, typeAtEnd } from './page.ts'
 
 const server = new LocalServer(8830)
 const checks = new Checks()
@@ -106,6 +106,10 @@ try {
   await lookAt(owner, 'home')
   const sides = () => owner.locator('.start').evaluate((page) => { const { left, right } = page.getBoundingClientRect(); return Math.round(left - (document.documentElement.clientWidth - right)) })
   check('the page to start on is in the middle', await sides(), 0)
+  await signUp(owner, server.site)
+  await owner.reload()
+  await owner.waitForSelector('#name')
+  await lookAt(owner, 'home-signed-in')
   await owner.fill('#name', 'Praveen')
   const inks = () => owner.evaluate(() => ['#name', '#ink-tabs .yours'].map((part) => getComputedStyle(document.querySelector(part)!).getPropertyValue('--ink')).join() + document.querySelector<HTMLElement>('#ink-tabs .yours')!.dataset.initial)
   check('a name is written in its own ink, and has a tab', await inks().then((both) => { const [name, tab] = both.split(','); return `${tab === `${name}P`} ${name !== ''}` }), 'true true')

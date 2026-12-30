@@ -28,6 +28,7 @@
     "test:headers": "vite build && node tests/browser/headers.ts",
     "test:auth": "vite build && node tests/server/auth.ts",
     "test:access": "vite build && node tests/server/access.ts",
+    "test:ownership": "vite build && node tests/server/ownership.ts",
     "test:account": "vite build && node tests/browser/account.ts",
     "test:people": "vite build && node tests/browser/people.ts",
     "test:branches": "vite build && node tests/server/branches.ts && node tests/browser/branches.ts",

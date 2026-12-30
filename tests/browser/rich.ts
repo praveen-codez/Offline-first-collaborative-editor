@@ -249,8 +249,12 @@ try {
   const inMenu = async (entry: string, option: string) => {
     await asha.keyboard.press('Control+a')
     await asha.click('#menu-Format')
-    await asha.locator('.menu:popover-open button', { hasText: new RegExp(`^${entry}`) }).first().click()
-    await asha.locator('.side-menu:popover-open button', { hasText: new RegExp(`^${option}`) }).click()
+    // On a busy computer the menu can still spring away from under the pointer, which closes the one beside it.
+    const choose = async () => {
+      await asha.locator('.menu:popover-open button', { hasText: new RegExp(`^${entry}`) }).first().click()
+      await asha.locator('.side-menu:popover-open button', { hasText: new RegExp(`^${option}`) }).click({ timeout: 3000 })
+    }
+    await choose().catch(choose)
   }
   await inMenu('Font', 'Serif')
   check('the Format menu changes the font', new Set((await faces()).match(/<\w+/g)).size + (await faces()).slice(0, 4), `1${(await faces()).slice(0, 4)}`)

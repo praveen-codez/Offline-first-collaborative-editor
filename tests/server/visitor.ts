@@ -1,4 +1,4 @@
-// People without a page: guests with a cookie, who open a branch and do whatever they like. Used to test what the
+// People without a page: they have a cookie, open a branch and do whatever they like. Used to test what the
 // server allows, so none of the page's own rules are here.
 import { MAIN, type BranchId } from '../../core/branches.ts'
 import { createDoc, textOf } from '../../core/doc.ts'
@@ -9,6 +9,7 @@ import type { Ask, FromServer, RoomState } from '../../core/room-messages.ts'
 import type { GivenRole } from '../../core/roles.ts'
 import { PresenceClient } from '../../web/presence.ts'
 import { SyncClient, type SyncStatus } from '../../web/sync.ts'
+import { Browser, PASSWORD } from './browser.ts'
 import { type LocalServer, until } from './local.ts'
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -38,6 +39,17 @@ function openBranch(server: LocalServer, docId: string, cookie: string, name: st
     },
   })
   sync.connect()
+  /** The room answers in order. So once it has answered something sent later, it will not answer what came before. */
+  async function fence(): Promise<void> {
+    const { source } = got
+    got.source = null
+    sync.ask({ ask: 'fetch', id: MAIN })
+    const answered = () => got.answers.findIndex((answer) => 'text' in answer && answer.text === MAIN)
+    // Whoever may not read gets no answer to that either.
+    await until('the fence', () => answered() >= 0 && !!got.source, 3).catch(() => {})
+    if (answered() >= 0) got.answers.splice(answered(), 1)
+    got.source = source
+  }
   return {
     name, doc, sync, got, recorder, presence, text: textOf(doc),
     has: (text: string) => until(`${name} to have "${text}", not "${textOf(doc)}"`, () => textOf(doc).toString() === text),
@@ -47,7 +59,8 @@ function openBranch(server: LocalServer, docId: string, cookie: string, name: st
       got.answers = []
       sync.flush()
       sync.ask(ask)
-      await until(`an answer to ${ask.ask}`, () => got.answers.length > 0, 5).catch(() => {})
+      await pause(20)
+      if (!got.answers.length) await fence()
       return JSON.stringify(got.answers[0] ?? null)
     },
   }
@@ -56,20 +69,34 @@ export type Joined = ReturnType<typeof openBranch>
 
 export function visitors(server: LocalServer, key: Owner) {
   const { docId } = key
-  async function guest(name: string): Promise<string> {
-    const answer = await fetch(`${server.site}api/guest`, { method: 'POST', body: JSON.stringify({ name }), headers: { origin: server.site.slice(0, -1) } })
-    return answer.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
+  async function enter(name: string, action: string, body: object): Promise<string> {
+    const browser = new Browser(server.site)
+    const answer = await browser.ask(action, body)
+    if (answer !== 'ok') throw new Error(`${action}: ${answer}`)
+    await browser.ask('name', { name })
+    return browser.header
   }
+  const guest = (name: string) => enter(name, 'guest', { name })
+  const member = (name: string) => enter(name, 'sign-up', { username: name.toLowerCase(), password: PASSWORD })
   const join = (cookie: string, name: string, branch: BranchId = MAIN) => openBranch(server, docId, cookie, name, branch)
   const idOf = (owner: Joined, name: string) => owner.got.state!.people.find((person) => person.name === name)!.id
   const give = async (owner: Joined, name: string, role: GivenRole | null) => {
     owner.sync.ask({ ask: 'role', id: idOf(owner, name), role })
     await pause(150)
   }
-  const claim = async (person: Joined) => {
+  /** Shows the owner key. The document is private from then on. */
+  const own = async (person: Joined) => {
+    await until('the room', () => !!person.got.state)
     const { you, roomKey } = person.got.state!
     person.sync.ask({ ask: 'claim', pub: key.pub, ...(await signClaim(key, you.id!, roomKey)) })
     await until('the owner', () => person.got.state!.you.role === 'owner')
   }
-  return { guest, join, give, claim }
+  /** The same, and then everybody may edit: most tests are not about who may open it. */
+  const claim = async (person: Joined) => {
+    await own(person)
+    person.sync.ask({ ask: 'access', access: 'edit' })
+    person.sync.ask({ ask: 'guests', on: true })
+    await until('the rule', () => person.got.state!.access === 'edit' && person.got.state!.guests)
+  }
+  return { guest, member, join, idOf, give, own, claim }
 }

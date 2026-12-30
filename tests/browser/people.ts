@@ -4,7 +4,7 @@
 import type { BrowserContext, Page } from 'playwright-core'
 import { StandInGoogle, type GooglePerson } from '../server/google.ts'
 import { Checks, LocalServer } from '../server/local.ts'
-import { clashesOn, hasStatus, hasText, join, launch, OFFLINE, replaceLast, SAVED, textIn, typeAtEnd, watch } from './page.ts'
+import { clashesOn, hasStatus, hasText, join, launch, OFFLINE, openToAll, replaceLast, SAVED, textIn, typeAtEnd, watch } from './page.ts'
 
 const google = new StandInGoogle(8820)
 const server = new LocalServer(8810, undefined, google.settings)
@@ -56,11 +56,23 @@ try {
   check('a guest is asked to sign in before making a document', await guestHome.locator('#name').isVisible(), false)
   await picture(guestHome, 'home')
 
+  // Private until the owner says otherwise.
+  const early = await newPage()
+  watch(early, 'Early', check)
+  await early.goto(link)
+  await early.fill('#name', 'Early')
+  await early.click('#open')
+  check('a new document asks guests to sign in', await banner(early, 'asks everyone to sign in'), true)
+  check('and shows them no text', await early.locator('#editor').isVisible(), false)
+  await openToAll(owner)
+  await hasText(early, 'Boats: 5')
+  await early.close()
+
   // The same person on another device, with no key file.
   const phone = await signIn(await newPage({ viewport: { width: 390, height: 780 } }), PRAVEEN, link)
   await hasText(phone, 'Boats: 5')
   await phone.waitForFunction(() => document.getElementById('owner-text')?.textContent?.startsWith('You are the owner'))
-  check('signing in on a second device makes it the owner\'s too', await phone.locator('#claim').isVisible(), false)
+  check('signing in on a second device makes it the owner\'s too', await phone.locator('#guest').isVisible(), false)
 
   await Promise.all([settling(owner, phone, link), waitingAndBlocked(), offlineChanges()])
 } catch (error) {
@@ -145,7 +157,8 @@ function signInQuietly(context: BrowserContext, person: GooglePerson): Promise<P
 async function waitingAndBlocked(): Promise<void> {
   const { owner, link } = await ownDocument('Meera', 'secret plans')
   await owner.click('#people-open')
-  await owner.selectOption('#access-rule', 'ask')
+  await owner.check('#access-guests')
+  await owner.waitForFunction(() => document.getElementById('rules-note')?.textContent?.includes('A guest can call themselves anything'))
   const ravi = await newPage()
   watch(ravi, 'Ravi', check)
   await ravi.goto(link)
@@ -214,6 +227,7 @@ async function listed(page: Page): Promise<string> {
 
 async function offlineChanges(): Promise<void> {
   const { owner, link } = await ownDocument('Kabir', 'we have boats')
+  await openToAll(owner)
   const [zoya, omar] = [await join(await newPage(), 'Zoya', link, check), await join(await newPage(), 'Omar', link, check)]
   for (const page of [zoya, omar]) {
     await hasText(page, 'we have boats')

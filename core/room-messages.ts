@@ -13,7 +13,8 @@ export type Review = 'pending' | 'accepted' | 'rejected' | 'too-big'
 export interface PersonInfo {
   id: string
   name: string
-  email: string | null // or the username of an account with a password
+  email: string | null // proven by Google
+  username: string | null
   guest: boolean
   role: Role
   given: boolean // the owner gave this role by name
@@ -23,7 +24,7 @@ export interface PersonInfo {
 /** Sent to each page whenever something in it changes. Everyone gets only what they may know. */
 export interface RoomState {
   you: { id: string | null; role: Role; review: Review | null }
-  owner: { name: string; email: string | null } | null
+  owner: { name: string; email: string | null; username: string | null } | null
   access: LinkAccess
   guests: boolean
   here: { connection: number; name: string; role: Role }[] // on the same branch
@@ -56,7 +57,8 @@ export type Ask =
   | { ask: 'key'; pub: string }
   | { ask: 'role'; id: string; role: GivenRole | null } // null: back to what everyone else gets
   | { ask: 'invite'; email: string; role: GivenRole } // an email address or a username
-  | { ask: 'access'; access: LinkAccess; guests: boolean }
+  | { ask: 'access'; access: LinkAccess }
+  | { ask: 'guests'; on: boolean }
   | { ask: 'look'; id: string }
   | { ask: 'accept'; id: string; size: number } // the size as it was looked at, in case it has grown
   | { ask: 'reject'; id: string; size: number }
@@ -93,7 +95,8 @@ const PARTS: { [K in Ask['ask']]: { [P in keyof PartsOf<K>]: Reader<PartsOf<K>[P
   key: { pub: text },
   role: { id: text, role: (value) => (value === null ? null : givenRole(value)) },
   invite: { email: handle, role: givenRole },
-  access: { access: linkAccess, guests: yesNo },
+  access: { access: linkAccess },
+  guests: { on: yesNo },
   look: { id: text },
   accept: { id: text, size: count },
   reject: { id: text, size: count },

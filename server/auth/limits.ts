@@ -1,9 +1,6 @@
 // Counts tries, so that nobody can guess passwords or make accounts without end.
 
-/** The part of a Durable Object's database that this needs. */
-export interface Sql {
-  exec(query: string, ...values: (string | number | null)[]): { toArray(): Record<string, unknown>[] }
-}
+import type { Sql } from '../sql.ts'
 
 /** After `most` tries, no more until `wait` milliseconds after the last one. */
 export interface Limit {

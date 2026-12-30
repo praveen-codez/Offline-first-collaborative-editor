@@ -14,7 +14,7 @@ import { Checks, LocalServer, until } from './local.ts'
 
 const google = new StandInGoogle(8821)
 const server = new LocalServer(8811, undefined, google.settings)
-const open = new LocalServer(8812) // without Google sign-in
+const plain = new LocalServer(8812) // without Google sign-in
 const checks = new Checks()
 const check = checks.check.bind(checks)
 
@@ -27,6 +27,13 @@ const member = async (sub: string, name: string): Promise<Browser> => {
   const browser = new Browser(server.site)
   google.next = { sub, name, email: `${name.toLowerCase()}@example.com` }
   await browser.google()
+  return browser
+}
+/** Someone with a password, on the server without Google. */
+const signedUp = async (name: string): Promise<Browser> => {
+  const browser = new Browser(plain.site)
+  await browser.post('/api/sign-up', { username: name.toLowerCase(), password: PASSWORD })
+  await browser.post('/api/name', { name })
   return browser
 }
 
@@ -86,25 +93,33 @@ async function roles(): Promise<void> {
   const [ownerBrowser, raviBrowser, ashaBrowser] = [await member('10', 'Praveen'), await member('11', 'Ravi'), await guest('Asha')]
   const owner = join(ownerBrowser, docId, 'Praveen')
   const asha = join(ashaBrowser, docId, 'Asha')
-  await asha.is('editor')
+  await asha.is('editor') // nobody owns it yet
   await claim(asha, key)
   await claim(owner, { ...(await createOwnerKey()), docId })
   await pause()
   check('neither a guest nor someone with another key can claim a document', `${asha.got.state?.owner} ${owner.got.state?.owner}`, 'null null')
   await claim(owner, key)
   await owner.is('owner')
+  await asha.is('guest-refused')
+  check('once it has an owner, a document is private', `${owner.got.state!.access} ${owner.got.state!.guests}`, 'ask false')
   owner.text.insert(0, 'boats: 5')
   owner.recorder.closeNote()
+  await owner.settled()
+  await pause()
+  check('and what the owner types reaches nobody', asha.text.toString(), '')
+  owner.ask({ ask: 'access', access: 'edit' })
+  owner.ask({ ask: 'guests', on: true })
   await asha.has('boats: 5')
   const ravi = join(raviBrowser, docId, 'Ravi')
   await ravi.has('boats: 5')
   await until('the owner to be shown', () => !!ravi.got.state?.owner && !!asha.got.state?.owner)
-  check('people who signed in see the owner\'s email, guests only the name', JSON.stringify([ravi.got.state!.owner, asha.got.state!.owner]), '[{"name":"Praveen","email":"praveen@example.com"},{"name":"Praveen","email":null}]')
+  check('people who signed in see the owner\'s email, guests only the name', JSON.stringify([ravi.got.state!.owner, asha.got.state!.owner]), '[{"name":"Praveen","email":"praveen@example.com","username":null},{"name":"Praveen","email":null,"username":null}]')
   check('only the owner gets the list of people', `${owner.got.state!.people.length} ${ravi.got.state!.people.length} ${asha.got.state!.people.length}`, '3 0 0')
 
   // Everyone but the owner asks for more than they may.
   for (const person of [ravi, asha]) {
-    person.ask({ ask: 'access', access: 'invited', guests: false })
+    person.ask({ ask: 'access', access: 'invited' })
+    person.ask({ ask: 'guests', on: false })
     person.ask({ ask: 'role', id: person.got.state!.you.id!, role: 'coowner' })
     person.ask({ ask: 'invite', email: 'x@example.com', role: 'coowner' })
     person.ask({ ask: 'key', pub: (await createKey()).pub })
@@ -115,7 +130,8 @@ async function roles(): Promise<void> {
   check('the owner cannot be removed', owner.got.state!.you.role, 'owner')
 
   // A viewer who never could edit: their changes go nowhere.
-  owner.ask({ ask: 'access', access: 'view', guests: true })
+  owner.ask({ ask: 'access', access: 'view' })
+  owner.ask({ ask: 'guests', on: true })
   const meera = join(await guest('Meera'), docId, 'Meera')
   await meera.is('viewer')
   await meera.has('boats: 5')
@@ -153,7 +169,8 @@ async function roles(): Promise<void> {
   check('let back in, the open page fetches the text', ravi.got.state!.you.role, 'viewer')
 
   // Waiting, guests off, and invitations.
-  owner.ask({ ask: 'access', access: 'ask', guests: false })
+  owner.ask({ ask: 'access', access: 'ask' })
+  owner.ask({ ask: 'guests', on: false })
   const [waiting, refused] = [join(await member('12', 'Diya'), docId, 'Diya'), join(await guest('Kabir'), docId, 'Kabir')]
   await waiting.is('waiting')
   await refused.is('guest-refused')
@@ -161,7 +178,8 @@ async function roles(): Promise<void> {
   await until('Diya to be listed', () => !!idOf(owner, 'Diya'))
   await role(owner, 'Diya', 'editor')
   await waiting.has('boats: 5 and 2 oars')
-  owner.ask({ ask: 'access', access: 'invited', guests: false })
+  owner.ask({ ask: 'access', access: 'invited' })
+  owner.ask({ ask: 'guests', on: false })
   owner.ask({ ask: 'invite', email: 'Zoya@Example.com', role: 'editor' })
   const [zoya, stranger] = [join(await member('13', 'Zoya'), docId, 'Zoya'), join(await member('14', 'Omar'), docId, 'Omar')]
   await zoya.is('editor')
@@ -181,7 +199,8 @@ async function roles(): Promise<void> {
   spoofed.close()
 
   // A guest who was blocked cannot get out of it by signing in, in the same browser.
-  owner.ask({ ask: 'access', access: 'edit', guests: true })
+  owner.ask({ ask: 'access', access: 'edit' })
+  owner.ask({ ask: 'guests', on: true })
   const devBrowser = await guest('Dev')
   const dev = join(devBrowser, docId, 'Dev')
   await dev.is('editor')
@@ -244,15 +263,17 @@ async function clash(away: Joined, here: Joined): Promise<void> {
 async function offlineChanges(): Promise<void> {
   const key = await createOwnerKey()
   const { docId } = key
-  const site = open.site
-  const people = [await guest('Praveen', site), await guest('Asha', site), await guest('Ravi', site)] as const
-  const owner = join(people[0], docId, 'Praveen', undefined, open)
+  const { site } = plain
+  const people = [await signedUp('Praveen'), await guest('Asha', site), await guest('Ravi', site)] as const
+  const owner = join(people[0], docId, 'Praveen', undefined, plain)
   await claim(owner, key)
   await owner.is('owner')
   check('without the Google settings there is no way to Google', (await fetch(`${site}auth/google`)).status, 404)
-  check('without Google, a guest can own a document', owner.got.state!.owner?.name, 'Praveen')
+  check('without Google, an account with a password can own a document', JSON.stringify(owner.got.state!.owner), '{"name":"Praveen","email":null,"username":"praveen"}')
+  owner.ask({ ask: 'access', access: 'edit' })
+  owner.ask({ ask: 'guests', on: true })
   owner.text.insert(0, 'boats')
-  const [asha, ravi] = [join(people[1], docId, 'Asha', undefined, open), join(people[2], docId, 'Ravi', undefined, open)]
+  const [asha, ravi] = [join(people[1], docId, 'Asha', undefined, plain), join(people[2], docId, 'Ravi', undefined, plain)]
   await Promise.all([asha.has('boats'), ravi.has('boats'), asha.is('editor'), ravi.is('editor')])
   for (const person of [asha, ravi]) person.sync.disconnect()
   await role(owner, 'Asha', 'viewer')
@@ -285,8 +306,8 @@ async function offlineChanges(): Promise<void> {
 
   // It all survives a restart of the server.
   for (const person of [owner, asha, ravi]) person.sync.disconnect()
-  open.stop()
-  await open.start()
+  plain.stop()
+  await plain.start()
   for (const person of [owner, asha, ravi]) person.sync.connect()
   await until('the proposals after the restart', () => owner.got.status === 'saved' && owner.got.state!.proposals.length === 2)
   check('roles survive a restart', `${owner.got.state!.you.role} ${asha.got.state!.you.role} ${ravi.got.state!.you.role}`, 'owner viewer blocked')
@@ -307,7 +328,7 @@ async function offlineChanges(): Promise<void> {
   ravi.sync.disconnect()
   await pause(100)
   // Their page deletes its copy, then says so.
-  const raviAgain = join(people[2], docId, 'Ravi', createDoc(), open)
+  const raviAgain = join(people[2], docId, 'Ravi', createDoc(), plain)
   await raviAgain.has('boats and oars too')
   raviAgain.ask({ ask: 'seen' })
   await raviAgain.review(null)
@@ -318,7 +339,7 @@ async function offlineChanges(): Promise<void> {
   // Someone online when their role changes: what was on its way is kept for the owner too.
   asha.sync.disconnect()
   await role(owner, 'Asha', 'editor')
-  const ashaAgain = join(people[1], docId, 'Asha', createDoc(), open)
+  const ashaAgain = join(people[1], docId, 'Asha', createDoc(), plain)
   await ashaAgain.is('editor')
   await ashaAgain.has('our boats and oars too')
   owner.ask({ ask: 'role', id: idOf(owner, 'Asha'), role: 'viewer' })
@@ -341,7 +362,8 @@ async function usernames(): Promise<void> {
   const owner = join(await member('90', 'Olga'), key.docId, 'Olga')
   await claim(owner, key)
   await owner.is('owner')
-  owner.ask({ ask: 'access', access: 'invited', guests: true })
+  owner.ask({ ask: 'access', access: 'invited' })
+  owner.ask({ ask: 'guests', on: true })
   owner.ask({ ask: 'invite', email: 'Meena', role: 'editor' })
   await until('to hear there is no such account', () => owner.got.noAccount === 'meena')
   const meena = new Browser(server.site)
@@ -363,12 +385,12 @@ async function usernames(): Promise<void> {
 }
 
 try {
-  await Promise.all([google.start(), server.start(), open.start()])
+  await Promise.all([google.start(), server.start(), plain.start()])
   await Promise.all([roles(), offlineChanges()])
   await usernames() // after them: they share the stand-in for Google
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
-  console.log(server.output.slice(-1200), open.output.slice(-1200))
+  console.log(server.output.slice(-1200), plain.output.slice(-1200))
 }
 google.stop()
 checks.finish()

@@ -4,7 +4,7 @@ import { may, roleOf, type Right, type Role, type Rules, type User } from '../co
 
 const guest: User = { id: 'g', name: 'Asha', email: null, guest: true }
 const member: User = { id: 'm', name: 'Ravi', email: 'ravi@example.com', guest: false }
-const open: Rules = { owners: ['o'], access: 'edit', guests: true }
+const open: Rules = { owners: ['o'], owned: true, access: 'edit', guests: true }
 
 test('each role has exactly these rights', () => {
   const rights: Right[] = ['read', 'write', 'settle', 'manage']
@@ -51,5 +51,11 @@ test('guests and strangers can be kept out, whatever the rule', () => {
 })
 
 test('a document that never had an owner is open to everyone', () => {
-  expect(roleOf(null, null, { owners: [], access: 'invited', guests: false })).toBe('editor')
+  expect(roleOf(null, null, { owners: [], owned: false, access: 'invited', guests: false })).toBe('editor')
+})
+
+test('a document whose owner is known but has not come back is closed to everyone', () => {
+  const closed: Rules = { owners: [], owned: true, access: 'edit', guests: true }
+  for (const user of [guest, member, null]) expect(roleOf(user, null, closed)).toBe('waiting')
+  expect(roleOf(member, 'editor', closed)).toBe('waiting')
 })

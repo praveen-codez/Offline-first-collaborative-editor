@@ -19,11 +19,13 @@ export interface MessageOptions {
   /** Deletes this device's copy, and opens the document again as the server has it. */
   startAgain: () => Promise<void>
   go: (branch: BranchId) => void
+  /** This device holds the owner key. */
+  hasKey: boolean
   /** Opens the sign-in window. Null if this person is signed in. */
   signIn: () => (() => void) | null
 }
 
-export function messages({ doc, docId, branch, access, ask, startAgain, go, signIn }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
+export function messages({ doc, docId, branch, access, ask, startAgain, go, hasKey, signIn }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
   let shown = ''
   let looking: { id: string; size: number } | null = null
 
@@ -81,6 +83,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
       if (review === 'too-big') return ['The changes you made after your access changed are too big to send to the owner. They are only on this device. Copy what you want to keep.', copyText(), leave]
       if (review === 'accepted') return [`${owner} accepted the changes you made offline.`, button('OK', () => ask({ ask: 'seen' }))]
       const maybeSignIn = enter ? [button('Sign in', enter, 'main')] : []
+      if (hasKey && enter && role && role !== 'blocked') return ['This document is yours. Sign in, and you decide who can open it.', ...maybeSignIn]
       if (role === 'viewer') return [`You can read this document, but not change it. ${owner} can give you access to edit.`]
       if (role === 'waiting') return [`${owner} has to let you in. This page opens by itself when that happens.`]
       if (role === 'uninvited') return [`Only people invited by ${owner} can open this document.${enter ? ' If you were invited, sign in.' : ''}`, ...maybeSignIn]

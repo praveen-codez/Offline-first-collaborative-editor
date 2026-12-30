@@ -23,22 +23,22 @@ const YOURS: Partial<Record<Role, string>> = {
   viewer: 'You can read this document, but not change it.',
 }
 
-export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () => boolean): { update: () => void; noAccount: (name: string) => void } {
+export function peoplePanel(access: Access, ask: (ask: Ask) => void): { update: () => void; noAccount: (name: string) => void } {
   const dialog = element<HTMLDialogElement>('people-window')
   const rule = element<HTMLSelectElement>('access-rule')
   const guests = element<HTMLInputElement>('access-guests')
   const protect = element<HTMLInputElement>('protect-main')
   const email = element<HTMLInputElement>('invite-email')
   const inviteRole = element<HTMLSelectElement>('invite-role')
-  const setRules = () => ask({ ask: 'access', access: rule.value as Rule, guests: guests.checked })
 
   element('people-open').addEventListener('click', () => dialog.showModal())
   element('people-close').addEventListener('click', () => dialog.close())
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close() // outside the window
   })
-  rule.addEventListener('change', setRules)
-  guests.addEventListener('change', setRules)
+  // Each rule on its own: news from the server between two choices could have put the other one back.
+  rule.addEventListener('change', () => ask({ ask: 'access', access: rule.value as Rule }))
+  guests.addEventListener('change', () => ask({ ask: 'guests', on: guests.checked }))
   protect.addEventListener('change', () => ask({ ask: 'protect', on: protect.checked }))
   element('invite').addEventListener('submit', (event) => {
     event.preventDefault()
@@ -60,15 +60,14 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     element('owner-face').parentElement!.className = `owner-card ${ink}`
     element('owner-face').dataset.initial = owner ? initialOf(owner.name) : '?'
     setText('owner-name', owner ? owner.name : 'Nobody')
-    setText('owner-email', owner?.email ?? '')
-    setText('your-role', owner ? (YOURS[you.role] ?? '') : 'This document has no owner, so anyone with the link can edit it and nobody can settle clashes or change these rules.')
+    setText('owner-email', owner?.email ?? owner?.username ?? '')
+    setText('your-role', owner ? (YOURS[you.role] ?? '') : you.role === 'editor' ? 'This document has no owner, so anyone with the link can edit it and nobody can settle clashes or change these rules.' : '')
 
     show('rules', isOwner)
     // Changing these while someone has the list open would close it.
     if (document.activeElement !== rule) rule.value = state.access
     guests.checked = state.guests
     protect.checked = state.protectedMain
-    show('guests-row', google())
     setText('rules-note', noteFor(state.access, state.guests))
     show('invite', isOwner)
 
@@ -105,7 +104,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     item.append(faceOf(person.name))
     const about = make('div', 'about')
     about.append(make('strong', '', person.name + (person.id === you ? ' (you)' : '')))
-    const details = [person.invited ? 'invited, has not opened it yet' : (person.email ?? (person.guest ? 'guest' : '')), isHere ? 'here now' : ''].filter(Boolean)
+    const details = [person.invited ? 'invited, has not opened it yet' : (person.email ?? person.username ?? (person.guest ? 'guest' : '')), isHere ? 'here now' : ''].filter(Boolean)
     if (details.length) about.append(make('span', 'details', details.join(', ')))
     item.append(about)
     if (!mayChange || person.role === 'owner') {
@@ -148,6 +147,6 @@ export function faceOf(name: string): HTMLElement {
 
 function noteFor(rule: Rule, guests: boolean): string {
   if (rule === 'invited') return 'Only people you invite or gave access to can open it.'
-  if (rule === 'ask') return 'New people appear in the list below, and see nothing until you let them in.'
-  return guests ? 'Someone you gave "No access" could come back as a new guest. To keep people out, choose one of the last two.' : ''
+  if (rule === 'ask') return `New people appear in the list below, and see nothing until you let them in.${guests ? ' A guest can call themselves anything, so ask them if you are not sure.' : ''}`
+  return guests ? 'Someone you gave "No access" could come back as a new guest. To keep people out, leave guests out or choose one of the last two.' : 'They have to sign in, so you see who opened it.'
 }

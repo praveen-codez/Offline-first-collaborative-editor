@@ -44,6 +44,9 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.release === 'v2')
   check('an untouched page moves to the new version', await version(page), 'v2')
 
+  // There is no server here to sign up with, so the page finds an account it remembers.
+  await page.evaluate(() => localStorage.setItem('account', JSON.stringify({ user: { id: 'a', name: 'Asha', email: null, guest: false }, google: false })))
+  await page.reload()
   await page.fill('#name', 'Asha')
   await page.click('#open')
   await page.locator('.cm-content').click()

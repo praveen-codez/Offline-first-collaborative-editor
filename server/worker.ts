@@ -1,7 +1,7 @@
 // The Worker entry. Only /ws/*, /api/* and /auth/* reach it; the built site is served before it runs.
 import { isBranchId, MAIN } from '../core/branches.ts'
 import { isOwnOrigin, readCookie } from './auth/browser.ts'
-import { googleReady, type GoogleSettings } from './auth/google.ts'
+import type { GoogleSettings } from './auth/google.ts'
 import { identity, type Identity } from './auth/identity.ts'
 import { refuse } from './auth/routes.ts'
 import { VISITOR, type Room, type Visitor } from './room.ts'
@@ -28,7 +28,7 @@ export default {
     const token = readCookie(request, 'session')
     const known = token ? await identity(env).open(token, docId) : null
     const headers = new Headers(request.headers)
-    const visitor: Visitor = { docId, branch, user: known?.user ?? null, session: known?.session ?? null, google: googleReady(env) }
+    const visitor: Visitor = { docId, branch, user: known?.user ?? null, session: known?.session ?? null }
     headers.set(VISITOR, encodeURIComponent(JSON.stringify(visitor)))
     return env.ROOM.getByName(docId).fetch(new Request(request, { headers }))
   },

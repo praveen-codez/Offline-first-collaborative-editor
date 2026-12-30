@@ -29,6 +29,6 @@
     "vite.config.ts"
   ],
   "exclude": [
-    "tests/server/failing-room.ts"
+    "tests/server/failing-room.ts", "tests/server/old-room.ts"
   ]
 }

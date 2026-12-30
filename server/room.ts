@@ -8,7 +8,7 @@ import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { packJson, readAsk, type Ask, type FromServer, type RoomState } from '../core/room-messages.ts'
 import { may, type User } from '../core/roles.ts'
-import { DocumentAccess } from './access.ts'
+import { DocumentAccess } from './access/access.ts'
 import { identity } from './auth/identity.ts'
 import { BranchList, type Branch } from './branches.ts'
 import { RequestList } from './requests.ts'
@@ -22,7 +22,6 @@ export interface Visitor {
   branch: BranchId
   user: User | null // null: a connection that did not say who it is
   session: string | null // the sign-in it belongs to, so that signing out can close it
-  google: boolean // people can sign in on this server
 }
 /** Kept with each connection, as the room's memory is lost whenever it sleeps. */
 interface Connection extends Visitor {
@@ -66,7 +65,7 @@ export class Room extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const visitor = JSON.parse(decodeURIComponent(request.headers.get(VISITOR)!)) as Visitor
-    await this.access.roomKey() // made once, before anyone needs it
+    await this.access.rules.roomKey() // made once, before anyone needs it
     if (visitor.session && this.ended.has(visitor.session)) return new Response('Signed out', { status: 401 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server) // lets the room sleep while people stay connected
@@ -132,14 +131,14 @@ export class Room extends DurableObject<Env> {
   private stateFor(socket: WebSocket, leaving?: WebSocket): RoomState {
     const { user, branch } = connectionOf(socket)
     const role = this.access.roleOf(user)
-    const { owners, access, guests, roomSig, protectedMain, ownersBranch } = this.access.settings
+    const { access, guests, roomSig, protectedMain, ownersBranch } = this.access.rules.settings
     const boss = this.access.owner()
     const others = may(role, 'read') ? this.sockets.filter((other) => other !== leaving) : []
     const here = others.filter((other) => connectionOf(other).branch === branch)
     return {
-      you: { id: user?.id ?? null, role, review: user ? this.access.reviewOf(user.id, branch) : null },
+      you: { id: user?.id ?? null, role, review: user ? this.access.refused.reviewOf(user.id, branch) : null },
       // Guests learn the owner's name only.
-      owner: boss ? { name: boss.name, email: user && !user.guest ? boss.email : null } : null,
+      owner: boss ? { name: boss.name, ...(user && !user.guest ? { email: boss.email, username: boss.username } : { email: null, username: null }) } : null,
       access,
       guests,
       here: here.map((other) => ({ connection: connectionOf(other).id, name: this.nameOf(other), role: this.roleOf(other) })),
@@ -149,15 +148,15 @@ export class Room extends DurableObject<Env> {
       protectedMain,
       ownersBranch,
       noBranch: may(role, 'read') && !this.branches.has(branch),
-      people: may(role, 'settle') && owners.length ? this.access.list() : [],
-      proposals: may(role, 'settle') ? this.access.proposals() : [],
-      roomKey: this.access.roomPub,
+      people: may(role, 'settle') ? this.access.list() : [],
+      proposals: may(role, 'settle') ? this.access.waiting() : [],
+      roomKey: this.access.rules.roomPub,
       signed: !!roomSig,
     }
   }
   private nameOf(socket: WebSocket): string {
     const { user } = connectionOf(socket)
-    return (user && this.access.people.get(user.id)?.name) ?? user?.name ?? ''
+    return (user && this.access.members.get(user.id)?.name) ?? user?.name ?? ''
   }
   /** Whoever made a branch may close it, and so may the owner and co-owners. The same people may open it again. */
   private mayClose({ maker }: Branch, user: User | null): boolean {
@@ -179,17 +178,16 @@ export class Room extends DurableObject<Env> {
 
   /** Something a page asks for. Every rule about who may ask for what is here, whatever the page showed. */
   private async answer(socket: WebSocket, ask: Ask): Promise<void> {
-    const { user, docId, google, branch } = connectionOf(socket)
+    const { user, docId, branch } = connectionOf(socket)
     if (!user) return
     const { access } = this
     const role = access.roleOf(user)
     switch (ask.ask) {
       case 'claim':
-        // Where people can sign in, a guest's browser is too easily lost to own a document.
-        if ((user.guest && google) || !(await access.claim(user, docId, ask))) return
+        if (!(await access.claim(user, docId, ask))) return
         break
       case 'key': {
-        const grant = may(role, 'settle') ? await access.grant(docId, ask.pub, user.id) : null
+        const grant = may(role, 'settle') ? await access.rules.grant(docId, ask.pub, user.id) : null
         if (grant) send(socket, pack(MessageType.control, 0, packJson({ grant } satisfies FromServer)))
         return
       }
@@ -201,33 +199,37 @@ export class Room extends DurableObject<Env> {
         if (!may(role, 'manage')) return
         // An invitation waiting for a username nobody has would go to whoever took it first.
         if (!ask.email.includes('@') && !(await identity(this.env).hasUsername(ask.email))) return this.reply(socket, { noAccount: ask.email })
-        access.invite(ask.email, ask.role)
+        access.members.invite(ask.email, ask.role)
         break
       case 'access':
         if (!may(role, 'manage')) return
-        access.change({ access: ask.access, guests: ask.guests })
+        access.rules.change({ access: ask.access })
+        break
+      case 'guests':
+        if (!may(role, 'manage')) return
+        access.rules.change({ guests: ask.on })
         break
       case 'look': {
-        const data = may(role, 'settle') ? access.proposalOf(ask.id, branch) : null
+        const data = may(role, 'settle') ? access.refused.dataOf(ask.id, branch) : null
         if (data) send(socket, pack(MessageType.proposal, 0, data))
         return
       }
       case 'accept':
       case 'reject': {
-        const data = may(role, 'settle') ? access.proposalOf(ask.id, branch) : null
+        const data = may(role, 'settle') ? access.refused.dataOf(ask.id, branch) : null
         if (!data) return
         if (data.length !== ask.size) break // more has arrived since they looked, so show them that first
         if (ask.ask === 'accept' && !this.keep(socket, branch, data)) return
-        access.setReview(ask.id, branch, ask.ask === 'accept' ? 'accepted' : 'rejected')
+        access.refused.set(ask.id, branch, ask.ask === 'accept' ? 'accepted' : 'rejected')
         if (ask.ask === 'accept') this.sendToReaders(branch, null, pack(MessageType.change, 0, data))
         break
       }
       case 'seen':
-        if (access.reviewOf(user.id, branch) === 'pending') return // the owner has yet to decide
-        access.setReview(user.id, branch, null)
+        if (access.refused.reviewOf(user.id, branch) === 'pending') return // the owner has yet to decide
+        access.refused.set(user.id, branch, null)
         break
       case 'branch': {
-        if (!may(role, 'write') || (access.settings.ownersBranch && !may(role, 'settle'))) return // also where they may not type, such as on a protected main
+        if (!may(role, 'write') || (access.rules.settings.ownersBranch && !may(role, 'settle'))) return // also where they may not type, such as on a protected main
         const made = this.branches.add(ask.name, branch, user, this.nameOf(socket))
         if (typeof made === 'string') return this.reply(socket, { refused: made })
         // Copied here and not by the page: an editor may not send the picks of a co-owner, which the text can hold.
@@ -277,11 +279,11 @@ export class Room extends DurableObject<Env> {
       }
       case 'owners-branch':
         if (!may(role, 'manage')) return
-        access.change({ ownersBranch: ask.on })
+        access.rules.change({ ownersBranch: ask.on })
         break
       case 'protect':
         if (!may(role, 'manage')) return
-        access.change({ protectedMain: ask.on })
+        access.rules.change({ protectedMain: ask.on })
         break
       case 'request': {
         const about = this.branches.all.get(branch)
@@ -319,9 +321,9 @@ export class Room extends DurableObject<Env> {
 
   private mayEdit(user: User | null, branch: BranchId): boolean {
     const role = this.access.roleOf(user)
-    if (branch === MAIN && this.access.settings.protectedMain && !may(role, 'settle')) return false
+    if (branch === MAIN && this.access.rules.settings.protectedMain && !may(role, 'settle')) return false
     // While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them.
-    const review = user && this.access.reviewOf(user.id, branch)
+    const review = user && this.access.refused.reviewOf(user.id, branch)
     return may(role, 'write') && (!review || review === 'accepted')
   }
 
@@ -366,7 +368,7 @@ export class Room extends DurableObject<Env> {
     const mayRead = may(this.access.roleOf(user), 'read')
     if (mayRead) socket.send(pack(MessageType.missing, 0, missing))
     // Someone who lost access gets no text, but is still asked for what they typed before they knew.
-    if (mayRead || (user && this.access.people.get(user.id)?.trusted)) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(doc)))
+    if (mayRead || (user && this.access.members.get(user.id)?.trusted)) socket.send(pack(MessageType.hello, 0, Y.encodeStateVector(doc)))
   }
 
   private receive(socket: WebSocket, type: number, id: number, data: Uint8Array): void {
@@ -411,13 +413,14 @@ export class Room extends DurableObject<Env> {
 
   /** Keeps changes from someone who could edit before, for the owner to accept or reject. */
   private propose({ id }: User, branch: BranchId, data: Uint8Array): void {
-    const review = this.access.reviewOf(id, branch)
-    if (!this.access.people.get(id)?.trusted || review === 'rejected' || review === 'too-big') return
-    const before = this.access.proposalOf(id, branch)
+    const { refused, members } = this.access
+    const review = refused.reviewOf(id, branch)
+    if (!members.get(id)?.trusted || review === 'rejected' || review === 'too-big') return
+    const before = refused.dataOf(id, branch)
     const all = before ? Y.mergeUpdates([before, data]) : data
     if (before && all.length === before.length) return // sent again after reconnecting
-    if (all.length > MAX_PROPOSAL) this.access.setReview(id, branch, 'too-big')
-    else this.access.setReview(id, branch, 'pending', all)
+    if (all.length > MAX_PROPOSAL) refused.set(id, branch, 'too-big')
+    else refused.set(id, branch, 'pending', all)
     this.tellEveryone()
   }
 }

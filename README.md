@@ -10,8 +10,7 @@ A variorum is an edition that prints every version of a text beside the name of 
 ## What it does
 
 - Sign in with Google, or with a username and password. A forgotten password is replaced with one of the recovery codes you saved. The Account window shows every device you are signed in on, and signs the others out.
-- Open a link, enter a name and type: guests need no account.
-- The owner decides who may edit, only read, or not open a document at all, and can appoint co-owners. The server enforces it, and changes show on open pages at once.
+- A new document is private: people who open its link wait until the owner lets them in. The owner decides who may edit, only read, or not open it at all, can appoint co-owners, and can let in guests, who need no account. The server enforces it, and changes show on open pages at once.
 - If someone loses the right to edit while offline, their changes are not lost: the owner sees them and accepts or rejects them.
 - See who is here, their cursors, and their words as they type them.
 - Headings, fonts, sizes, colours, highlighting, lists, checklists, quotes, code, links, pictures, alignment, find and replace, and saving as a web page, Markdown or PDF.
@@ -45,7 +44,7 @@ On the [opening page](https://offline-editor.praveencodez.workers.dev), choose *
 
 With real devices:
 
-1. Make a document on a laptop, choose **Copy link** and open the link on a phone.
+1. Make a document on a laptop, choose **Copy link** and open the link on a phone. The laptop lets the phone in under **People**.
 2. Turn off the internet on both, and change the same word to different things.
 3. Turn it on again. Both show both versions, and the laptop can choose.
 
@@ -97,11 +96,11 @@ To try it on your own computer, add `http://localhost:8787/auth/callback` to the
 
 ## Known limits
 
-- At first anyone with the link can edit. While that is so, someone the owner removed can come back as a new guest.
+- Where the owner lets in guests, someone they removed can come back as a new guest.
 - Someone who loses access keeps the text that was already on their device, and a viewer can copy what they read.
 - Names in the history come from each person's page and are not verified.
 - Invitations are not emailed. The owner sends the link.
-- A guest who owns a document should save the spare key. If their browser data is cleared without it, its clashes can no longer be settled.
+- Someone who loses their password, their recovery codes and the spare key file of a document can no longer decide about it.
 - Two people who are both online and type in the same word within the same second can still get mixed text. They see it at once and can fix it.
 - If two people format the same words differently while offline, one format wins without asking. Words are never lost this way.
 - Starting a branch, updating it and merging need internet. Everything else on a branch that was opened before works offline.

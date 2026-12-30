@@ -15,13 +15,13 @@ const key = await createOwnerKey()
 const { docId } = key
 const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms))
 
-const { guest, join, give, claim } = visitors(server, key)
+const { guest, member, join, give, claim } = visitors(server, key)
 const branchId = (answer: string) => (JSON.parse(answer) as { branched: string }).branched
 const review = (person: Joined, wanted: string | null) => until(`${person.name}'s review to be ${wanted}`, () => person.got.state?.you.review === wanted)
 
 try {
   await server.start()
-  const cookies = { owner: await guest('Owner'), asha: await guest('Asha'), ravi: await guest('Ravi'), meera: await guest('Meera') }
+  const cookies = { owner: await member('Owner'), asha: await guest('Asha'), ravi: await guest('Ravi'), meera: await guest('Meera') }
   const owner = join(cookies.owner, 'Owner')
   await owner.ready()
   await claim(owner)

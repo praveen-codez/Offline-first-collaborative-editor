@@ -19,7 +19,7 @@ M1 to M6, live cursors, rich text, Google sign-in and roles are done and deploye
 - Review (`SPEC.md` 6.14)
 - accounts written again from scratch: Google, passwords, recovery codes, devices (`SPEC.md` 6.15), and security headers
 
-Google sign-in shows only once its two secrets are set (README); until then guests may own documents. Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+Google sign-in shows only once its two secrets are set (README). Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root, after `npm install`:
@@ -37,6 +37,7 @@ From the root, after `npm install`:
 - `npm run test:access`: roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:auth`: accounts, sessions, recovery and Google against the server itself. The rules alone are unit tests in `tests/auth/`.
 - `npm run test:account`: the Sign in and Account windows in browsers. A folder as argument to `tests/browser/account.ts` saves screenshots.
+- `npm run test:ownership`: what only an owner can do, and rooms from before the accounts were written again, against the server itself.
 - `npm run test:headers`: the security headers are sent, and the policy stops nothing the site does.
 - `npm run test:people`: roles and Google sign-in in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
@@ -77,12 +78,12 @@ From `reference/`:
 - "Protect main" is one check in `mayEdit` of `server/room.ts`. Refused edits to main become a proposal, like those of someone who lost access. A branch is marked merged only after the server has checked that its parent holds everything on it.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - Review (`core/review.ts`, `web/review.ts`) is worked out from the text, its notes and what this device has kept in `reviewed:<place>`. It has to leave out exactly the characters of open clashes (`charactersOf`), or a change could be in neither place. `web/marks.ts` draws in the text only while the folder is open, as most browser tests read the text from the page.
-- `core/roles.ts` is one table of roles and rights; ask it with `may(role, right)` and never compare role names to decide what is allowed. `core/room-messages.ts` holds every message between a page and a room; a new request needs a line in `PARTS`, or it is ignored. `server/room.ts` enforces the roles for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Identity` object holds all accounts and sessions, and the Worker tells a room who is connecting.
-- `server/auth/`: `accounts.ts` has every rule about accounts and knows neither HTTP nor Cloudflare, `routes.ts` only turns requests into calls of it, and `identity.ts` runs both. Whether someone is a guest is a column, never worked out. An email address someone typed is not proven: show it to nobody but them, never match an invitation to it, and never join accounts by it. Password accounts have no proven email, so show `email ?? name` for a `User`. In a room's list of people, `email` holds the username instead, and invitations go by it. The room refuses one for a username nobody has, or whoever took that name first would get it.
+- `core/roles.ts` is one table of roles and rights; ask it with `may(role, right)` and never compare role names to decide what is allowed. `core/room-messages.ts` holds every message between a page and a room; a new request needs a line in `PARTS`, or it is ignored. `server/room.ts` enforces the roles for every message, using `server/access/`; `web/access.ts` only shows it. `access.ts` there joins the rules, the people and the refused changes, which know nothing of each other. One `Identity` object holds all accounts and sessions, and the Worker tells a room who is connecting.
+- `server/auth/`: `accounts.ts` has every rule about accounts and knows neither HTTP nor Cloudflare, `routes.ts` only turns requests into calls of it, and `identity.ts` runs both. Whether someone is a guest is a column, never worked out. An email address someone typed is not proven: show it to nobody but them, never match an invitation to it, and never join accounts by it. Password accounts have no proven email, so show `email ?? username`. Invitations match `handlesOf` in `core/roles.ts`, and nothing else. The room refuses one for a username nobody has, or whoever took that name first would get it.
 - `web/auth/`: `session.ts` asks the server, `sign-in.ts` and `account.ts` are the two windows, and `forms.ts` is what their forms share. Everything that needs somebody to sign in opens the one window with `openSignIn` in `web/main.ts`. Recovery codes are shown once and stored nowhere on the page.
 - Ending a session closes the documents it has open (`endSession` in `server/room.ts`). A connection marked `over` may still send, so use `this.sockets` in the room, never `getWebSockets()`.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
-- Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.
+- Changes from someone who lost the right to edit wait in the room's `refused` until the owner decides.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
 - A document has no stored title: `core/title.ts` takes the first line with words, for the bar and the browser tab. An open clash there shows every version.
 - Layout: from 58rem on, `body` is one window and only `.desk` scrolls; below that the whole page scrolls and there are no menus. Menus are `popover`s. Review, Commits and History are `<details name="folder">`, of which one is open at a time: buttons at the right edge with the open one as a panel, and on small screens, by CSS alone, a sheet at the bottom. Icons of the bar are CSS masks, so the buttons hold only text.
@@ -124,6 +125,7 @@ From `reference/`:
 - Pin exact dependency versions, keep a single copy of `yjs`, and list every library in the README table: the hackathon requires it.
 - Do not add y-websocket, y-partyserver, a rich-text engine, other ways to sign in or a database service without asking.
 - Ask before deciding anything listed in `SPEC.md` section 10.
+- A document is private once it is claimed. `join` in `tests/browser/page.ts` and `claim` in `tests/server/visitor.ts` therefore make an account and then let everybody edit. Tests about who may open something use `signUp` and `own` instead.
 - When reporting a milestone as done, show the output of its checks.
 
 ## Commits

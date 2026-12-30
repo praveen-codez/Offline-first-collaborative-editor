@@ -8,14 +8,14 @@ const server = new LocalServer(8822)
 const checks = new Checks()
 const check = checks.check.bind(checks)
 const key = await createOwnerKey()
-const { guest, join, give, claim } = visitors(server, key)
+const { guest, member, join, give, claim } = visitors(server, key)
 const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms))
 const requests = (person: Joined) => person.got.state!.requests.map(({ n, state, by, message, answer }) => `${n} ${state} ${by}: ${message}${answer && ` (${answer})`}`).join(' | ')
 const become = (person: Joined, state: string) => until(`request to be ${state}`, () => person.got.state!.requests.at(-1)?.state === state)
 
 try {
   await server.start()
-  const cookies = { owner: await guest('Owner'), asha: await guest('Asha'), ravi: await guest('Ravi') }
+  const cookies = { owner: await member('Owner'), asha: await guest('Asha'), ravi: await guest('Ravi') }
   const owner = join(cookies.owner, 'Owner')
   await owner.ready()
   await claim(owner)

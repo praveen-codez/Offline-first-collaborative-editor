@@ -37,6 +37,7 @@ const ROLE_BY_LINK: Record<LinkAccess, Role> = { edit: 'editor', view: 'viewer',
 /** What the owner decided about everyone at once. */
 export interface Rules {
   owners: readonly string[] // account IDs
+  owned: boolean // somebody has proved that it is theirs. It stays true, also while there is no account for them
   access: LinkAccess
   guests: boolean // whether people without an account may use the link
 }
@@ -52,10 +53,13 @@ export interface User {
 }
 /** It cannot hold an "@", so it is never taken for an email address. */
 export const USERNAME = /^[a-z0-9_.-]{3,30}$/
+/** What an owner can invite someone by: an address only if it is proven, or it would let in whoever typed it. */
+export const handlesOf = ({ email, username }: { email: string | null; username?: string | null }): string[] => [email, username].flatMap((handle) => handle?.toLowerCase() ?? [])
 
 /** A person's role. The first line that fits decides. */
-export function roleOf(user: User | null, given: GivenRole | null, { owners, access, guests }: Rules): Role {
-  if (!owners.length) return 'editor' // it has no owner, so nobody could have set any rules
+export function roleOf(user: User | null, given: GivenRole | null, { owners, owned, access, guests }: Rules): Role {
+  if (!owned) return 'editor' // nobody could have set any rules
+  if (!owners.length) return 'waiting' // it is somebody's, and they have to come back first
   if (user && owners.includes(user.id)) return 'owner'
   if (given) return given
   if (!guests && (!user || user.guest)) return 'guest-refused'

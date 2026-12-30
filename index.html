@@ -306,7 +306,7 @@
               <section id="owner" hidden>
                 <p id="owner-text">You are the owner: this device can settle clashes.</p>
                 <div id="backup-part" hidden>
-                  <p id="spare" hidden>If this browser's data is ever cleared, that ability is lost. Save a spare key file, and keep it private.</p>
+                  <p id="spare" hidden>If you ever lose your account, a spare key file brings this document back to you. Whoever has the file can do the same, so keep it private.</p>
                   <button id="back-up" type="button">Save spare owner key</button>
                 </div>
               </section>
@@ -314,7 +314,7 @@
                 <p id="guest-text" role="status"></p>
                 <details id="claim">
                   <summary>I am the owner, on another device</summary>
-                  <p>On the device where you made this document, choose "Save spare owner key". Then open that file here.</p>
+                  <p>On the device where you made this document, choose "Save spare owner key". Then sign in here and open that file.</p>
                   <input id="key-file" type="file" accept=".json,application/json" aria-label="Spare owner key file" />
                   <p id="claim-result" role="alert"></p>
                 </details>
@@ -485,7 +485,7 @@
               <option value="ask">Anyone with the link can ask me</option>
               <option value="invited">Only people I choose</option>
             </select>
-            <label id="guests-row" class="tick-row"><input id="access-guests" type="checkbox" /> Including guests who have not signed in</label>
+            <label class="tick-row"><input id="access-guests" type="checkbox" /> Including guests who have not signed in</label>
             <p id="rules-note"></p>
             <label class="tick-row"><input id="protect-main" type="checkbox" /> Protect main: only you and co-owners change it directly. Others work on a branch and ask to merge it.</label>
           </section>

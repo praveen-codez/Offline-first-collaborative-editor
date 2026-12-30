@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from 'playwright-core'
 import { printNotes } from '../server/device.ts'
 import { Checks, LocalServer } from '../server/local.ts'
-import { clashesOn, hasStatus, hasText, join, launch, OFFLINE, replaceLast, SAVED, textIn, typeAtEnd } from './page.ts'
+import { clashesOn, hasStatus, hasText, join, signUp, launch, OFFLINE, replaceLast, SAVED, textIn, typeAtEnd } from './page.ts'
 
 const deployed = process.argv[2]
 const server = new LocalServer(8807)
@@ -238,6 +238,7 @@ try {
   const old = await join(await newPage(), 'Praveen', oldLink, check)
   await old.waitForFunction(() => document.getElementById('guest-text')?.textContent?.startsWith('No owner found'))
   check('a document without an owner says so', await old.locator('#owner').isVisible(), false)
+  await signUp(old, oldLink) // a guest could not make one
   await old.click('#account-open')
   await old.click('#new-document')
   await old.click('#open')

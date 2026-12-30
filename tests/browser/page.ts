@@ -14,14 +14,35 @@ export const launch = (): Promise<Browser> =>
 
 type Check = (name: string, got: unknown, want: unknown) => void
 
-/** Opens a page as a new person and waits until it is connected. */
+/**
+ * Opens a page as a new person and waits until it is connected. With a link to a document they are a guest. With only
+ * the site they get an account and make a document, and let everybody edit it: most tests are not about who may.
+ */
 export async function join(page: Page, name: string, url: string, check: Check): Promise<Page> {
   watch(page, name, check)
+  const makes = !new URL(url).hash
+  if (makes) await signUp(page, url)
   await page.goto(url)
   await page.fill('#name', name)
   await page.click('#open')
   await hasStatus(page, SAVED)
+  if (makes) await openToAll(page)
   return page
+}
+/** An account of its own for this browser, without the window for it, which account.ts tests. */
+export async function signUp(page: Page, site: string): Promise<void> {
+  const { origin } = new URL(site)
+  const username = `test-${Math.random().toString(36).slice(2, 12)}`
+  const answer = await page.context().request.post(`${origin}/api/sign-up`, { data: { username, password: 'correct horse battery' }, headers: { origin } })
+  if (!answer.ok()) throw new Error(`No account: ${await answer.text()}`)
+}
+/** The owner lets everybody with the link edit, also guests. */
+export async function openToAll(owner: Page): Promise<void> {
+  await owner.click('#people-open')
+  await owner.selectOption('#access-rule', 'edit')
+  await owner.check('#access-guests')
+  await owner.waitForFunction(() => document.getElementById('rules-note')?.textContent?.includes('new guest')) // the server has it
+  await owner.click('#people-close')
 }
 export function watch(page: Page, name: string, check: Check): void {
   page.setDefaultTimeout(15_000)

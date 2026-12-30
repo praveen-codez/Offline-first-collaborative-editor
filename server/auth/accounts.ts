@@ -4,7 +4,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { AccountInfo, JoinInfo, Problem, SessionInfo } from '../../core/account-messages.ts'
 import { USERNAME, type User } from '../../core/roles.ts'
 import { hashCode, newCodes, readCode } from './codes.ts'
-import { LIMITS, Limits, type Limit, type Sql } from './limits.ts'
+import type { Sql } from '../sql.ts'
+import { LIMITS, Limits, type Limit } from './limits.ts'
 import { checkPassword, COST, hashPassword, whyNot, type Cost } from './passwords.ts'
 
 const MINUTE = 60_000
