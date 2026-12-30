@@ -1,5 +1,7 @@
 // The Merge window: what merging a branch would change here, the clashes to settle first, and the merge itself.
 import { branchName, type BranchId } from '../core/branches.ts'
+import type { BranchTexts } from './branch-text.ts'
+import { inkOfBranch } from './branches.ts'
 import { MergePreview } from '../core/merge.ts'
 import { OwnerPolicy } from '../core/policy.ts'
 import type { Recorder } from '../core/recorder.ts'
@@ -11,9 +13,8 @@ import { drawChanges } from './commits.ts'
 import { element, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { PresenceClient } from './presence.ts'
+import { weave } from './weave.ts'
 import { EditorView } from '@codemirror/view'
-
-const LIMIT = 15_000 // ms to wait for a branch
 
 export interface MergeWindowOptions {
   recorder: Recorder
@@ -23,29 +24,14 @@ export interface MergeWindowOptions {
   ask: (ask: Ask) => void
   settled: () => Promise<void>
   onMerged: () => void
+  texts: BranchTexts
 }
 
-export function mergeWindow({ recorder, docId, here, access, ask, settled, onMerged }: MergeWindowOptions): {
-  start: (from: BranchId) => void
-  /** A branch's text, from the server. */
-  receive: (source: Uint8Array) => void
-} {
+export function mergeWindow({ recorder, docId, here, access, ask, settled, onMerged, texts }: MergeWindowOptions): { start: (from: BranchId) => void } {
   const dialog = element<HTMLDialogElement>('merge-window')
   const button = element<HTMLButtonElement>('merge')
-  let waiting: ((source: Uint8Array | null) => void) | null = null
   let close = () => {} // ends the preview that is open
   let latest = 0
-
-  const fetchBranch = (id: BranchId) =>
-    new Promise<Uint8Array | null>((resolve) => {
-      const timer = setTimeout(() => waiting?.(null), LIMIT)
-      waiting = (source) => {
-        clearTimeout(timer)
-        waiting = null
-        resolve(source)
-      }
-      ask({ ask: 'fetch', id })
-    })
 
   async function start(id: BranchId): Promise<void> {
     const turn = ++latest
@@ -56,7 +42,7 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
     setText('merge-state', `Getting ${from.name}...`)
     for (const part of ['merge-clashes', 'merge-changes', 'merge-part', 'merge-close-row']) show(part, false)
     if (!dialog.open) dialog.showModal()
-    const source = await fetchBranch(id)
+    const source = await texts.get(id)
     if (turn !== latest || !dialog.open) return
     if (!source) return setText('merge-state', `${from.name} could not be loaded. Merging needs internet.`)
 
@@ -112,7 +98,7 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
         setText('merge-result', why)
         clashes.look() // which draws everything again
       }
-      const now = await fetchBranch(id)
+      const now = await texts.get(id)
       if (turn !== latest || !dialog.open) return
       if (!now) return stop('The server could not be reached. Nothing was merged.')
       if (preview.takeSource(now)) return stop(`Somebody changed ${from.name} just now. Look again before you merge.`)
@@ -123,7 +109,9 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
       }
       if (turn !== latest || !dialog.open) return
       recorder.doc.off('update', follow)
+      const changes = preview.changes() // before it is done, as nothing is new afterwards
       const before = preview.finish()
+      weave(changes, { name: from.name, ink: inkOfBranch(access.branches, id) }, { name: into, ink: inkOfBranch(access.branches, here) })
       onMerged()
       const alsoClose = element<HTMLInputElement>('merge-close-branch').checked
       close()
@@ -150,8 +138,7 @@ export function mergeWindow({ recorder, docId, here, access, ask, settled, onMer
   element('merge-cancel').addEventListener('click', () => dialog.close())
   dialog.addEventListener('close', () => {
     latest++
-    waiting?.(null)
     close()
   })
-  return { start: (from) => void start(from).catch(console.error), receive: (source) => waiting?.(source) }
+  return { start: (from) => void start(from).catch(console.error) }
 }

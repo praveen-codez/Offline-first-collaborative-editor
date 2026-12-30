@@ -18,11 +18,12 @@ export interface MessageOptions {
   ask: (ask: Ask) => void
   /** Deletes this device's copy, and opens the document again as the server has it. */
   startAgain: () => Promise<void>
+  go: (branch: BranchId) => void
   /** The sign-in address, if people can sign in and this person has not. */
   signInLink: () => string | null
 }
 
-export function messages({ doc, docId, branch, access, ask, startAgain, signInLink }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
+export function messages({ doc, docId, branch, access, ask, startAgain, go, signInLink }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
   let shown = ''
   let looking: { id: string; size: number } | null = null
 
@@ -38,6 +39,11 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
     link.className = 'button'
     link.textContent = `Go to ${branchName(access.branches, place)}`
     link.href = `#${placeOf(docId, place)}`
+    link.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return // in a tab of its own
+      event.preventDefault()
+      go(place)
+    })
     return link
   }
   const copyText = () => {
@@ -56,7 +62,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
     const review = state?.you.review ?? null
     const link = signInLink()
     // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
-    const now = JSON.stringify([role, owner, review, link, access.missing, access.isClosed, access.mustBranch])
+    const now = JSON.stringify([role, owner, review, link, access.missing, access.isClosed, access.mustBranch, access.mayBranch])
     if (now !== shown) {
       shown = now
       const [text, ...actions] = describe()
@@ -69,7 +75,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
       const leave = button(access.mayRead ? 'Go back to the shared version' : 'Remove this copy', () => void startAgain())
       if (access.missing === 'gone') return ['This document has no such branch. The link may be incomplete.', linkTo(MAIN)]
       if (access.missing) return ['Getting this branch. It has not been opened on this device before, so that needs internet.', linkTo(MAIN)]
-      if (review === 'pending' && access.mustBranch) return [`You changed main, which is protected now. ${owner} has been sent those changes, and will accept or reject them. Meanwhile you can work on a branch.`, copyText(), toBranches()]
+      if (review === 'pending' && access.mustBranch) return [`You changed main, which is protected now. ${owner} has been sent those changes, and will accept or reject them. ${access.mayBranch ? 'Meanwhile you can work on a branch.' : ''}`.trim(), copyText(), ...(access.mayBranch ? [toBranches()] : [])]
       if (review === 'pending') return [`You changed this document after your access to it changed. ${owner} has been sent those changes, and will accept or reject them. Until then you can read and copy, but not type.`, copyText()]
       if (review === 'rejected') return [`${owner} did not accept the changes you made after your access changed. They are only on this device now. Copy what you want to keep.`, copyText(), leave]
       if (review === 'too-big') return ['The changes you made after your access changed are too big to send to the owner. They are only on this device. Copy what you want to keep.', copyText(), leave]
@@ -85,6 +91,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, signInLi
       if (role === 'guest-refused') return [`${owner} asks everyone to sign in before opening this document.`, ...maybeSignIn]
       if (role === 'blocked') return [`${owner} has removed your access to this document. Text that was on this device already stays here.`]
       if (access.isClosed) return ['This branch is closed. You can read it, but not change it. The owner, or whoever made it, can open it again under "Branch".']
+      if (access.mustBranch && !access.mayBranch) return [`Main is protected, and only ${owner} and co-owners start branches. You can work on a branch that is there already.`, button('Show the branches', () => element('branches-open').click())]
       if (access.mustBranch) return ['Main is protected. To change something, start a branch, and then ask to merge it.', toBranches()]
       return ['']
     }

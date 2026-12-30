@@ -111,19 +111,22 @@ export class Room extends DurableObject<Env> {
   private stateFor(socket: WebSocket, leaving?: WebSocket): RoomState {
     const { user, branch } = connectionOf(socket)
     const role = this.access.roleOf(user)
-    const { owners, access, guests, roomSig, protectedMain } = this.access.settings
+    const { owners, access, guests, roomSig, protectedMain, ownersBranch } = this.access.settings
     const boss = this.access.owner()
-    const others = canRead(role) ? this.ctx.getWebSockets().filter((other) => other !== leaving && connectionOf(other).branch === branch) : []
+    const others = canRead(role) ? this.ctx.getWebSockets().filter((other) => other !== leaving) : []
+    const here = others.filter((other) => connectionOf(other).branch === branch)
     return {
       you: { id: user?.id ?? null, role, review: user ? this.access.reviewOf(user.id, branch) : null },
       // Guests learn the owner's name only.
       owner: boss ? { name: boss.name, email: user && !user.guest ? boss.email : null } : null,
       access,
       guests,
-      here: others.map((other) => ({ connection: connectionOf(other).id, name: this.nameOf(other), role: this.roleOf(other) })),
+      here: here.map((other) => ({ connection: connectionOf(other).id, name: this.nameOf(other), role: this.roleOf(other) })),
+      elsewhere: others.flatMap((other) => (here.includes(other) || !canRead(this.roleOf(other)) ? [] : { branch: connectionOf(other).branch, name: this.nameOf(other) })),
       branches: canRead(role) ? [...this.branches.all.values()].map((one) => ({ id: one.id, name: one.name, parent: one.parent, by: one.by, closed: one.closed, mayClose: this.mayClose(one, user) })) : [],
       requests: canRead(role) ? this.requests.listFor(user) : [],
       protectedMain,
+      ownersBranch,
       noBranch: canRead(role) && !this.branches.has(branch),
       people: canSettle(role) && owners.length ? this.access.list() : [],
       proposals: canSettle(role) ? this.access.proposals() : [],
@@ -203,7 +206,7 @@ export class Room extends DurableObject<Env> {
         access.setReview(user.id, branch, null)
         break
       case 'branch': {
-        if (!canWrite(role)) return // also where they may not type, such as on a protected main
+        if (!canWrite(role) || (access.settings.ownersBranch && !canSettle(role))) return // also where they may not type, such as on a protected main
         const made = this.branches.add(ask.name, branch, user, this.nameOf(socket))
         if (typeof made === 'string') return this.reply(socket, { refused: made })
         // Copied here and not by the page: an editor may not send the picks of a co-owner, which the text can hold.
@@ -230,6 +233,7 @@ export class Room extends DurableObject<Env> {
       case 'fetch':
         // Whoever may read can open any branch.
         if (!canRead(role) || !this.branches.has(ask.id)) return
+        this.reply(socket, { text: ask.id })
         send(socket, pack(MessageType.branch, 0, Y.encodeStateAsUpdate(this.textOf(ask.id).doc)))
         this.forgetUnused()
         return
@@ -243,6 +247,17 @@ export class Room extends DurableObject<Env> {
         if (open) this.requests.decide(open, 'withdrawn', this.nameOf(socket)) // nobody could merge it now
         break
       }
+      case 'rename': {
+        const chosen = this.branches.all.get(ask.id)
+        if (!chosen || !this.mayClose(chosen, user)) return
+        const problem = this.branches.rename(chosen, ask.name)
+        if (problem) return this.reply(socket, { refused: problem })
+        break
+      }
+      case 'owners-branch':
+        if (role !== 'owner') return
+        access.change({ ownersBranch: ask.on })
+        break
       case 'protect':
         if (role !== 'owner') return
         access.change({ protectedMain: ask.on })

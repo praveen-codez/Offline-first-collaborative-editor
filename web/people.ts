@@ -2,7 +2,7 @@
 // again, so hiding a control here is only for clarity.
 import { canSettle, USERNAME, type Access as Rule, type Ask, type GivenRole, type PersonInfo, type Role } from '../core/roles.ts'
 import type { Access } from './access.ts'
-import { element, inkOf, make, setText, show } from './dom.ts'
+import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
 
 export const ROLE_NAMES: Record<Role, string> = {
   owner: 'Owner',
@@ -55,7 +55,9 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     if (!state) return
     const { you, owner } = state
     const isOwner = you.role === 'owner'
-    element('owner-name').className = owner ? inkOf(owner.name) : ''
+    const ink = owner ? inkOf(owner.name) : ''
+    element('owner-face').parentElement!.className = `owner-card ${ink}`
+    element('owner-face').dataset.initial = owner ? initialOf(owner.name) : '?'
     setText('owner-name', owner ? owner.name : 'Nobody')
     setText('owner-email', owner?.email ?? '')
     setText('your-role', owner ? (YOURS[you.role] ?? '') : 'This document has no owner, so anyone with the link can edit it and nobody can settle clashes or change these rules.')
@@ -69,19 +71,39 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
     setText('rules-note', noteFor(state.access, state.guests))
     show('invite', isOwner)
 
+    showHere([...new Set(state.here.map(({ name }) => name))])
     const here = new Map(state.here.map((person) => [person.name, person] as const))
     const list = element('everyone')
     const everyone = canSettle(you.role) ? state.people : []
     show('everyone-part', canSettle(you.role))
     if (list.contains(document.activeElement) && document.activeElement instanceof HTMLSelectElement) return
     const order = (person: PersonInfo) => [person.role !== 'waiting', person.role !== 'owner', !person.given, person.name].join()
-    list.replaceChildren(...[...everyone].sort((x, y) => (order(x) < order(y) ? -1 : 1)).map((person) => row(person, isOwner, here.has(person.name), you.id)))
+    list.replaceChildren(...[...everyone].sort((x, y) => (order(x) < order(y) ? -1 : 1)).map((person, turn) => {
+      const item = row(person, isOwner, here.has(person.name), you.id)
+      item.style.setProperty('--turn', `${turn}`)
+      return item
+    }))
+  }
+
+  /** Those who have the same text open now, as faces. */
+  function showHere(names: string[]): void {
+    const key = names.join('\n')
+    const faces = element('here-faces')
+    if (faces.dataset.shown === key) return
+    faces.dataset.shown = key
+    faces.replaceChildren(...names.slice(0, 10).map((name) => {
+      const face = faceOf(name)
+      face.title = name
+      return face
+    }))
+    setText('here-count', `${names.length} here now`)
   }
 
   function row(person: PersonInfo, mayChange: boolean, isHere: boolean, you: string | null): HTMLElement {
-    const item = make('li')
+    const item = make('li', `${inkOf(person.name)}${isHere ? ' here' : ''}${person.role === 'waiting' ? ' waits' : ''}`)
+    item.append(faceOf(person.name))
     const about = make('div', 'about')
-    about.append(make('strong', inkOf(person.name), person.name + (person.id === you ? ' (you)' : '')))
+    about.append(make('strong', '', person.name + (person.id === you ? ' (you)' : '')))
     const details = [person.invited ? 'invited, has not opened it yet' : (person.email ?? (person.guest ? 'guest' : '')), isHere ? 'here now' : ''].filter(Boolean)
     if (details.length) about.append(make('span', 'details', details.join(', ')))
     item.append(about)
@@ -113,6 +135,14 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, google: () 
   }
   const noAccount = (name: string) => setText('invite-result', `Nobody has the username ${name}. Ask them to create an account first.`)
   return { update, noAccount }
+}
+
+/** The round letter of a person, beside their name in full. */
+export function faceOf(name: string): HTMLElement {
+  const face = make('span', `face ${inkOf(name)}`)
+  face.dataset.initial = initialOf(name)
+  face.setAttribute('aria-hidden', 'true')
+  return face
 }
 
 function noteFor(rule: Rule, guests: boolean): string {

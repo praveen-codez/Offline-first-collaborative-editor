@@ -60,3 +60,43 @@ export async function replaceLast(page: Page, text: string): Promise<void> {
 }
 /** Waits until the app itself is stored, so that it can open with no internet. */
 export const appIsStored = (page: Page) => page.evaluate(async () => void (await navigator.serviceWorker.ready))
+
+/** Every visible piece of text whose colours are too close, as it is really drawn. */
+const unreadable = (page: Page) =>
+  page.evaluate(() => {
+    const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const rgb = (colour: string, under: number[]) => {
+      pen.globalCompositeOperation = 'copy'
+      pen.fillStyle = `rgb(${under.join(' ')})`
+      pen.fillRect(0, 0, 1, 1)
+      pen.globalCompositeOperation = 'source-over'
+      pen.fillStyle = colour
+      pen.fillRect(0, 0, 1, 1)
+      return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3)
+    }
+    const backOf = (element: Element | null): number[] => (element ? rgb(getComputedStyle(element).backgroundColor, backOf(element.parentElement)) : [255, 255, 255])
+    const brightness = (colour: number[]) => {
+      const [r, g, b] = colour.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const found: string[] = []
+    for (const element of document.querySelectorAll('body *')) {
+      const words = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim()
+      if (!words || element.closest(':disabled, option, .leaving, dialog:not([open])') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+      const back = backOf(element)
+      const [low, high] = [brightness(back), brightness(rgb(getComputedStyle(element).color, back))].sort((x, y) => x - y)
+      const contrast = (high! + 0.05) / (low! + 0.05)
+      if (contrast < 4.5) found.push(`"${words.slice(0, 30)}" ${contrast.toFixed(1)}`)
+    }
+    return found.join(', ')
+  })
+
+/** What stays unreadable. On a busy computer the colours of a new theme reach some words a moment later than others. */
+export async function staysUnreadable(page: Page): Promise<string> {
+  let found = await unreadable(page)
+  for (let tries = 0; found && tries < 8; tries++) {
+    await page.waitForTimeout(250)
+    found = await unreadable(page)
+  }
+  return found
+}

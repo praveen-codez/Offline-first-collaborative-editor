@@ -28,9 +28,9 @@ export class BranchList {
     return id === MAIN || this.all.has(id)
   }
 
-  /** Why a branch with this name cannot be open now, or null if it can. */
-  problem(name: string): 'name' | 'many' | null {
-    const open = [...this.all.values()].filter(({ closed }) => !closed)
+  /** Why a branch with this name cannot be open now, or null if it can. `but` is one that will not be in its way. */
+  problem(name: string, but?: Branch): 'name' | 'many' | null {
+    const open = [...this.all.values()].filter(({ id, closed }) => !closed && id !== but?.id)
     if (open.length >= MOST_OPEN) return 'many'
     const wanted = name.toLowerCase()
     return !name || wanted === MAIN_NAME || open.some((branch) => branch.name.toLowerCase() === wanted) ? 'name' : null
@@ -51,6 +51,14 @@ export class BranchList {
   remove({ id }: Branch): void {
     this.sql.exec('DELETE FROM branches WHERE id = ?', id)
     this.all.delete(id)
+  }
+
+  rename(branch: Branch, given: string): 'name' | null {
+    const name = cleanBranchName(given)
+    if (!name || this.problem(name, branch) === 'name') return 'name'
+    this.sql.exec('UPDATE branches SET name = ? WHERE id = ?', name, branch.id)
+    this.all.set(branch.id, { ...branch, name })
+    return null
   }
 
   setClosed(branch: Branch, closed: boolean): void {
