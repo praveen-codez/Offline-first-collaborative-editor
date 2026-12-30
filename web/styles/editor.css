@@ -212,9 +212,9 @@
 @property --fade-left { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --fade-right { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @keyframes more-tools {
-  from { --fade-left: 0px; --fade-right: 40px; }
-  10%, 90% { --fade-left: 40px; --fade-right: 40px; }
-  to { --fade-left: 40px; --fade-right: 0px; }
+  from { --fade-left: 0px; --fade-right: 2.4rem; }
+  10%, 90% { --fade-left: 2.4rem; --fade-right: 2.4rem; }
+  to { --fade-left: 2.4rem; --fade-right: 0px; }
 }
 @media (max-width: 58rem) {
   #tools button { min-width: 2.75rem; min-height: 2.75rem; }
@@ -251,6 +251,20 @@
   #bar:has(.away) #people { flex: 1 1 0; min-width: 0; }
   #bar #people li { flex: none; height: 1.7rem; line-height: 1.7rem; font-size: 0.85rem; }
   #tools { padding-block: 0; }
+}
+@media (max-width: 24rem) {
+  /* Beside four buttons only the title fits. What is saved gets a line of its own below them. */
+  #bar .what { display: contents; }
+  #title { flex: 1 1 0; min-width: 0; }
+  #bar .under { order: 1; flex: 1 0 100%; }
+  #status { white-space: nowrap; }
+}
+@media (max-width: 57.99rem) and (max-height: 31.25rem) {
+  /* A phone held sideways, or a page zoomed in a lot: the bar scrolls away, and only the tools stay. */
+  #top { display: contents; }
+  #tools, #tool-panel { position: sticky; top: 0; z-index: 5; }
+  #tools { padding-block: 0; }
+  #tool-panel { top: 2.75rem; }
 }
 
 .print-frame { position: fixed; width: 0; height: 0; border: 0; }

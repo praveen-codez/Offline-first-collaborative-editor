@@ -1,5 +1,7 @@
 /* What every page shares: letters, buttons, fields, the logo and the theme picker. */
-:root { font: 1.0625rem/1.55 var(--reading); }
+/* Nearly everything is measured in rem, so this one size scales it all: the same up to 1920 px wide, then growing with
+   the window. The part in rem lets the zoom of the browser still work, which vw alone would not. */
+:root { font: clamp(1.0625rem, 0.5rem + 0.47vw, 1.625rem)/1.55 var(--reading); }
 *, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--desk); color: var(--text); }

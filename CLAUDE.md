@@ -93,7 +93,8 @@ From `reference/`:
 7. `core/` imports nothing from the DOM, the network or Cloudflare.
 8. Someone who may not read gets no text, presence or names, in any message.
 9. Text, names and formatting come from other people: use `textContent`, never `innerHTML`, and read attributes only through `core/format.ts`.
-10. Colours live only in `web/styles/tokens.css`, once for each theme. Everything else uses their names, so that both themes work.
+10. Sizes are in `rem`, so that the one size on `:root` (`web/styles/base.css`) scales the whole site on wide screens. Only hairlines, outlines and shadows are in pixels.
+11. Colours live only in `web/styles/tokens.css`, once for each theme. Everything else uses their names, so that both themes work.
 
 ## Working here
 - Port the matching tests from `reference/tests/` before porting a module.
