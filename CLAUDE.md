@@ -13,10 +13,10 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 `reference/` is a tested prototype of the hard parts. It is the source of truth for behaviour, except where `SPEC.md` says the prototype was wrong: port it, do not reinvent it. Keep the behaviour identical, but write the port as readable TypeScript. Run it with `cd reference && npm install && npm test`.
 
 ## Current state
-M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour, and for Review (`SPEC.md` 6.14). Sign-in shows only once the two Google secrets are set (README); until then guests may own documents. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
+M1 to M6, live cursors, rich text, Google sign-in and roles are done and deployed to https://offline-editor.praveencodez.workers.dev. The tour is at `/demo`, and the ten people at `/demo#ten`; the deployed site still has the older demo page there. Git-like features (`SPEC.md` 6.8 to 6.12) are done but not deployed: commits, branches, merging, merge requests, "Protect main", the branch graph and a branch story in the tour. The same goes for the redesign (`SPEC.md` 6.13): the name Variorum, two themes, an editor with menus and a page like paper, clash cards, the opening page and the tour, for Review (`SPEC.md` 6.14), and for signing in with a username and password (`SPEC.md` 6.7). Google sign-in shows only once its two secrets are set (README); until then guests may own documents. Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
-From the root:
+From the root, after `npm install`:
 - `npm test`: unit tests, then `rounds`, `fuzz` and `speed`. One file: `npx vitest run tests/sync.test.ts`, or one test: add `-t "part of its name"`
 - `npm run check`: types, for the app and then the server
 - `npm run dev`: the site with live reload. Run `npx wrangler dev` beside it, as Vite passes `/ws`, `/api` and `/auth` to port 8787. Wrangler serves `dist/`, so build once first.
@@ -29,7 +29,8 @@ From the root:
 - `npm run test:pick`: owner picks, locked words, matching edits and key backup.
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
 - `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
-- `npm run test:people`: the same in browsers. A folder as argument saves screenshots.
+- `npm run test:passwords`: signing up and in with a password, and the lock after wrong tries, against the server itself.
+- `npm run test:people`: roles and Google sign-in in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
 - `npm run test:merge`: merging a branch in browsers, with clashes settled in the preview.
 - `npm run test:requests`: merge requests and Protect main, against the server and then in browsers.
@@ -37,13 +38,14 @@ From the root:
 - `npm run test:review`: the owner's Review in browsers: marks, keeping, undoing, messages to editors. A folder as argument to `tests/browser/review.ts` saves screenshots.
 - `npm run test:look`: both themes on a computer and a phone, and whether all text can be read. A folder as argument to `tests/browser/look.ts` saves screenshots of every screen.
 - `npm run test:demo`: the tour's ten people, their "nothing lost" check, the branch story, and opening it offline. `node tests/browser/demo.ts - <folder>` saves screenshots.
+- `node tests/browser/ten.ts [folder] [port]`: ten real browsers typing with real keys, on good and bad networks. It has no npm script, so build first.
 - `npm run test:update`: how open pages move to a new version of the app.
 - `node tests/clashes/rounds.ts <runs> <seed>` and `node tests/clashes/fuzz.ts <runs> <seed>`: longer or repeated clash runs. Add `branches` to put people on branches instead of offline. Counts can move by one or two for the same seed, because client IDs are random.
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
 - `npm run backup`: the last build on this laptop, with no internet, as a fallback for the finale.
 - `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
 
-The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. The exception is `storm.ts`, which shares port 8811 with `test:access`; its third argument sets another port.
+The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. Two pairs share a port and must not overlap: `storm.ts` and `test:access` (8811; the third argument of `storm.ts` sets another), and `test:passwords` and `test:review` (8831).
 
 From `reference/`:
 - `npm test`: cases, rounds, fuzz and speed
@@ -64,7 +66,8 @@ From `reference/`:
 - "Protect main" is one check in `mayEdit` of `server/room.ts`. Refused edits to main become a proposal, like those of someone who lost access. A branch is marked merged only after the server has checked that its parent holds everything on it.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - Review (`core/review.ts`, `web/review.ts`) is worked out from the text, its notes and what this device has kept in `reviewed:<place>`. It has to leave out exactly the characters of open clashes (`charactersOf`), or a change could be in neither place. `web/marks.ts` draws in the text only while the folder is open, as most browser tests read the text from the page.
-- `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users and sessions, and the Worker tells a room who is connecting.
+- `core/roles.ts` says who may do what. `server/room.ts` enforces it for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users, passwords and sessions, and the Worker tells a room who is connecting.
+- An account is a guest unless it has a Google ID or a row in `passwords` (`MEMBER` in `server/accounts.ts`). The clean-up in `alarm()` repeats that rule in its own SQL: change both together, or members are deleted once their sessions end. Password accounts have no email, so show `email ?? name`, and they cannot be invited.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
 - Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.
