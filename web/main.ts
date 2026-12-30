@@ -16,6 +16,8 @@ import { commitsPanel } from './commits.ts'
 import { element, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
+import { offlineBadge } from './badge.ts'
+import { liftPage } from './motion.ts'
 import { closeHome, openHome } from './home.ts'
 import { editorMenus, placeUnder } from './menus.ts'
 import { mergeWindow } from './merge.ts'
@@ -45,6 +47,7 @@ tourWindow()
 
 function notice(text: string): void {
   setText('notice-text', text)
+  document.querySelector('.gliding-page')?.remove() // no document follows it
   show('notice')
 }
 
@@ -52,6 +55,7 @@ function notice(text: string): void {
 const linkedPlace = () => readPlace(location.hash.slice(1))
 
 async function start(author: string): Promise<void> {
+  const landPage = liftPage(document.querySelector('#welcome .start')!)
   closeHome()
   let linked = linkedPlace()
   if (!linked) {
@@ -91,6 +95,7 @@ async function start(author: string): Promise<void> {
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
   const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place }) })
+  landPage(element('editor'), document.querySelector('.desk')!)
   const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
@@ -228,12 +233,13 @@ async function start(author: string): Promise<void> {
     if (!access.mayWrite) return 'View only'
     return now === 'saving' ? 'Saving...' : 'All changes saved'
   }
+  const showBadge = offlineBadge()
   let status: SyncStatus = 'offline'
   function showStatus(now: SyncStatus): void {
     status = now
     setText('status', statusText(now))
     showSaved(now)
-    element('bar').style.setProperty('--dot', `${element('status').offsetLeft + 5}px`) // where the colour of "offline" starts from
+    showBadge(now, statusText(now))
     element('bar').dataset.status = now
     access.online = now === 'saving' || now === 'saved'
     branches.update()

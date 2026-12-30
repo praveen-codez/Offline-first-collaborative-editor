@@ -121,25 +121,27 @@ try {
   await owner.click('#welcome .theme-picker button:has-text("Auto")')
   await owner.waitForFunction(() => document.documentElement.dataset.theme === 'light')
 
-  // Ink runs down the page for the dark theme, and an eraser brings the light one back.
+  // A lamp goes out and on again, and the colours change while it is dark.
   const choose = (name: string) => owner.click(`#welcome .theme-picker button:has-text("${name}")`)
   const errors: string[] = []
   owner.on('pageerror', (error) => errors.push(error.message))
-  await owner.waitForSelector('.theme-ink', { state: 'detached' })
+  await owner.waitForSelector('.lamp', { state: 'detached' })
+  await owner.evaluate(() => {
+    new MutationObserver(() => { const lamp = document.querySelector('.lamp i:last-child'); (window as any).darkness = lamp && Number(getComputedStyle(lamp).opacity) }).observe(document.documentElement, { attributeFilter: ['data-theme'] })
+  })
   for (const [name, want] of [['Dark', 'dark'], ['Light', 'light']] as const) {
     await choose(name)
-    await owner.waitForSelector('.theme-ink', { state: 'attached' })
-    check(`${name} is there while the colours still move`, await theme(owner), want)
-    await owner.waitForSelector('.theme-ink', { state: 'detached' })
-    check('and nothing of the movement stays', await owner.evaluate(() => document.getAnimations().filter((one) => (one.effect as KeyframeEffect)?.pseudoElement?.startsWith('::view-transition')).length), 0)
+    await owner.waitForFunction((want) => document.documentElement.dataset.theme === want, want)
+    check(`${name} comes while the lamp is out`, await owner.evaluate(() => (window as any).darkness > 0.8), true)
+    await owner.waitForSelector('.lamp', { state: 'detached' })
   }
   await choose('Dark')
   await choose('Light')
-  await owner.waitForTimeout(3000) // longer than both movements
-  check('the last of two quick choices counts', `${await theme(owner)} ${await owner.locator('.theme-ink').count()}`, 'light 0')
+  await owner.waitForTimeout(1200) // longer than both movements
+  check('the last of two quick choices counts', `${await theme(owner)} ${await owner.locator('.lamp').count()}`, 'light 0')
   await owner.emulateMedia({ reducedMotion: 'reduce' })
   await choose('Dark')
-  check('without movement it changes at once', `${await theme(owner)} ${await owner.locator('.theme-ink').count()}`, 'dark 0')
+  check('without movement it changes at once', `${await theme(owner)} ${await owner.locator('.lamp').count()}`, 'dark 0')
   await choose('Auto')
   check('and none of it fails', errors.join(), '')
   await owner.emulateMedia({ reducedMotion: 'no-preference' })
@@ -303,11 +305,32 @@ try {
     await page.keyboard.press('Backspace')
     await page.keyboard.type(people[i]![1])
   }
+  await pages[0]!.waitForSelector('#offline-badge:not([hidden])')
+  check('a badge says so', await pages[0]!.locator('#offline-badge').innerText(), OFFLINE)
+  check('and the bar keeps the colour of the theme', await pages[0]!.locator('#bar').evaluate((bar) => {
+    const colour = (value: string) => Object.assign(bar.appendChild(document.createElement('i')), { style: `color: ${value}` })
+    const probe = colour('var(--bar)')
+    const want = getComputedStyle(probe).color
+    probe.remove()
+    return getComputedStyle(bar).backgroundColor === want
+  }), true)
+  await pages[0]!.locator('#offline-badge').evaluate((badge) => Promise.all(badge.getAnimations().map((one) => one.finished))) // it bounces in
+  for (const width of [1500, 1280, 1000, 760, 390]) {
+    await pages[0]!.setViewportSize({ width, height: 780 })
+    check(`the badge covers nothing at ${width}`, await pages[0]!.evaluate(() => {
+      const badge = document.getElementById('offline-badge')!.getBoundingClientRect()
+      const others = [...document.querySelectorAll('#bar :is(#title, #role, #menus button, .right button)')].map((one) => one.getBoundingClientRect()).filter(({ width }) => width)
+      return badge.left >= 0 && badge.right <= innerWidth && others.every((one) => one.right <= badge.left + 1 || one.left >= badge.right - 1 || one.bottom <= badge.top + 1 || one.top >= badge.bottom - 1)
+    }), true)
+  }
+  await pages[0]!.setViewportSize(SIZES.computer)
   await lookAt(pages[0]!, 'offline')
   for (const page of pages) {
     await page.context().setOffline(false)
     await hasStatus(page, SAVED)
   }
+  check('it says when the connection is back', await pages[0]!.locator('#offline-badge.is-back').innerText(), SAVED)
+  await pages[0]!.waitForSelector('#offline-badge', { state: 'hidden' })
   await owner.waitForSelector('.clash')
   check('both versions are there', await clashesOn(owner), 'Asha: 6 | Ravi: 7 or maybe 8')
   await lookAt(owner, 'clash')

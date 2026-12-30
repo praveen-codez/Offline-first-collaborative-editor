@@ -28,6 +28,9 @@ const TEXT: [string, string[]][] = [
   ['on-main', ['main', 'main-hover']],
   ['on-bar', ['bar']],
   ['on-offline', ['offline']],
+  ['on-badge', ['badge']],
+  ['text', ['under-one', 'under-other']], // the opening page has words on the strokes
+  ['quiet', ['under-one', 'under-other']],
   ['on-found', ['found', 'found-now']],
   ['on-ink', ['good', 'bad', ...INKS]],
 ]

@@ -1,5 +1,5 @@
-/* The opening page: a page to start on, over two versions of one story, and the documents of this device in folders. */
-#welcome { --across: 0; --down: 0; position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: 100dvh; }
+/* The opening page: a page to start on, on the same desk as in the editor, and the documents of this device in folders. */
+#welcome { --rail: 4.6rem; --across: 0; --down: 0; position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: 100dvh; }
 #welcome .foot { position: sticky; bottom: 0; z-index: 2; }
 #welcome .foot:has(#ready:empty) { display: none; }
 .page-top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.45rem 1rem; background: var(--bar); color: var(--on-bar); }
@@ -13,17 +13,12 @@
 .page-top :focus-visible { outline-color: var(--on-bar); }
 #welcome:not([data-kind='new']) .for-new, #welcome:not([data-kind='returning']) .for-returning, #welcome:not([data-kind='linked']) .for-linked, #welcome[data-kind='linked'] #tour-line { display: none; }
 
-/* Two versions of a story run down the strokes of the logo and meet at the point. */
-.streams { position: absolute; z-index: -1; top: 3rem; left: 50%; display: block; width: 24rem; height: auto; margin-left: -12rem; overflow: visible; }
-.streams .one > .stroke > path { fill: var(--stroke-one); }
-.streams .other > .stroke > path { fill: var(--stroke-other); }
-.streams .both { fill: var(--stroke-both); }
-.streams text { font: 600 47px var(--display); font-variation-settings: 'SOFT' 100, 'WONK' 1; letter-spacing: -0.03em; }
-.streams .one text { fill: var(--words-one); }
-.streams .other text { fill: var(--words-other); }
+/* The same two strokes of the logo as under the page of a document, in the same place (styles/editor.css). */
+.under-page { position: fixed; z-index: -1; inset: 3rem 0 0; pointer-events: none; }
+.under-page::before, .under-page::after { content: ''; position: absolute; inset: 0; background: var(--under-one); clip-path: polygon(0 0, 37.5% 0, 62.5% 100%, 37.5% 100%); }
+.under-page::after { z-index: -1; background: var(--under-other); clip-path: polygon(100% 0, 62.5% 0, 37.5% 100%, 62.5% 100%); }
 
-.stage { flex: 1; display: grid; gap: 2rem; padding: 12rem 0.75rem 2.5rem; grid-template-columns: minmax(0, 1fr); align-content: start; }
-[data-kind='returning'] .stage { padding-top: 7rem; }
+.stage { flex: 1; display: grid; gap: 2rem; padding: 1.75rem 0.75rem 2.5rem; grid-template-columns: minmax(0, 1fr); align-content: start; }
 /* The page, and an older version of it that looks out from under it */
 .start { position: relative; isolation: isolate; display: grid; gap: 1.1rem; align-content: start; padding: clamp(1.75rem, 6vw, 4rem) clamp(1.25rem, 7vw, 4.25rem); }
 .start::before, .start::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--sheet); box-shadow: var(--paper), var(--high); }
@@ -52,7 +47,7 @@
 #signed-in button { min-height: 0; padding: 0.15rem 0.6rem; }
 
 /* Documents in folders. The cover has the title; the page behind it looks out, and springs up when somebody reaches for it. */
-#recent { min-width: 0; padding: clamp(0.9rem, 2.5vw, 1.5rem); border-radius: 1.4rem; background: var(--sheet); box-shadow: var(--high); }
+#recent { min-width: 0; padding: 0.5rem 0.25rem; }
 #recent h2 { font-size: 1.7rem; font-variation-settings: 'SOFT' 80, 'WONK' 1; outline: none; }
 #recent-list { --tall: 11.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--tall); gap: 1.1rem 0.9rem; margin: 1rem 0 1.2rem; padding: 0; list-style: none; }
 :is(#recent-list, .popping) li { position: relative; min-width: 0; perspective: 900px; }
@@ -95,40 +90,28 @@
 
 @media (min-width: 40rem) { #recent-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 62rem) {
-  .streams { top: 0; right: max(-6rem, (100% - 82rem) / 2 - 6rem); left: auto; width: auto; height: max(100dvh, 46rem); margin: 0; }
-  .stage, [data-kind='returning'] .stage { padding: 2.5rem max(2.5rem, (100% - 78rem) / 2) 0; }
-  .start { width: 39rem; min-height: 100%; }
-  [data-kind='returning'] .streams { right: auto; left: max(-9rem, (100% - 82rem) / 2 - 9rem); }
+  .under-page { inset: 7.75rem 0 2rem; }
+  .under-page::before, .under-page::after { inset: -30% auto -30% calc(50% - var(--rail) / 2 - 41rem); width: 82rem; }
+  .stage { align-content: stretch; padding: 1.75rem calc(1.25rem + var(--rail)) 0 1.25rem; }
+  [data-kind='returning'] .stage { padding: 2.5rem max(2.5rem, (100% - 78rem) / 2) 0; }
+  .start { width: min(48rem, 100%); margin: 0 auto; padding: 4.5rem 5.5rem; }
   [data-kind='returning'] .stage { grid-template-columns: 20.5rem minmax(0, 1fr); gap: 3rem; }
-  [data-kind='returning'] .start { width: auto; min-height: 30rem; align-self: start; padding: 2.75rem 2rem; }
+  [data-kind='returning'] .start { width: auto; margin: 0; min-height: 30rem; align-self: start; padding: 2.75rem 2rem; }
   #recent { align-self: start; margin-bottom: 2.5rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .streams .layer { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .streams .one.layer { transform: translate(calc(var(--across) * -12px), calc(var(--down) * -9px)); }
-  .streams .other.layer { transform: translate(calc(var(--across) * 16px), calc(var(--down) * 12px)); }
-  .streams .stroke { animation: 1s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  .streams .one .stroke { animation-name: come-down; }
-  .streams .other .stroke { animation-name: come-up; animation-delay: 90ms; }
-  .streams .both { animation: appear 0.3s 0.75s backwards; }
-  .streams .lines { animation: 4.8s cubic-bezier(0.25, 0.45, 0.15, 1) backwards; transition: transform 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  /* Moving the pointer up and down pulls the two stories past each other. */
-  .streams .one .lines { transform: translate(calc(var(--down) * 24px), calc(var(--down) * 59px)); }
-  .streams .other .lines { transform: translate(calc(var(--down) * 16px), calc(var(--down) * -59px)); }
-  .streams .one .lines { animation-name: run-up; }
-  .streams .other .lines { animation-name: run-down; }
+  .under-page::before, .under-page::after { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .under-page::before { transform: translate(calc(var(--across) * -10px), calc(var(--down) * -8px)); animation: come-down 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .under-page::after { transform: translate(calc(var(--across) * 14px), calc(var(--down) * 10px)); animation: come-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) 90ms backwards; }
   /* The page lies nearer than the strokes, so it moves the other way, a little. */
   .start { transform: translate(calc(var(--across) * 5px), calc(var(--down) * 4px)); transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); animation: land 0.95s linear(0, 0.35 12%, 0.92 28%, 1.08 40%, 1.03 55%, 0.99 72%, 1) 0.15s backwards; }
   .start::before { animation: fan-one 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) 0.6s backwards; }
   #recent { animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
   :is(#recent-list, .popping) li { animation: deal var(--spring) calc(120ms + min(var(--turn), 8) * 55ms) backwards; }
 }
-@keyframes come-down { from { transform: translate(-162px, -640px); } }
-@keyframes come-up { from { transform: translate(-162px, 640px); } }
-@keyframes run-up { from { transform: translate(483px, 1180px); } }
-@keyframes run-down { from { transform: translate(161px, -590px); } }
-@keyframes appear { from { opacity: 0; } }
+@keyframes come-down { from { transform: translate(-37.5%, -100%); } }
+@keyframes come-up { from { transform: translate(-37.5%, 100%); } }
 @keyframes deal { from { opacity: 0; transform: translateY(5rem) rotate(9deg) scale(0.8); } 30% { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(1.2rem); } }
 
