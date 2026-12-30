@@ -13,8 +13,9 @@ interface Kept {
   grant: Grant | null
   branches: BranchInfo[] // so that they can be opened offline
   protectedMain: boolean
+  ownersBranch: boolean
 }
-const NOTHING: Kept = { role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false }
+const NOTHING: Kept = { role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false, ownersBranch: false }
 
 export interface AccessOptions {
   docId: string
@@ -75,7 +76,8 @@ export class Access {
     return protectedMain && this.options.branch === MAIN && role === 'editor'
   }
   get mayBranch(): boolean {
-    return !this.missing && !!this.kept.role && canWrite(this.kept.role)
+    const { role, ownersBranch } = this.kept
+    return !this.missing && !!role && canWrite(role) && (!ownersBranch || canSettle(role))
   }
   get mayRead(): boolean {
     if (this.missing) return false
@@ -98,7 +100,7 @@ export class Access {
     if (!('state' in message)) return
     const { state } = message
     this.state = state
-    this.keep({ protectedMain: state.protectedMain, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(canRead(state.you.role) && { branches: state.branches }) })
+    this.keep({ protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(canRead(state.you.role) && { branches: state.branches }) })
     void this.prepareToSettle(state).catch(console.error)
     this.options.onChange()
   }
