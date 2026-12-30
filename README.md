@@ -9,7 +9,7 @@ A variorum is an edition that prints every version of a text beside the name of 
 
 ## What it does
 
-- Open a link, enter a name and type, or sign in with Google. Making a document needs sign-in once that is set up.
+- Open a link, enter a name and type, or sign in with Google or with a username and password. Making a document needs sign-in once that is set up.
 - The owner decides who may edit, only read, or not open a document at all, and can appoint co-owners. The server enforces it, and changes show on open pages at once.
 - If someone loses the right to edit while offline, their changes are not lost: the owner sees them and accepts or rejects them.
 - See who is here, their cursors, and their words as they type them.

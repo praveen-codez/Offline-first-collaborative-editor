@@ -290,8 +290,9 @@ async function start(author: string): Promise<void> {
 function showAccount(place: string | null): void {
   const { user, google } = session.account
   const signedIn = !!user && !user.guest
-  setText('account', signedIn ? `Signed in as ${user.email}` : google ? 'You are a guest.' : '')
+  setText('account', signedIn ? `Signed in as ${user.email ?? user.name}` : google ? 'You are a guest.' : '')
   show('sign-out', signedIn)
+  show('account-password', !signedIn)
   show('account-sign-in', google && !signedIn)
   element<HTMLAnchorElement>('account-sign-in').href = session.signInLink(place)
 }
@@ -371,12 +372,13 @@ async function askName(): Promise<void> {
   const signedIn = !!user && !user.guest
   element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
   show('signed-in', signedIn)
-  setText('signed-in-email', user?.email ?? '')
+  setText('signed-in-email', user?.email ?? user?.name ?? '')
   show('sign-in', google && !signedIn)
   element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked && placeOf(linked.docId, linked.branch))
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
   setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
+  show('password', !signedIn)
   if (!linked) setText('open', 'New document')
   show('join')
   if (matchMedia('(hover: hover)').matches) element('name').focus({ preventScroll: true }) // on a phone the keyboard would cover the page
@@ -389,6 +391,19 @@ element('join').addEventListener('submit', (event) => {
   localStore.setItem(NAME, author)
   void run(author)
 })
+element('password-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const isNew = (event as SubmitEvent).submitter?.id === 'password-sign-up'
+  const [username, secret] = [element<HTMLInputElement>('username'), element<HTMLInputElement>('secret')]
+  setText('password-result', '')
+  void session.password(isNew, username.value, secret.value).then((problem) => {
+    if (problem) return setText('password-result', problem)
+    localStore.setItem(NAME, session.account.user!.name)
+    location.reload() // a linked document then opens, now as this account
+  })
+})
+// Asking for the name again is what brings up the page with the sign-in form.
+element('account-password').addEventListener('click', () => element('change-name').click())
 element('try-again').addEventListener('click', () => location.reload())
 element('change-name').addEventListener('click', () => {
   localStore.removeItem(NAME)

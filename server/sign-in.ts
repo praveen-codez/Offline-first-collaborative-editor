@@ -1,4 +1,4 @@
-// Cookies, guests, and signing in with Google (OpenID Connect, authorization code flow with PKCE).
+// Cookies, guests, passwords, and signing in with Google (OpenID Connect, authorization code flow with PKCE).
 // https://developers.google.com/identity/openid-connect/openid-connect
 import { readPlace } from '../core/branches.ts'
 import type { User } from '../core/roles.ts'
@@ -7,6 +7,9 @@ import type { Env } from './worker.ts'
 
 const MAX_NAME = 40
 const FLOW_SECONDS = 600
+const USERNAME = /^[a-z0-9_.-]{3,30}$/
+const MIN_PASSWORD = 8
+const MAX_PASSWORD = 200
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com']
 
 /** What must still be true when Google sends the person back. Kept in a cookie on their browser meanwhile. */
@@ -41,7 +44,9 @@ export async function api(request: Request, env: Env, path: string): Promise<Res
     if (token) await accounts(env).signOut(token)
     return json({ user: null, google: googleReady(env) }, [cookie(request, sessionName(request), '', 0)])
   }
-  const name = cleanName(((await request.json().catch(() => null)) as { name?: unknown } | null)?.name)
+  const body = (await request.json().catch(() => null)) as { name?: unknown; username?: unknown; password?: unknown } | null
+  if (path === '/api/sign-up' || path === '/api/sign-in') return passwordSignIn(request, env, path === '/api/sign-up', body)
+  const name = cleanName(body?.name)
   if (!name) return new Response('A name is needed', { status: 400 })
   if (path === '/api/name' && token) {
     const user = await accounts(env).rename(token, name)
@@ -52,6 +57,27 @@ export async function api(request: Request, env: Env, path: string): Promise<Res
     return json({ user: guest.user, google: googleReady(env) }, [sessionCookie(request, guest.token)])
   }
   return new Response('Not found', { status: 404 })
+}
+
+async function passwordSignIn(request: Request, env: Env, isNew: boolean, body: { username?: unknown; password?: unknown } | null): Promise<Response> {
+  const username = typeof body?.username === 'string' ? body.username.trim().toLowerCase() : ''
+  const password = typeof body?.password === 'string' ? body.password : ''
+  if (!USERNAME.test(username) || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
+    return new Response('Bad username or password', { status: 400 })
+  }
+  const old = tokenOf(request)
+  let token: string
+  if (isNew) {
+    const made = await accounts(env).signUp(username, password, old)
+    if (!made) return new Response('That username is taken', { status: 409 })
+    token = made
+  } else {
+    const result = await accounts(env).signInWithPassword(username, password, old)
+    if (result === 'wrong') return new Response('Wrong username or password', { status: 401 })
+    if (result === 'locked') return new Response('Too many tries', { status: 429 })
+    token = result.token
+  }
+  return json({ user: await accounts(env).who(token), google: googleReady(env) }, [sessionCookie(request, token)])
 }
 
 /** Step 1: send the person to Google. */

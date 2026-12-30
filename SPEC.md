@@ -20,7 +20,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Review for the owner and co-owners: what others added and removed, to keep or to undo (section 6.14). *(added 29 December 2026)*
 - Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
-**Leave out:** email and password sign-in, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
+**Leave out:** email sign-in, password reset, sending emails, comments, direct device-to-device sync, desktop app, majority voting.
 
 **Limits to design for:** 10 people per document, 10,000 words, 1,000 notes.
 
@@ -36,7 +36,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Clash detection in the browser | Default | It must work offline |
 | Own sync client | Default | y-websocket sends each change at once, which breaks rule 1 in section 4 |
 | Cloudflare Durable Object per document | Default | Lasting storage on the free plan; one place per document |
-| Google sign-in and guests; no passwords or emails | Decided | Nothing secret to store, and no mail server |
+| Google sign-in, username and password, and guests; no emails | Decided | Passwords added on 30 December 2026 for people without Google. Still no mail server, so no reset |
 | Ownership proven by a signing key, linked to an account | Default | Any device can still check a pick offline, and the owner's other devices need no key file |
 | Accounts in one Durable Object | Default | No extra database service |
 | Git's features on top of Yjs, not git's own storage | Decided | Git merges by line and needs someone to run the merge; live typing and automatic offline merging have to stay |
@@ -321,6 +321,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Refused changes** of someone who could edit before are stored in `proposals` (one merged update per person, at most 1.9 MB). The owner or a co-owner looks, then accepts or rejects. An answer counts only for the size they looked at, as more may have arrived. Accepted changes keep their author and notes, so clashes appear as usual.
 - After a rejection that person cannot edit until their page has deleted its copy. Otherwise the rejected text would come back with their next change.
 - Refused changes of someone who never could edit are dropped.
+- **Passwords:** a username of 3 to 30 characters and a password of at least 8. Only a salted PBKDF2 hash is stored. Five wrong tries lock the username for 15 minutes. A forgotten password cannot be reset. These accounts are not guests, and have no email, so they cannot be invited by email.
 - **Sessions** are random tokens, stored hashed, for 180 days after last use. Requests that change something need this site's `Origin`; WebSockets from other sites are refused.
 
 ### 6.8 Commits

@@ -50,6 +50,21 @@
               <button id="open" class="main">Open document</button>
             </div>
           </form>
+          <details id="password" hidden>
+            <summary>Sign in with a username</summary>
+            <form id="password-form">
+              <label for="username">Username</label>
+              <input id="username" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" />
+              <label for="secret">Password</label>
+              <input id="secret" type="password" required minlength="8" maxlength="200" autocomplete="current-password" />
+              <div class="buttons">
+                <button id="password-sign-in" class="main">Sign in</button>
+                <button id="password-sign-up">Create account</button>
+              </div>
+              <p class="hint">A forgotten password cannot be reset.</p>
+              <p id="password-result" role="alert"></p>
+            </form>
+          </details>
           <p class="hint for-new">A text editor for up to ten people. Each letter is stored on this device as you type it, with or without internet.</p>
           <p id="tour-line">New here? <a class="tour-open" href="/demo">Take the tour</a></p>
         </section>
@@ -99,6 +114,7 @@
         <a id="account-sign-in" class="button" hidden>Sign in with Google</a>
         <button id="new-document" type="button">New document</button>
         <button id="change-name" type="button">Change name</button>
+        <button id="account-password" type="button" hidden>Sign in with a username</button>
         <a class="button tour-open" href="/demo">Take the tour</a>
         <button id="sign-out" type="button" hidden>Sign out</button>
         <div class="theme-picker"></div>
