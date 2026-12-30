@@ -214,7 +214,12 @@ function menuBar(bar: HTMLElement, menus: Menu[], done: () => void): void {
         const side = sideMenu(row, entry.more.map(rowOf))
         const holder = make('div', 'with-more')
         holder.append(row, side)
-        holder.addEventListener('pointerleave', () => side.hidePopover())
+        // Not at once: the entry may only have bounced from under the pointer, as the menu opens with a spring.
+        let leaving: ReturnType<typeof setTimeout> | undefined
+        holder.addEventListener('pointerleave', () => {
+          clearTimeout(leaving)
+          leaving = setTimeout(() => holder.matches(':hover') || side.hidePopover(), 300)
+        })
         return holder
       }
       row.addEventListener('click', () => {
@@ -252,9 +257,13 @@ function sideMenu(row: HTMLElement, entries: HTMLElement[]): HTMLElement {
     if (side.matches(':popover-open') || (row as HTMLButtonElement).disabled) return
     for (const other of row.closest('.menu')!.querySelectorAll<HTMLElement>('.side-menu:popover-open')) other.hidePopover()
     side.showPopover()
-    const [at, box] = [row.getBoundingClientRect(), side.getBoundingClientRect()]
-    const left = at.right + box.width > innerWidth ? at.left - box.width : at.right
-    side.style.inset = `${Math.max(8, Math.min(at.top - 6, innerHeight - box.height - 8))}px auto auto ${left}px`
+    // By offsets, which say where things end up while both menus are still moving.
+    const menu = row.closest<HTMLElement>('.menu')!
+    let top = menu.offsetTop + menu.clientTop - menu.scrollTop
+    for (let part: HTMLElement = row; part !== menu; part = part.offsetParent as HTMLElement) top += part.offsetTop
+    const start = menu.offsetLeft + menu.clientLeft
+    const left = start + row.offsetWidth + side.offsetWidth > innerWidth ? start - side.offsetWidth : start + row.offsetWidth
+    side.style.inset = `${Math.max(8, Math.min(top - 6, innerHeight - side.offsetHeight - 8))}px auto auto ${left}px`
   }
   side.addEventListener('beforetoggle', (event) => row.setAttribute('aria-expanded', String((event as ToggleEvent).newState === 'open')))
   row.addEventListener('pointerenter', open)
