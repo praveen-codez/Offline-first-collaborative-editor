@@ -16,7 +16,10 @@
   --accent: #f2a71b;
   --bar: #3b1a45;
   --on-bar: #ffffff;
-  --offline: #f2a71b; /* as a filled area it only ever means "offline" */
+  --badge: #ffffff; /* says "offline" in the bar */
+  --on-badge: #3b1a45;
+  --night: #0a070d; /* between two themes */
+  --offline: #f2a71b; /* marks a change that was made offline */
   --on-offline: #24152b;
   --good: #0b6b3a;
   --bad: #b0201f;
@@ -34,12 +37,7 @@
   --logo-a: #6b3a7a;
   --logo-b: #f2a71b;
   --logo-both: #3b1a45;
-  --stroke-one: #3b1a45; /* the two streams of the opening page */
-  --stroke-other: #f2a71b;
-  --stroke-both: #24152b;
-  --words-one: #a27ab0;
-  --words-other: #9a5f00;
-  --under-one: #d2cddb; /* the same strokes under the page of a document */
+  --under-one: #d2cddb; /* the two strokes of the logo, under the page */
   --under-other: #f0d9a8;
 
   --ink-0: #1f3fa8;
@@ -77,6 +75,9 @@
   --accent: #e7e1d8;
   --bar: #8a1a30;
   --on-bar: #fff4ec;
+  --badge: #e7e1d8;
+  --on-badge: #0b1222;
+  --night: #04060c;
   --offline: #f2b233;
   --on-offline: #0b1222;
   --good: #7fd6a4;
@@ -95,12 +96,7 @@
   --logo-a: #e7e1d8;
   --logo-b: #c2263f;
   --logo-both: #7d1428;
-  --stroke-one: #e7e1d8; /* the two streams of the opening page */
-  --stroke-other: #c2263f;
-  --stroke-both: #6d1023;
-  --words-one: #8f8a8c;
-  --words-other: #ff8797;
-  --under-one: #1d2741; /* the same strokes under the page of a document */
+  --under-one: #1d2741; /* the two strokes of the logo, under the page */
   --under-other: #4a1629;
 
   --ink-0: #9db4ff;

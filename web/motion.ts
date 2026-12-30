@@ -15,6 +15,29 @@ export function followPointer(area: HTMLElement): void {
   })
 }
 
+/**
+ * The page of the start screen becomes the page of the document. Call this before the start screen goes, and what it
+ * returns once the editor is there. Only an empty sheet moves: the editor itself must not, as it measures its lines.
+ */
+export function liftPage(start: Element): (editor: Element, desk: Element) => void {
+  const at = start.getBoundingClientRect()
+  if (isStill() || !at.width) return () => {}
+  const box = ({ left, top, right, bottom }: { left: number; top: number; right: number; bottom: number }) => ({ left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${Math.min(bottom, innerHeight) - top}px` })
+  const sheet = document.createElement('div')
+  sheet.className = 'gliding-page'
+  sheet.setAttribute('aria-hidden', 'true')
+  Object.assign(sheet.style, box(at))
+  document.body.append(sheet)
+  return (editor, desk) => {
+    if (!sheet.isConnected) return
+    document.getElementById('app')!.classList.add('glides')
+    const { left, top, right, bottom } = editor.getBoundingClientRect()
+    const to = box({ left, top, right, bottom: Math.min(bottom, desk.getBoundingClientRect().bottom) })
+    const glide = sheet.animate([{ ...box(at), easing: 'cubic-bezier(0.3, 0, 0.1, 1)' }, { ...to, opacity: 1, offset: 0.78 }, { ...to, opacity: 0 }], { duration: 560 })
+    void glide.finished.catch(() => {}).finally(() => sheet.remove())
+  }
+}
+
 /** A copy of the page gets small and flies into a folder, which takes it with a nudge. */
 export function flyInto(page: Element, folder: Element): void {
   if (isStill()) return

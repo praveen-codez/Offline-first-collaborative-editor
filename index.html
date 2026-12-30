@@ -29,16 +29,7 @@
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <div id="welcome" data-kind="new" hidden>
       <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
-      <!-- Two versions of one story run down the two strokes of the logo, and meet. web/home.ts writes the lines. -->
-      <svg class="streams" viewBox="0 0 648 594" aria-hidden="true">
-        <defs>
-          <clipPath id="stroke-one"><path d="M0 0h243l162 594H243z"/></clipPath>
-          <clipPath id="stroke-other"><path d="M648 0H405L243 594h162z"/></clipPath>
-        </defs>
-        <g class="layer one"><g class="stroke"><path d="M0 0h243l162 594H243z"/><g clip-path="url(#stroke-one)"><g class="lines"></g></g></g></g>
-        <g class="layer other"><g class="stroke"><path d="M648 0H405L243 594h162z"/><g clip-path="url(#stroke-other)"><g class="lines"></g></g></g></g>
-        <path class="both" d="m324 297 81 297H243z"/>
-      </svg>
+      <div class="under-page" aria-hidden="true"></div>
       <div class="stage">
         <section class="start">
           <h1 id="headline" class="for-new" aria-label="Write it together.">Write it <span id="last-word">together.</span></h1>
@@ -90,6 +81,7 @@
           <h1 id="title">Untitled document</h1>
           <div class="under"><div id="menus" role="menubar" aria-label="Menus"></div><span id="role"></span><p id="status" role="status"></p></div>
         </div>
+        <p id="offline-badge" aria-hidden="true" hidden></p>
         <div class="right">
           <ul id="people" aria-label="Also here now" aria-live="polite" tabindex="0"></ul>
           <button id="review-open" type="button" hidden></button>

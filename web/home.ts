@@ -6,17 +6,8 @@ import { playHeadline } from './headline.ts'
 import { followPointer, popAway, slideFrom } from './motion.ts'
 import type { RecentDocument, RecentDocuments } from './recent.ts'
 
-/** One story in two versions, which run down the strokes of the logo. */
-const STORY = [
-  ['At first', 'light,', 'six red', 'boats', 'slipped', 'out past', 'the bridge', 'singing,', 'and nobody', 'slept.'],
-  ['By last', 'light,', 'ten small', 'boats', 'drifted', 'home past', 'the harbour', 'silent,', 'and nobody', 'spoke.'],
-] as const
-const LINE = 59 // height, in the drawing's own measure
-const TIMES = 4 // enough to fill the stroke while the lines run
-
 /** Somebody who followed a link only needs a name, so sees nothing else. */
 export function openHome(recent: RecentDocuments, linked: boolean): void {
-  drawStory()
   followPointer(element('welcome'))
   show('welcome')
   if (linked) element('welcome').dataset.kind = 'linked'
@@ -24,21 +15,6 @@ export function openHome(recent: RecentDocuments, linked: boolean): void {
   if (element('welcome').dataset.kind === 'new') playHeadline(element('last-word'), element('headline'))
 }
 export const closeHome = (): void => show('welcome', false)
-
-function drawStory(): void {
-  document.querySelectorAll('#welcome .lines').forEach((holder, side) => {
-    const lines = Array.from({ length: TIMES }, () => STORY[side]!).flat()
-    holder.replaceChildren(...lines.map((words, i) => {
-      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
-      const y = (i - (TIMES - 2) * STORY[side]!.length) * LINE + 48
-      // Along the left edge of its stroke: one leans to the right, the other to the left.
-      text.setAttribute('x', `${side ? 423 - (y / 594) * 162 : 16 + (y / 594) * 243}`)
-      text.setAttribute('y', `${y}`)
-      text.textContent = words
-      return text
-    }))
-  })
-}
 
 const INKS = [6, 5, 3, 2, 0, 4] // the liveliest, so that neighbours differ
 

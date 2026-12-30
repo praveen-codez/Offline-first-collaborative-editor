@@ -1,7 +1,7 @@
 // Light, dark, or whatever the device uses. A small script at the top of each page sets the theme before anything is
 // drawn; this lets people choose, and follows the device while they have not. All documents share the choice.
 import { make } from './dom.ts'
-import { changeTheme } from './ink.ts'
+import { dimLamp } from './lamp.ts'
 import { isStill } from './motion.ts'
 
 const KEY = 'theme' // the scripts in index.html and demo.html read it too
@@ -21,7 +21,7 @@ export function chosenTheme(): Theme {
 
 const isDark = (theme: Theme): boolean => theme === 'dark' || (theme === 'system' && deviceIsDark.matches)
 
-/** The last choice. The browser changes the page a moment after a click, and by then there may be a newer one. */
+/** The last choice. The page changes a moment after a click, when the lamp is out, and by then there may be a newer one. */
 let wanted = chosenTheme()
 function apply(): void {
   document.documentElement.dataset.theme = isDark(wanted) ? 'dark' : 'light'
@@ -41,8 +41,8 @@ export function chooseTheme(theme: Theme): void {
   }
   const wasDark = isDark(wanted)
   wanted = theme
-  if (!document.startViewTransition || isStill() || isDark(theme) === wasDark) apply()
-  else changeTheme(apply, !wasDark)
+  if (isStill() || isDark(theme) === wasDark) apply()
+  else dimLamp(apply)
 }
 
 /** Fills every `.theme-picker` on the page. */

@@ -1,11 +1,18 @@
 /* The document is a window of an application: bars at the top and the bottom, and only the desk between them moves.
    On a small screen the whole page moves instead, as phones need. */
 #top { position: sticky; top: 0; z-index: 5; }
-#bar { display: grid; grid-template: 'home title right' auto 'home under under' auto / auto minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; padding: 0.4rem 0.9rem 0.3rem; background: var(--bar); color: var(--on-bar); position: relative; isolation: isolate; transition: color var(--calm); }
-/* Without a connection the colour floods the bar from its dot, and drains back into it. */
-#bar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--offline); clip-path: circle(0 at var(--dot, 28rem) 75%); transition: clip-path 0.7s cubic-bezier(0.5, 0, 0.2, 1); }
-#bar[data-status='offline'] { background: var(--offline); color: var(--on-offline); transition: color var(--calm), background-color 0s 0.7s; }
-#bar[data-status='offline']::before { clip-path: circle(110vw at var(--dot, 28rem) 75%); }
+#bar { display: grid; grid-template: 'home title right' auto 'home under under' auto / auto minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; padding: 0.4rem 0.9rem 0.3rem; background: var(--bar); color: var(--on-bar); }
+/* Without a connection a large badge takes the free space of the bar, and the small words make way for it. */
+#offline-badge { grid-area: badge; display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0; padding: 0.45rem 1.25rem 0.45rem 1rem; border-radius: 2rem; background: var(--badge); color: var(--on-badge); box-shadow: var(--high); font-size: 1.05rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+#offline-badge::before { content: ''; flex: none; width: 1.5rem; height: 1.5rem; background: currentColor; mask: var(--sign) center / contain no-repeat; --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.500 5.300A6.500 6.500 0 0 1 17.300 10H18a4.500 4.500 0 0 1 3.200 7.700M17 19H8A6 6 0 0 1 6.200 7.300M3 3l18 18'/%3E%3C/svg%3E"); }
+#offline-badge.is-back::before { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.500l5.500 5.500L20 7'/%3E%3C/svg%3E"); }
+#bar:has(#offline-badge:not([hidden])) { grid-template: 'home title badge right' auto 'home under badge .' auto / auto minmax(0, max-content) minmax(max-content, 1fr) auto; }
+#bar:has(#offline-badge:not([hidden])) #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#bar > #offline-badge { justify-self: center; }
+@media (max-width: 79.99rem) {
+  #bar:has(#offline-badge:not([hidden])) { grid-template: 'home title title right' auto 'home under badge badge' auto / auto max-content minmax(0, 1fr) auto; }
+  #bar > #offline-badge { justify-self: start; margin-left: 0.5rem; padding-block: 0.2rem; font-size: 0.98rem; }
+}
 #bar .what { display: contents; }
 #bar .right { grid-area: right; display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; min-width: 0; }
 #home { grid-area: home; padding: 0.3rem; border-radius: var(--round); background: color-mix(in srgb, var(--on-bar) 92%, transparent); }
@@ -52,7 +59,6 @@
 #bar #people { display: flex; margin: 0; padding: 0 0.25rem; border-radius: var(--round); list-style: none; }
 #bar #people li { height: 2rem; padding: 0 0.7rem; border-radius: 1rem; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 2px var(--bar); font-size: 0.92rem; font-weight: 650; line-height: 2rem; white-space: nowrap; transition: margin var(--quick), padding var(--quick); }
 #bar #people li + li { margin-left: 0.3rem; }
-#bar[data-status='offline'] #people li { box-shadow: 0 0 0 2px var(--offline); }
 @media (min-width: 48.01rem) {
   /* Many names may need more room than there is, and then slide. */
   #bar #people:has(li:nth-child(4)) { min-width: 0; padding: 2px 0.25rem; overflow-x: auto; scrollbar-width: none; }
@@ -66,7 +72,6 @@
 #bar button { min-height: 2.1rem; padding: 0.2rem 0.7rem; font-size: 0.95rem; border-color: transparent; background: color-mix(in srgb, currentColor 12%, transparent); }
 #bar button:hover { background: color-mix(in srgb, currentColor 24%, transparent); }
 #bar :focus-visible { outline-color: var(--on-bar); }
-#bar[data-status='offline'] :focus-visible { outline-color: var(--on-offline); }
 #bar :is(#branches-open, #people-open, #copy-link) { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
 #bar :is(#branches-open, #people-open, #copy-link)::before { content: ''; flex: none; width: 1.15rem; height: 1.15rem; background: currentColor; mask: var(--icon) center / contain no-repeat; }
 #branches-open { max-width: 15rem; overflow: hidden; --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='5.500' cy='4' r='2'/%3E%3Ccircle cx='5.500' cy='16' r='2'/%3E%3Ccircle cx='14.500' cy='6' r='2'/%3E%3Cpath d='M5.500 6v8M14.500 8c0 3.500-9 2-9 6'/%3E%3C/svg%3E"); }
@@ -226,6 +231,9 @@
   #bar .what { display: block; flex: 1 1 0; min-width: 7rem; line-height: 1.25; }
   #bar .right { flex: 0 1 auto; }
   #bar .under { min-height: 0; }
+  /* The badge is a strip of its own below the buttons. */
+  #bar:has(#offline-badge:not([hidden])) { flex-wrap: wrap; }
+  #bar > #offline-badge { order: 3; flex: 1 0 100%; margin: 0.1rem 0 0.2rem; }
 }
 @media (max-width: 48rem) {
   /* A thin second row for the people who are here, and for the name of the branch if it is not main. */
@@ -269,6 +277,8 @@
   /* Straight down: the editor measures its lines while this runs, and a turned or stretched page gives it wrong heights.
      Only the loose sheets below swing. */
   .sheet { animation: fall 0.85s linear(0, 0.35 12%, 0.92 28%, 1.08 40%, 1.03 55%, 0.99 72%, 1) 60ms backwards; }
+  .glides .sheet { animation: appear 0.16s 0.4s backwards; } /* web/motion.ts brings an empty page to this place first */
+  #offline-badge { animation: join-in var(--spring); }
   #editor::before { animation: fan-one 0.95s cubic-bezier(0.3, 1.5, 0.5, 1) 0.2s backwards; }
   #editor.committed::after { animation: fan-two 0.95s cubic-bezier(0.3, 1.5, 0.5, 1) 0.32s backwards; }
   .folders { animation: slide-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 140ms backwards; }
@@ -306,6 +316,7 @@
 }
 @keyframes land { from { opacity: 0; transform: translateY(5rem) rotate(2.4deg); } 20% { opacity: 1; } }
 @keyframes fall { from { opacity: 0; transform: translateY(5rem); } 20% { opacity: 1; } }
+@keyframes appear { from { opacity: 0; } }
 @keyframes fan-one { from { transform: translateY(4rem) rotate(-7deg); } }
 @keyframes fan-two { from { transform: translateY(5rem) rotate(8deg); } }
 @keyframes drop-in { from { opacity: 0; transform: translateY(-0.7rem); } }
@@ -316,3 +327,6 @@
 
 /* A commit sends a copy of the page into its folder. web/motion.ts moves it. */
 .flying-page { position: fixed; z-index: 25; pointer-events: none; padding: 4rem 5rem; background: repeating-linear-gradient(var(--line) 0 3px, transparent 3px 30px) content-box, var(--sheet); box-shadow: var(--high); }
+
+/* The page of the start screen on its way to the editor */
+.gliding-page { position: fixed; z-index: 4; pointer-events: none; background: var(--sheet); box-shadow: var(--paper), var(--high); }
