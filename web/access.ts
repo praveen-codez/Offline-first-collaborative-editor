@@ -16,8 +16,9 @@ interface Kept {
   protectedMain: boolean
   ownersBranch: boolean
   keyRetired: boolean
+  deleted: number | null // for the owner: when the deleted document will be erased
 }
-const NOTHING: Kept = { keyRetired: false, role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false, ownersBranch: false }
+const NOTHING: Kept = { deleted: null, keyRetired: false, role: null, owner: null, review: null, grant: null, branches: [], protectedMain: false, ownersBranch: false }
 
 export interface AccessOptions {
   docId: string
@@ -59,6 +60,9 @@ export class Access {
   get ownerKey(): KeptOwner | null {
     return this.kept.keyRetired ? null : this.options.ownerKey
   }
+  get deleted(): number | null {
+    return this.kept.deleted
+  }
   get keyRetired(): boolean {
     return this.kept.keyRetired
   }
@@ -95,7 +99,7 @@ export class Access {
   /** Changes that the owner has yet to accept, or has rejected, must be dealt with before typing more. */
   get mayWrite(): boolean {
     const { review, role } = this.kept
-    if (this.missing || this.isClosed || this.mustBranch) return false
+    if (this.missing || this.isClosed || this.mustBranch || this.kept.deleted !== null) return false
     if (review && review !== 'accepted') return false
     return role ? may(role, 'write') : !!this.ownerKey || this.options.opened
   }
@@ -109,7 +113,7 @@ export class Access {
     if (!('state' in message)) return
     const { state } = message
     this.state = state
-    this.keep({ keyRetired: state.keyRetired, protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(may(state.you.role, 'read') && { branches: state.branches }) })
+    this.keep({ deleted: state.deleted, keyRetired: state.keyRetired, protectedMain: state.protectedMain, ownersBranch: state.ownersBranch, role: state.you.role, owner: state.owner?.name ?? null, review: state.you.review, ...(may(state.you.role, 'read') && { branches: state.branches }) })
     void this.prepareToSettle(state).catch(console.error)
     this.options.onChange()
   }

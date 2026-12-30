@@ -1,7 +1,7 @@
 // Who may do what in a document. The server decides with this file; pages use it only to show the result.
 
 /** One person in one document has one of these. The owner can give the middle four by name. */
-export type Role = 'owner' | GivenRole | 'waiting' | 'uninvited' | 'guest-refused'
+export type Role = 'owner' | GivenRole | 'waiting' | 'uninvited' | 'guest-refused' | 'gone'
 export type GivenRole = 'coowner' | 'editor' | 'viewer' | 'blocked'
 export const GIVEN_ROLES: readonly GivenRole[] = ['coowner', 'editor', 'viewer', 'blocked']
 
@@ -22,6 +22,7 @@ const RIGHTS: Record<Role, readonly Right[]> = {
   waiting: [], // opened the link, and the owner has to let them in
   uninvited: [], // only people the owner chose may open it
   'guest-refused': [], // has to sign in first
+  gone: [], // the owner deleted it
 }
 
 /** Whether a role includes a right. No role, or one that this version does not know, includes none. */

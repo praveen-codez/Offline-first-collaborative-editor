@@ -14,6 +14,7 @@ export const ROLE_NAMES: Record<Role, string> = {
   waiting: 'Waiting to be let in',
   uninvited: 'Not invited',
   'guest-refused': 'Must sign in',
+  gone: 'Deleted',
 }
 const GIVEN: GivenRole[] = ['coowner', 'editor', 'viewer', 'blocked']
 const YOURS: Partial<Record<Role, string>> = {

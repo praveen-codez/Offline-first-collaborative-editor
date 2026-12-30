@@ -58,6 +58,22 @@ test('a document given away has one owner, and the first key counts no more', as
   expect(await access.rules.grant(key.docId, 'device', ravi.id)).not.toBe(null)
 })
 
+test('a deleted document is closed to all but its owner, and once erased to everyone', async () => {
+  const { access, sql } = await owned()
+  access.arrive(ravi)
+  access.give(ravi.id, 'coowner')
+  access.lifetime.delete(1000)
+  expect([praveen, ravi, asha].map((user) => access.roleOf(user))).toEqual(['owner', 'gone', 'gone'])
+  expect(new DocumentAccess(sql).lifetime.deleted).toBe(1000)
+  access.lifetime.restore()
+  expect(access.roleOf(ravi)).toBe('coowner')
+  access.lifetime.delete(2000)
+  access.lifetime.markErased()
+  expect([praveen, ravi, null].map((user) => access.roleOf(user))).toEqual(['gone', 'gone', 'gone'])
+  access.lifetime.restore()
+  expect(new DocumentAccess(sql).roleOf(praveen)).toBe('gone')
+})
+
 test('nobody can give the owner another role', async () => {
   const { access } = await owned()
   access.give(praveen.id, 'blocked')

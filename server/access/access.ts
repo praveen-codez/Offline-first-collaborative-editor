@@ -5,6 +5,7 @@ import type { Ask, PersonInfo, RoomState } from '../../core/room-messages.ts'
 import type { Sql } from '../sql.ts'
 import { Members, type Member } from './members.ts'
 import { startAgain } from './old-tables.ts'
+import { Lifetime } from './lifetime.ts'
 import { RefusedChanges } from './refused.ts'
 import { RuleBook } from './rules.ts'
 
@@ -12,16 +13,21 @@ export class DocumentAccess {
   readonly rules: RuleBook
   readonly members: Members
   readonly refused: RefusedChanges
+  readonly lifetime: Lifetime
 
   constructor(sql: Sql) {
     this.rules = new RuleBook(sql)
     startAgain(sql, this.rules)
     this.members = new Members(sql)
     this.refused = new RefusedChanges(sql)
+    this.lifetime = new Lifetime(sql)
   }
 
   roleOf(user: User | null): Role {
-    return roleOf(user, (user && this.members.get(user.id)?.role) ?? null, this.rules.settings)
+    if (this.lifetime.erased) return 'gone'
+    const role = roleOf(user, (user && this.members.get(user.id)?.role) ?? null, this.rules.settings)
+    // Deleted, it waits for its owner to bring it back, or for the day it is erased.
+    return this.lifetime.deleted !== null && !may(role, 'manage') ? 'gone' : role
   }
 
   /** Someone opened the document. */

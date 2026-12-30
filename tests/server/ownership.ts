@@ -3,10 +3,11 @@
 import type { Ask } from '../../core/room-messages.ts'
 import { checkGrant, createKey, createOwnerKey, exportPrivate, type Signer } from '../../core/owner.ts'
 import { OwnerPolicy } from '../../core/policy.ts'
+import { MAIN } from '../../core/branches.ts'
 import { Checks, LocalServer, until } from './local.ts'
 import { visitors, type Joined } from './visitor.ts'
 
-const server = new LocalServer(8837)
+const server = new LocalServer(8837, undefined, { ERASE_AFTER: '3000' })
 const checks = new Checks()
 const check = checks.check.bind(checks)
 const roleOf = (person: Joined) => person.got.state?.you.role
@@ -94,6 +95,73 @@ async function transfer(server: LocalServer): Promise<void> {
   for (const person of [owner, ravi, meera, asha]) person.sync.disconnect()
 }
 
+/** The owner deletes a document, brings it back, and deletes it for good. Days are seconds on this server. */
+async function deleting(server: LocalServer): Promise<void> {
+  const key = await createOwnerKey()
+  const { join, member, guest, claim, give } = visitors(server, key)
+  const cookies = { owner: await member('Praveen'), ravi: await member('Ravi'), zoya: await member('Zoya'), asha: await guest('Asha') }
+  const owner = join(cookies.owner, 'Praveen')
+  await owner.ready()
+  await claim(owner)
+  owner.text.insert(0, 'Boats ahoy\nfive of them')
+  const [ravi, zoya, asha] = [join(cookies.ravi, 'Ravi'), join(cookies.zoya, 'Zoya'), join(cookies.asha, 'Asha')]
+  await Promise.all([ravi, zoya, asha].map((person) => person.has('Boats ahoy\nfive of them')))
+  await give(owner, 'Zoya', 'coowner')
+  await is(zoya, 'coowner')
+
+  for (const person of [ravi, zoya]) person.sync.ask({ ask: 'delete', title: 'Boats ahoy' })
+  owner.sync.ask({ ask: 'delete', title: 'Boats' })
+  await pause()
+  check('only the owner deletes, and only by typing the title', `${owner.got.state!.deleted} ${roleOf(ravi)}`, 'null editor')
+  const before = Date.now()
+  owner.sync.ask({ ask: 'delete', title: ' boats AHOY ' })
+  await Promise.all([is(ravi, 'gone'), is(zoya, 'gone'), is(asha, 'gone')])
+  check('then nobody else can open it, not even a co-owner', roleOf(zoya), 'gone')
+  check('the owner is told when it will be erased', (owner.got.state!.deleted ?? 0) > before, true)
+  const seen = ravi.got.content
+  const ownerTyping = join(cookies.owner, 'Praveen')
+  await ownerTyping.has('Boats ahoy\nfive of them')
+  ravi.text.insert(0, 'late ')
+  ownerTyping.text.insert(0, 'mine ')
+  await pause(600)
+  check('nothing reaches those who could read it', ravi.got.content - seen, 0)
+  check('and nobody can change it, nor are their changes kept for later', owner.got.state!.proposals.length, 0)
+  ravi.sync.ask({ ask: 'restore' })
+  await pause()
+  check('only the owner brings it back', roleOf(ravi), 'gone')
+
+  // Their pages still hold what they typed, and would send it once they may edit again, like any change made offline.
+  for (const person of [ravi, ownerTyping]) person.sync.disconnect()
+  owner.sync.ask({ ask: 'restore' })
+  await is(asha, 'editor')
+  const fresh = join(await member('Meera'), 'Meera')
+  await is(fresh, 'editor')
+  await fresh.has('Boats ahoy\nfive of them')
+  check('restored, it is as it was before it was deleted', fresh.text.toString(), 'Boats ahoy\nfive of them')
+  for (const person of [owner, ravi, zoya, asha, fresh]) person.sync.disconnect()
+
+  // Deleted for good.
+  const again = join(cookies.owner, 'Praveen')
+  await again.has('Boats ahoy\nfive of them')
+  again.sync.ask({ ask: 'delete', title: 'Boats ahoy' })
+  await until('it to be deleted', () => !!again.got.state?.deleted)
+  await pause(3500) // ERASE_AFTER, and a little more
+  again.sync.disconnect()
+  const after = join(cookies.owner, 'Praveen')
+  await is(after, 'gone')
+  await pause(500)
+  check('once erased, even the owner gets nothing', `${after.got.content} "${after.text}"`, '0 ""')
+  after.sync.ask({ ask: 'restore' })
+  const copy = join(cookies.ravi, 'Ravi', MAIN, ravi.doc)
+  await is(copy, 'gone')
+  await pause(500)
+  const reader = join(cookies.owner, 'Praveen')
+  await is(reader, 'gone')
+  await pause(500)
+  check('a copy on a device cannot bring the text back', `${reader.got.content} "${reader.text}" ${roleOf(after)}`, '0 "" gone')
+  for (const person of [after, copy, reader]) person.sync.disconnect()
+}
+
 /** Documents from before the accounts were written again. */
 async function oldDocuments(): Promise<void> {
   const [owned, never, room] = [await createOwnerKey(), await createOwnerKey(), await createKey()]
@@ -128,7 +196,7 @@ async function oldDocuments(): Promise<void> {
 
 try {
   await server.start()
-  await Promise.all([oldDocuments(), transfer(server)])
+  await Promise.all([oldDocuments(), transfer(server), deleting(server)])
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
   console.log(server.output.slice(-1000))

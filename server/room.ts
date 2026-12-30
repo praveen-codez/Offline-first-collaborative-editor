@@ -3,6 +3,8 @@
 import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 import { MAIN, type BranchId } from '../core/branches.ts'
+import { textOf } from '../core/doc.ts'
+import { titleOf } from '../core/title.ts'
 import { addsAnything, holdsPick } from '../core/changes.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
@@ -12,6 +14,7 @@ import { DocumentAccess } from './access/access.ts'
 import { identity } from './auth/identity.ts'
 import { BranchList, type Branch } from './branches.ts'
 import { RequestList } from './requests.ts'
+import { KEEP } from './access/lifetime.ts'
 import { createTextTables, StoredText } from './text.ts'
 import type { Env } from './worker.ts'
 
@@ -36,19 +39,25 @@ const MAX_PROPOSAL = 1_900_000 // bytes; one row
 export class Room extends DurableObject<Env> {
   /** The text of main, and of every branch that somebody has open. */
   private readonly texts = new Map<BranchId, StoredText>()
-  private readonly branches: BranchList
-  private readonly requests: RequestList
-  private readonly access: DocumentAccess
+  // Not readonly: erasing a document reads them from storage again.
+  private branches!: BranchList
+  private requests!: RequestList
+  private access!: DocumentAccess
   /** Sessions that ended a moment ago: one of their connections may still be on its way. */
   private readonly ended = new Set<string>()
 
   // Memory is lost whenever the room sleeps, so everything is rebuilt from SQLite each time it wakes.
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    createTextTables(ctx.storage.sql)
-    this.access = new DocumentAccess(ctx.storage.sql)
-    this.branches = new BranchList(ctx.storage.sql)
-    this.requests = new RequestList(ctx.storage.sql)
+    this.load()
+  }
+  private load(): void {
+    const { sql } = this.ctx.storage
+    createTextTables(sql)
+    this.access = new DocumentAccess(sql)
+    this.branches = new BranchList(sql)
+    this.requests = new RequestList(sql)
+    this.texts.clear()
   }
 
   /** A branch's text, read from storage the first time it is needed. */
@@ -70,7 +79,7 @@ export class Room extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server) // lets the room sleep while people stay connected
     server.serializeAttachment({ ...visitor, id: crypto.getRandomValues(new Uint32Array(1))[0]! } satisfies Connection)
-    if (visitor.user) {
+    if (visitor.user && !this.access.lifetime.erased) {
       this.access.arrive(visitor.user)
       const { id, was } = visitor.user
       if (was) for (const list of [this.branches, this.requests]) list.changeMaker(was, id)
@@ -153,6 +162,7 @@ export class Room extends DurableObject<Env> {
       roomKey: this.access.rules.roomPub,
       signed: !!roomSig,
       keyRetired,
+      deleted: may(role, 'manage') && this.access.lifetime.deleted !== null ? this.access.lifetime.deleted + this.waitBeforeErasing : null,
     }
   }
   private nameOf(socket: WebSocket): string {
@@ -183,7 +193,20 @@ export class Room extends DurableObject<Env> {
     if (!user) return
     const { access } = this
     const role = access.roleOf(user)
+    if (access.lifetime.deleted !== null && ask.ask !== 'restore') return // nothing else happens in a deleted document
     switch (ask.ask) {
+      case 'delete': {
+        if (!may(role, 'manage') || !sameTitle(ask.title, titleOf(textOf(this.textOf(MAIN).doc).toString()))) return
+        const now = Date.now()
+        access.lifetime.delete(now)
+        await this.ctx.storage.setAlarm(now + this.waitBeforeErasing)
+        break
+      }
+      case 'restore':
+        if (!may(role, 'manage') || access.lifetime.deleted === null) return
+        access.lifetime.restore()
+        await this.ctx.storage.deleteAlarm()
+        break
       case 'claim':
         if (!(await access.claim(user, docId, ask))) return
         break
@@ -324,11 +347,29 @@ export class Room extends DurableObject<Env> {
   }
 
   private mayEdit(user: User | null, branch: BranchId): boolean {
+    if (this.access.lifetime.deleted !== null || this.access.lifetime.erased) return false
     const role = this.access.roleOf(user)
     if (branch === MAIN && this.access.rules.settings.protectedMain && !may(role, 'settle')) return false
     // While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them.
     const review = user && this.access.refused.reviewOf(user.id, branch)
     return may(role, 'write') && (!review || review === 'accepted')
+  }
+
+  /** How long a deleted document waits for its owner. */
+  private get waitBeforeErasing(): number {
+    return Number(this.env.ERASE_AFTER) || KEEP
+  }
+
+  /** The day a deleted document is erased. Copies on people's devices are out of reach. */
+  override async alarm(): Promise<void> {
+    const { lifetime } = this.access
+    if (lifetime.deleted === null || lifetime.erased) return
+    const due = lifetime.deleted + this.waitBeforeErasing
+    if (Date.now() < due) return this.ctx.storage.setAlarm(due)
+    await this.ctx.storage.deleteAll()
+    lifetime.markErased()
+    this.load() // what is in memory still points at the old tables. Now it finds only the mark
+    this.tellEveryone()
   }
 
   /** Where someone is and what they are typing. Never stored. */
@@ -417,7 +458,8 @@ export class Room extends DurableObject<Env> {
 
   /** Keeps changes from someone who could edit before, for the owner to accept or reject. */
   private propose({ id }: User, branch: BranchId, data: Uint8Array): void {
-    const { refused, members } = this.access
+    const { refused, members, lifetime } = this.access
+    if (lifetime.deleted !== null || lifetime.erased) return // nobody can change it, so there is nothing to decide
     const review = refused.reviewOf(id, branch)
     if (!members.get(id)?.trusted || review === 'rejected' || review === 'too-big') return
     const before = refused.dataOf(id, branch)
@@ -428,6 +470,9 @@ export class Room extends DurableObject<Env> {
     this.tellEveryone()
   }
 }
+
+/** The owner types the title to delete a document, so that it is not deleted by mistake. */
+const sameTitle = (typed: string, title: string): boolean => typed.trim().toLowerCase() === (title || 'Untitled document').toLowerCase()
 
 const connectionOf = (socket: WebSocket): Connection => ({ branch: MAIN, ...(socket.deserializeAttachment() as Partial<Connection>) }) as Connection // one from before branches has none
 

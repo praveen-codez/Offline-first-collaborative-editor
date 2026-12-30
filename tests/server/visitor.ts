@@ -1,5 +1,6 @@
 // People without a page: they have a cookie, open a branch and do whatever they like. Used to test what the
 // server allows, so none of the page's own rules are here.
+import type * as Y from 'yjs'
 import { MAIN, type BranchId } from '../../core/branches.ts'
 import { createDoc, textOf } from '../../core/doc.ts'
 import { signClaim, type Owner } from '../../core/owner.ts'
@@ -14,8 +15,7 @@ import { type LocalServer, until } from './local.ts'
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** A person with one branch open, without any of the page's own rules. */
-function openBranch(server: LocalServer, docId: string, cookie: string, name: string, branch: BranchId = MAIN) {
-  const doc = createDoc()
+function openBranch(server: LocalServer, docId: string, cookie: string, name: string, branch: BranchId = MAIN, doc = createDoc()) {
   const recorder = new Recorder(doc, { author: name, docId, branch })
   const presence = new PresenceClient(doc, name)
   const got = { state: null as RoomState | null, answers: [] as FromServer[], proposal: null as Uint8Array | null, source: null as Uint8Array | null, status: 'offline' as SyncStatus, content: 0 }
@@ -77,8 +77,9 @@ export function visitors(server: LocalServer, key: Owner) {
     return browser.header
   }
   const guest = (name: string) => enter(name, 'guest', { name })
-  const member = (name: string) => enter(name, 'sign-up', { username: name.toLowerCase(), password: PASSWORD })
-  const join = (cookie: string, name: string, branch: BranchId = MAIN) => openBranch(server, docId, cookie, name, branch)
+  const member = (name: string) => enter(name, 'sign-up', { username: `${name.toLowerCase()}-${Math.random().toString(36).slice(2, 8)}`, password: PASSWORD })
+  /** With `doc`, they bring a copy they had before. */
+  const join = (cookie: string, name: string, branch: BranchId = MAIN, doc?: Y.Doc) => openBranch(server, docId, cookie, name, branch, doc)
   const idOf = (owner: Joined, name: string) => owner.got.state!.people.find((person) => person.name === name)!.id
   const give = async (owner: Joined, name: string, role: GivenRole | null) => {
     owner.sync.ask({ ask: 'role', id: idOf(owner, name), role })

@@ -62,7 +62,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
     const review = state?.you.review ?? null
     const enter = signIn()
     // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
-    const now = JSON.stringify([role, owner, review, !enter, access.missing, access.isClosed, access.mustBranch, access.mayBranch])
+    const now = JSON.stringify([role, owner, review, !enter, access.missing, access.isClosed, access.mustBranch, access.mayBranch, access.deleted])
     if (now !== shown) {
       shown = now
       const [text, ...actions] = describe()
@@ -73,6 +73,11 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
 
     function describe(): [string, ...HTMLElement[]] {
       const leave = button(access.mayRead ? 'Go back to the shared version' : 'Remove this copy', () => void startAgain())
+      if (role === 'gone') return ['This document was deleted by its owner. What was on this device stays here, and is not sent anywhere.', copyText()]
+      if (access.deleted !== null) {
+        const day = new Date(access.deleted).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+        return [`You deleted this document, so nobody else can open it. It will be erased on ${day}. Until then you can bring it back as it was.`, button('Restore', () => ask({ ask: 'restore' }), 'main')]
+      }
       if (access.missing === 'gone') return ['This document has no such branch. The link may be incomplete.', linkTo(MAIN)]
       if (access.missing) return ['Getting this branch. It has not been opened on this device before, so that needs internet.', linkTo(MAIN)]
       if (review === 'pending' && access.mustBranch) return [`You changed main, which is protected now. ${owner} has been sent those changes, and will accept or reject them. ${access.mayBranch ? 'Meanwhile you can work on a branch.' : ''}`.trim(), copyText(), ...(access.mayBranch ? [toBranches()] : [])]

@@ -12,6 +12,8 @@ export { Room } from './room.ts'
 export interface Env extends GoogleSettings {
   ROOM: DurableObjectNamespace<Room>
   IDENTITY: DurableObjectNamespace<Identity>
+  /** Only for tests: how many milliseconds a deleted document waits before it is erased. */
+  ERASE_AFTER?: string
 }
 
 export default {

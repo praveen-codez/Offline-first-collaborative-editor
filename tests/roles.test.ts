@@ -17,6 +17,7 @@ test('each role has exactly these rights', () => {
     waiting: '',
     uninvited: '',
     'guest-refused': '',
+    gone: '',
   }
   for (const [role, expected] of Object.entries(all)) {
     expect([role, rights.filter((right) => may(role as Role, right)).join(' ')]).toEqual([role, expected])
