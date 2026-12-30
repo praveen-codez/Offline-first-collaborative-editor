@@ -1,7 +1,8 @@
 /* The opening page: a page to start on, on the same desk as in the editor, and the documents of this device in folders. */
 #welcome { --across: 0; --down: 0; position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; min-height: 100dvh; }
 #welcome .foot { position: sticky; bottom: 0; z-index: 2; }
-#welcome .foot:has(#ready:empty) { display: none; }
+#welcome .foot { flex-wrap: nowrap; }
+#welcome .foot a { margin-left: auto; }
 .page-top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.45rem 1rem; background: var(--bar); color: var(--on-bar); }
 .page-top .logo { font-size: 1.3rem; }
 .page-top svg { padding: 0.2rem; border-radius: var(--round); background: color-mix(in srgb, var(--on-bar) 92%, transparent); }
