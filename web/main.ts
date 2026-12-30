@@ -33,7 +33,7 @@ import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
 import { reviewPanel } from './review.ts'
 import { savedPanel, showReady } from './saved.ts'
-import { Session } from './session.ts'
+import { Refused, Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { themePickers } from './theme.ts'
@@ -264,15 +264,30 @@ async function start(author: string): Promise<void> {
     branches.update()
     requests.update()
   }
+  let turnedAway = false
   const address = new URL(`/ws/${docId}${location.search}`, location.href)
   address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   if (branch !== MAIN) address.searchParams.set('branch', branch)
   const sync = new SyncClient(doc, recorder, address.href, {
     presence,
-    prepare: () => session.ensure(author),
+    // A guest the server turns away would otherwise only see "Offline".
+    prepare: () => session.ensure(author).then(
+      () => {
+        if (turnedAway) show('notice', false)
+        turnedAway = false
+      },
+      (error: unknown) => {
+        if (error instanceof Refused && error.status === 429) {
+          turnedAway = true
+          notice('Too many new guests have joined from your network in the last hour. Wait a while and try again, or sign in with an account you already have.')
+        }
+        throw error
+      },
+    ),
     onServer: (message) => {
       access.receive(message)
       branches.receive(message)
+      if ('noAccount' in message) panel.noAccount(message.noAccount)
     },
     onProposal: (change) => notes.preview(change),
     onBranch: (source) => texts.receive(source),

@@ -25,6 +25,7 @@
     "test:demo": "vite build && node tests/browser/demo.ts",
     "backup": "node scripts/backup.ts",
     "test:pick": "vite build && node tests/browser/pick.ts",
+    "test:headers": "vite build && node tests/browser/headers.ts",
     "test:passwords": "vite build && node tests/server/passwords.ts",
     "test:access": "vite build && node tests/server/access.ts",
     "test:people": "vite build && node tests/browser/people.ts",

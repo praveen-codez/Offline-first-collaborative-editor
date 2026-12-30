@@ -178,6 +178,8 @@ export class Room extends DurableObject<Env> {
         break
       case 'invite':
         if (role !== 'owner') return
+        // An invitation waiting for a username nobody has would go to whoever took it first.
+        if (!ask.email.includes('@') && !(await this.env.ACCOUNTS.getByName('accounts').hasUsername(ask.email))) return this.reply(socket, { noAccount: ask.email })
         access.invite(ask.email, ask.role)
         break
       case 'access':

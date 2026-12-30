@@ -50,6 +50,8 @@ export class Session {
       if (status === 400) return 'Use 3 to 30 letters, numbers, dots, dashes or underscores, and a password of 8 or more characters.'
       if (status === 401) return 'Wrong username or password.'
       if (status === 409) return 'That username is taken. Choose another.'
+      if (status === 422) return 'That password is too easy to guess. Avoid common ones and your username.'
+      if (status === 429 && isNew) return 'Too many new accounts from this network. Try again in an hour.'
       if (status === 429) return 'Too many tries. Wait 15 minutes, then try again.'
       return 'The server could not be reached. Check your internet and try again.'
     }
@@ -75,7 +77,7 @@ export class Session {
   }
 }
 
-class Refused extends Error {
+export class Refused extends Error {
   readonly status: number
   constructor(action: string, status: number) {
     super(`/api/${action} answered ${status}`)
