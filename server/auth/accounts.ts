@@ -64,6 +64,7 @@ export class AccountStore {
     sql.exec('CREATE TABLE IF NOT EXISTS visits(session TEXT NOT NULL, document TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(session, document))')
     sql.exec('CREATE TABLE IF NOT EXISTS codes(person TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(person, hash))')
     sql.exec('CREATE TABLE IF NOT EXISTS joins(hash TEXT PRIMARY KEY, person TEXT NOT NULL, sub TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, until INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS tickets(hash TEXT PRIMARY KEY, person TEXT NOT NULL, until INTEGER NOT NULL)')
   }
 
   /* Sessions */
@@ -290,10 +291,22 @@ export class AccountStore {
     return own.person.password ? { codes: this.makeCodes(own.person.id) } : 'bad'
   }
 
-  /** After `proves`, and a visit to Google in between. */
-  linkGoogle(token: string, google: GooglePerson): 'done' | Problem {
+  /** The first half of adding Google. The ticket is kept here, as a browser could make up that it had proven anything. */
+  async allowLink(token: string, current: string | null, browser: Browser): Promise<{ ticket: string } | Problem> {
+    const proof = await this.proves(token, current, browser)
+    if (proof !== 'done') return proof
     const own = this.memberOf(token)
     if (!own) return 'signed-out'
+    const ticket = randomToken()
+    this.sql.exec('INSERT INTO tickets(hash, person, until) VALUES(?, ?, ?)', hashOf(ticket), own.person.id, this.now() + PROOF)
+    return { ticket }
+  }
+
+  /** The second half, after they have been to Google. */
+  linkGoogle(token: string, ticket: string, google: GooglePerson): 'done' | Problem {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    if (!this.sql.exec('DELETE FROM tickets WHERE hash = ? AND person = ? AND until > ? RETURNING hash', hashOf(ticket), own.person.id, this.now()).toArray().length) return 'proof'
     const other = this.find('google_sub = ?', google.sub)
     if ((other && other.id !== own.person.id) || (own.person.google_sub && own.person.google_sub !== google.sub)) return 'google-taken'
     this.proveEmail(own.person.id, google)
@@ -314,7 +327,7 @@ export class AccountStore {
   clean(): void {
     this.end(this.sql.exec('SELECT * FROM sessions WHERE used <= ?', this.now() - SESSION_DAYS * DAY).toArray() as SessionRow[])
     this.sql.exec('DELETE FROM people WHERE guest = 1 AND id NOT IN (SELECT person FROM sessions)')
-    this.sql.exec('DELETE FROM joins WHERE until <= ?', this.now())
+    for (const table of ['joins', 'tickets']) this.sql.exec(`DELETE FROM ${table} WHERE until <= ?`, this.now())
     this.limits.clean()
   }
 
@@ -403,3 +416,8 @@ const userOf = ({ id, name, google_email, guest, username }: PersonRow, was: str
 export const randomToken = (): string => randomBytes(32).toString('base64url')
 /** Only this is stored, so a copy of the database would not let anyone in. A token is random, so a fast hash is enough. */
 const hashOf = (token: string): string => createHash('sha256').update(token).digest('base64url')
+
+const LONGEST_NAME = 40
+/** A name on one line, or null if nothing is left of it. */
+export const cleanName = (name: unknown): string | null =>
+  typeof name === 'string' ? name.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, LONGEST_NAME) || null : null

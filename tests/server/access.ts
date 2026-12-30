@@ -1,4 +1,4 @@
-// Sign-in, roles and offline changes, tested against the server itself, so a changed page could do no better.
+// Roles and offline changes, tested against the server itself, so a changed page could do no better.
 import * as Y from 'yjs'
 import { createDoc, notesOf, textOf, type Grant } from '../../core/doc.ts'
 import { checkGrant, createKey, createOwnerKey, signClaim, type Owner } from '../../core/owner.ts'
@@ -6,9 +6,9 @@ import { OwnerPolicy } from '../../core/policy.ts'
 import { MessageType } from '../../core/protocol.ts'
 import { Recorder } from '../../core/recorder.ts'
 import type { Ask, FromServer, RoomState } from '../../core/room-messages.ts'
-import type { User } from '../../core/roles.ts'
 import { PresenceClient } from '../../web/presence.ts'
 import { SyncClient, type SyncStatus } from '../../web/sync.ts'
+import { Browser, PASSWORD } from './browser.ts'
 import { StandInGoogle } from './google.ts'
 import { Checks, LocalServer, until } from './local.ts'
 
@@ -18,44 +18,15 @@ const open = new LocalServer(8812) // without Google sign-in
 const checks = new Checks()
 const check = checks.check.bind(checks)
 
-/** A browser's cookies, for one site. */
-class Browser {
-  cookies = new Map<string, string>()
-  private readonly site: string
-  constructor(site = server.site) {
-    this.site = site
-  }
-  get header(): string {
-    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ')
-  }
-  async go(address: string, options: RequestInit = {}): Promise<Response> {
-    const own = address.startsWith('/') || address.startsWith(this.site)
-    const response = await fetch(new URL(address, this.site), { redirect: 'manual', ...options, headers: { ...(own && { cookie: this.header }), ...options.headers } })
-    for (const line of own ? response.headers.getSetCookie() : []) {
-      const [, name, value] = line.match(/^([^=]+)=([^;]*)/)!
-      if (value) this.cookies.set(name!, value)
-      else this.cookies.delete(name!)
-    }
-    return response
-  }
-  post = (path: string, body: object = {}, origin = this.site.slice(0, -1)) => this.go(path, { method: 'POST', body: JSON.stringify(body), headers: { origin } })
-  me = async (): Promise<User | null> => ((await (await this.go('/api/me')).json()) as { user: User | null }).user
-  /** Goes to Google and back, and returns the page it ends on. */
-  async signIn(change = (back: string) => back): Promise<string> {
-    const toGoogle = (await this.go(`/auth/google?to=${'ab'.repeat(16)}`)).headers.get('location')!
-    const back = change((await this.go(toGoogle)).headers.get('location')!)
-    return (await this.go(back)).headers.get('location')!
-  }
-}
-const guest = async (name: string, site?: string): Promise<Browser> => {
+const guest = async (name: string, site = server.site): Promise<Browser> => {
   const browser = new Browser(site)
   await browser.post('/api/guest', { name })
   return browser
 }
 const member = async (sub: string, name: string): Promise<Browser> => {
-  const browser = new Browser()
+  const browser = new Browser(server.site)
   google.next = { sub, name, email: `${name.toLowerCase()}@example.com` }
-  await browser.signIn()
+  await browser.google()
   return browser
 }
 
@@ -107,52 +78,6 @@ const pause = (ms = 400) => new Promise((r) => setTimeout(r, ms))
 const role = async (owner: Joined, name: string, given: 'coowner' | 'editor' | 'viewer' | 'blocked' | null) => {
   owner.ask({ ask: 'role', id: idOf(owner, name), role: given })
   await pause(150)
-}
-
-async function signIn(): Promise<void> {
-  const browser = new Browser()
-  check('a new browser is nobody', await browser.me(), null)
-  check('a name makes a guest', (await (await browser.post('/api/guest', { name: '  Asha \n K ' })).json() as { user: User }).user.name, 'Asha K')
-  const first = await browser.me()
-  check('the cookie is remembered', `${first?.name} ${first?.guest}`, 'Asha K true')
-  check('other sites may not act for people', (await browser.post('/api/name', { name: 'Mallory' }, 'https://evil.example')).status, 403)
-  check('nor may a request that does not say where it is from', (await browser.go('/api/name', { method: 'POST', body: '{"name":"M"}' })).status, 403)
-  const foreign = await new Promise<string>((resolve) => {
-    const socket = new WebSocket(server.socketUrl('ab'.repeat(16)), { headers: { origin: 'https://evil.example', cookie: browser.header } } as never)
-    socket.onopen = () => resolve('opened')
-    socket.onerror = () => resolve('refused')
-  })
-  check('nor open a document with their cookies', foreign, 'refused')
-
-  check('signing in returns to the document', await browser.signIn(), `/?sign-in=done#${'ab'.repeat(16)}`)
-  const signedIn = await browser.me()
-  check('as the Google account', `${signedIn?.name} ${signedIn?.email} ${signedIn?.guest}`, 'Praveen praveen@example.com false')
-  check('the server remembers which guest it was', signedIn?.was, first?.id)
-  const again = new Browser()
-  google.next = { ...google.next, email: 'new@example.com' }
-  await again.signIn()
-  check('a changed email is still the same person', (await again.me())?.id, signedIn?.id)
-
-  const failed = `/?sign-in=failed#${'ab'.repeat(16)}`
-  const thief = new Browser()
-  check('a wrong state is refused', await thief.signIn((back) => back.replace(/state=[^&]*/, 'state=wrong')), failed)
-  let used = ''
-  await new Browser().signIn((back) => (used = back))
-  check('an answer meant for another browser is refused', await thief.signIn(() => used), failed)
-  const twice = new Browser()
-  const code = new URL(used).searchParams.get('code')!
-  check('a used code is refused', await twice.signIn((back) => back.replace(/code=[^&]*/, `code=${code}`)), failed)
-  for (const [what, spoil] of Object.entries({ nonce: { nonce: 'x' }, audience: { aud: 'other' }, issuer: { iss: 'https://evil.example' }, 'old token': { exp: 5 }, 'unchecked email': { email_verified: false } })) {
-    google.spoil = spoil
-    check(`a wrong ${what} is refused`, await thief.signIn(), failed)
-  }
-  google.spoil = {}
-  check('and none of them signed anyone in', await thief.me(), null)
-  const old = new Browser()
-  old.cookies = new Map(browser.cookies)
-  await browser.post('/api/sign-out')
-  check('signing out ends the session, even for a copy of the cookie', `${await browser.me()} ${await old.me()}`, 'null null')
-  check('without the Google settings there is no sign-in', (await fetch(`${open.site}auth/google`)).status, 404)
 }
 
 async function roles(): Promise<void> {
@@ -245,7 +170,7 @@ async function roles(): Promise<void> {
   const anonymous = join(null, docId, 'Nobody')
   await anonymous.is('guest-refused')
   check('a connection that does not say who it is gets nothing', anonymous.text.toString(), '')
-  const pretender = new Browser()
+  const pretender = new Browser(server.site)
   const spoofed = new WebSocket(server.socketUrl(docId), { headers: { cookie: pretender.header, 'x-visitor': encodeURIComponent(JSON.stringify({ docId, user: await ownerBrowser.me(), google: true })) } } as never)
   spoofed.binaryType = 'arraybuffer'
   const reply = await new Promise<RoomState>((resolve) => {
@@ -263,7 +188,7 @@ async function roles(): Promise<void> {
   await role(owner, 'Dev', 'blocked')
   dev.sync.disconnect()
   google.next = { sub: '15', name: 'Dev', email: 'dev@example.com' }
-  await devBrowser.signIn()
+  await devBrowser.google()
   const devAgain = join(devBrowser, docId, 'Dev')
   await devAgain.is('blocked')
   check('signing in keeps what the guest had', devAgain.got.state!.you.role, 'blocked')
@@ -324,6 +249,7 @@ async function offlineChanges(): Promise<void> {
   const owner = join(people[0], docId, 'Praveen', undefined, open)
   await claim(owner, key)
   await owner.is('owner')
+  check('without the Google settings there is no way to Google', (await fetch(`${site}auth/google`)).status, 404)
   check('without Google, a guest can own a document', owner.got.state!.owner?.name, 'Praveen')
   owner.text.insert(0, 'boats')
   const [asha, ravi] = [join(people[1], docId, 'Asha', undefined, open), join(people[2], docId, 'Ravi', undefined, open)]
@@ -418,16 +344,16 @@ async function usernames(): Promise<void> {
   owner.ask({ ask: 'access', access: 'invited', guests: true })
   owner.ask({ ask: 'invite', email: 'Meena', role: 'editor' })
   await until('to hear there is no such account', () => owner.got.noAccount === 'meena')
-  const meena = new Browser()
-  await meena.post('/api/sign-up', { username: 'meena', password: 'long enough' })
+  const meena = new Browser(server.site)
+  await meena.post('/api/sign-up', { username: 'meena', password: PASSWORD })
   const early = join(meena, key.docId, 'meena')
   await early.is('uninvited')
   check('a username nobody had was not kept as an invitation', early.got.state!.you.role, 'uninvited')
   owner.ask({ ask: 'invite', email: 'meena', role: 'editor' })
   await early.is('editor')
   check('an account can be invited by its username', early.got.state!.you.role, 'editor')
-  const kiran = new Browser()
-  await kiran.post('/api/sign-up', { username: 'kiran', password: 'long enough' })
+  const kiran = new Browser(server.site)
+  await kiran.post('/api/sign-up', { username: 'kiran', password: PASSWORD })
   owner.ask({ ask: 'invite', email: 'kiran', role: 'viewer' })
   await until('the invitation', () => owner.got.state!.people.some((person) => person.invited))
   const later = join(kiran, key.docId, 'kiran')
@@ -438,7 +364,6 @@ async function usernames(): Promise<void> {
 
 try {
   await Promise.all([google.start(), server.start(), open.start()])
-  await signIn()
   await Promise.all([roles(), offlineChanges()])
   await usernames() // after them: they share the stand-in for Google
 } catch (error) {

@@ -1,7 +1,7 @@
 // The real server, except that connecting with ?failSaves=N makes the room's next N writes fail.
 import { Room as RealRoom } from '../../server/room.ts'
 import type { StoredText } from '../../server/text.ts'
-export { Accounts, default } from '../../server/worker.ts'
+export { Identity, default } from '../../server/worker.ts'
 
 export class Room extends RealRoom {
   private failures = 0

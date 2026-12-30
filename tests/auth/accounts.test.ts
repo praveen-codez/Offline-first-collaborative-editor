@@ -274,19 +274,30 @@ describe('Google', () => {
   })
   it('can be added to a password account and taken away again, but never the last way in', async () => {
     const { token } = await signUp()
-    expect(await store.proves(token, null, home)).toBe('proof')
-    expect(await store.proves(token, horse, home)).toBe('done')
-    expect(store.linkGoogle(token, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('done')
+    expect(await store.allowLink(token, null, home)).toBe('proof')
+    const { ticket } = got(await store.allowLink(token, horse, home))
+    expect(store.linkGoogle(token, 'made up', { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('proof')
+    expect(store.linkGoogle(token, ticket, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('done')
+    expect(store.linkGoogle(token, ticket, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('proof') // it works once
     expect(userOf(token)?.email).toBe('asha@example.com')
     expect(await store.unlinkGoogle(token, horse, home)).toBe('done')
     expect(infoOf(token).google).toBe(null)
     const only = tokenOf(got(googleAs('g2', 'ravi@example.com')))
     expect(await store.unlinkGoogle(only, null, home)).toBe('last-way')
   })
+  it('a ticket to link belongs to one account, for ten minutes', async () => {
+    const [one, two] = [await signUp(), await signUp({ username: 'ravi' })]
+    const google = { sub: 'g1', name: 'A', email: 'asha@example.com' }
+    expect(store.linkGoogle(two.token, got(await store.allowLink(one.token, horse, home)).ticket, google)).toBe('proof')
+    const { ticket } = got(await store.allowLink(one.token, horse, home))
+    now += 10 * MINUTE
+    expect(store.linkGoogle(one.token, ticket, google)).toBe('proof')
+  })
   it('one Google account signs in to one account', async () => {
     got(googleAs('g1', 'asha@example.com'))
     const { token } = await signUp()
-    expect(store.linkGoogle(token, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('google-taken')
+    const { ticket } = got(await store.allowLink(token, horse, home))
+    expect(store.linkGoogle(token, ticket, { sub: 'g1', name: 'A', email: 'asha@example.com' })).toBe('google-taken')
     expect(await store.signUp({ username: 'ravi', password: horse, email: 'asha@example.com' }, home)).toBe('email-taken')
   })
 })

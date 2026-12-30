@@ -9,6 +9,7 @@ import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { packJson, readAsk, type Ask, type FromServer, type RoomState } from '../core/room-messages.ts'
 import { may, type User } from '../core/roles.ts'
 import { DocumentAccess } from './access.ts'
+import { identity } from './auth/identity.ts'
 import { BranchList, type Branch } from './branches.ts'
 import { RequestList } from './requests.ts'
 import { createTextTables, StoredText } from './text.ts'
@@ -20,11 +21,13 @@ export interface Visitor {
   docId: string
   branch: BranchId
   user: User | null // null: a connection that did not say who it is
+  session: string | null // the sign-in it belongs to, so that signing out can close it
   google: boolean // people can sign in on this server
 }
 /** Kept with each connection, as the room's memory is lost whenever it sleeps. */
 interface Connection extends Visitor {
   id: number // tells connections apart
+  over?: true // told to close. A changed page could go on sending, so nothing it says counts any more.
 }
 
 const MAX_PRESENCE = 32_000 // bytes
@@ -37,6 +40,8 @@ export class Room extends DurableObject<Env> {
   private readonly branches: BranchList
   private readonly requests: RequestList
   private readonly access: DocumentAccess
+  /** Sessions that ended a moment ago: one of their connections may still be on its way. */
+  private readonly ended = new Set<string>()
 
   // Memory is lost whenever the room sleeps, so everything is rebuilt from SQLite each time it wakes.
   constructor(ctx: DurableObjectState, env: Env) {
@@ -55,13 +60,14 @@ export class Room extends DurableObject<Env> {
   }
   /** Memory is limited, so a branch nobody has open is not kept in it. */
   private forgetUnused(leaving?: WebSocket): void {
-    const open = new Set(this.ctx.getWebSockets().filter((socket) => socket !== leaving).map((socket) => connectionOf(socket).branch))
+    const open = new Set(this.sockets.filter((socket) => socket !== leaving).map((socket) => connectionOf(socket).branch))
     for (const branch of this.texts.keys()) if (branch !== MAIN && !open.has(branch)) this.texts.delete(branch)
   }
 
   override async fetch(request: Request): Promise<Response> {
     const visitor = JSON.parse(decodeURIComponent(request.headers.get(VISITOR)!)) as Visitor
     await this.access.roomKey() // made once, before anyone needs it
+    if (visitor.session && this.ended.has(visitor.session)) return new Response('Signed out', { status: 401 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server) // lets the room sleep while people stay connected
     server.serializeAttachment({ ...visitor, id: crypto.getRandomValues(new Uint32Array(1))[0]! } satisfies Connection)
@@ -74,7 +80,21 @@ export class Room extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client })
   }
 
+  /** Closes what a session has open here. Its pages connect again, as whoever they are by then. */
+  endSession(session: string): void {
+    this.ended.add(session)
+    for (const socket of this.sockets) if (connectionOf(socket).session === session) this.end(socket, 'signed out')
+  }
+  private end(socket: WebSocket, why: string): void {
+    socket.serializeAttachment({ ...connectionOf(socket), over: true } satisfies Connection)
+    socket.close(4001, why)
+  }
+  private get sockets(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((socket) => !connectionOf(socket).over)
+  }
+
   override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    if (connectionOf(socket).over) return
     if (typeof raw === 'string' || raw.byteLength < 5 || raw.byteLength > MAX_FRAME) {
       socket.close(1009, 'bad message')
       return
@@ -114,7 +134,7 @@ export class Room extends DurableObject<Env> {
     const role = this.access.roleOf(user)
     const { owners, access, guests, roomSig, protectedMain, ownersBranch } = this.access.settings
     const boss = this.access.owner()
-    const others = may(role, 'read') ? this.ctx.getWebSockets().filter((other) => other !== leaving) : []
+    const others = may(role, 'read') ? this.sockets.filter((other) => other !== leaving) : []
     const here = others.filter((other) => connectionOf(other).branch === branch)
     return {
       you: { id: user?.id ?? null, role, review: user ? this.access.reviewOf(user.id, branch) : null },
@@ -149,10 +169,10 @@ export class Room extends DurableObject<Env> {
     send(socket, pack(MessageType.control, 0, packJson({ state: this.stateFor(socket, leaving) })))
   }
   private tellOthers(socket: WebSocket, except?: WebSocket): void {
-    for (const other of this.ctx.getWebSockets()) if (other !== socket) this.tell(other, except)
+    for (const other of this.sockets) if (other !== socket) this.tell(other, except)
   }
   private tellEveryone(): void {
-    const sockets = this.ctx.getWebSockets()
+    const sockets = this.sockets
     this.access.trustWriters(sockets.flatMap((socket) => connectionOf(socket).user ?? []))
     for (const socket of sockets) this.tell(socket)
   }
@@ -180,7 +200,7 @@ export class Room extends DurableObject<Env> {
       case 'invite':
         if (!may(role, 'manage')) return
         // An invitation waiting for a username nobody has would go to whoever took it first.
-        if (!ask.email.includes('@') && !(await this.env.ACCOUNTS.getByName('accounts').hasUsername(ask.email))) return this.reply(socket, { noAccount: ask.email })
+        if (!ask.email.includes('@') && !(await identity(this.env).hasUsername(ask.email))) return this.reply(socket, { noAccount: ask.email })
         access.invite(ask.email, ask.role)
         break
       case 'access':
@@ -319,7 +339,7 @@ export class Room extends DurableObject<Env> {
 
   /** To everyone who has this branch open and may read. */
   private sendToReaders(branch: BranchId, except: WebSocket | null, frame: Uint8Array): void {
-    for (const other of this.ctx.getWebSockets()) {
+    for (const other of this.sockets) {
       if (other !== except && connectionOf(other).branch === branch && may(this.roleOf(other), 'read')) send(other, frame)
     }
   }

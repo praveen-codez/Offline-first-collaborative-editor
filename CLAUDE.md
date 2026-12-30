@@ -34,8 +34,8 @@ From the root, after `npm install`:
 - `npm run test:clash`: the offline "6 and 7" story in three browsers.
 - `npm run test:pick`: owner picks, locked words, matching edits and key backup.
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
-- `npm run test:access`: sign-in, roles, grants and refused changes against the server itself, with a stand-in for Google.
-- `npm run test:passwords`: signing up and in with a password, and the lock after wrong tries, against the server itself.
+- `npm run test:access`: roles, grants and refused changes against the server itself, with a stand-in for Google.
+- `npm run test:auth`: accounts, sessions, recovery and Google against the server itself. The rules alone are unit tests in `tests/auth/`.
 - `npm run test:headers`: the security headers are sent, and the policy stops nothing the site does.
 - `npm run test:people`: roles and Google sign-in in browsers. A folder as argument saves screenshots.
 - `npm run test:branches`: branches against the server itself, then in browsers. A folder as argument to `tests/browser/branches.ts` saves screenshots.
@@ -55,7 +55,7 @@ From the root, after `npm install`:
 
 The test servers read an empty file in place of `.dev.vars`, so they behave the same whether or not this computer has the Google secrets.
 
-The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. Two pairs share a port and must not overlap: `storm.ts` and `test:access` (8811; the third argument of `storm.ts` sets another), and `test:passwords` and `test:review` (8831).
+The local tests use separate ports, so after one `npx vite build` their files in `tests/server/` and `tests/browser/` can run side by side. `storm.ts` and `test:access` share one and must not overlap (8811; the third argument of `storm.ts` sets another).
 
 From `reference/`:
 - `npm test`: cases, rounds, fuzz and speed
@@ -76,8 +76,9 @@ From `reference/`:
 - "Protect main" is one check in `mayEdit` of `server/room.ts`. Refused edits to main become a proposal, like those of someone who lost access. A branch is marked merged only after the server has checked that its parent holds everything on it.
 - `findClashes` works out clashes from the document alone. It receives `canSettle` from `OwnerPolicy`, which checks pick signatures, so the finder knows nothing about owners.
 - Review (`core/review.ts`, `web/review.ts`) is worked out from the text, its notes and what this device has kept in `reviewed:<place>`. It has to leave out exactly the characters of open clashes (`charactersOf`), or a change could be in neither place. `web/marks.ts` draws in the text only while the folder is open, as most browser tests read the text from the page.
-- `core/roles.ts` is one table of roles and rights; ask it with `may(role, right)` and never compare role names to decide what is allowed. `core/room-messages.ts` holds every message between a page and a room; a new request needs a line in `PARTS`, or it is ignored. `server/room.ts` enforces the roles for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Accounts` object holds all users, passwords and sessions, and the Worker tells a room who is connecting.
-- An account is a guest unless it has a Google ID or a row in `passwords` (`MEMBER` in `server/accounts.ts`). The clean-up in `alarm()` repeats that rule in its own SQL: change both together, or members are deleted once their sessions end. Password accounts have no email, so show `email ?? name` for a `User`. In a room's list of people, `email` holds the username instead, and invitations go by it. The room refuses one for a username nobody has, or whoever took that name first would get it.
+- `core/roles.ts` is one table of roles and rights; ask it with `may(role, right)` and never compare role names to decide what is allowed. `core/room-messages.ts` holds every message between a page and a room; a new request needs a line in `PARTS`, or it is ignored. `server/room.ts` enforces the roles for every message, using `server/access.ts`; `web/access.ts` only shows it. One `Identity` object holds all accounts and sessions, and the Worker tells a room who is connecting.
+- `server/auth/`: `accounts.ts` has every rule about accounts and knows neither HTTP nor Cloudflare, `routes.ts` only turns requests into calls of it, and `identity.ts` runs both. Whether someone is a guest is a column, never worked out. An email address someone typed is not proven: show it to nobody but them, never match an invitation to it, and never join accounts by it. Password accounts have no proven email, so show `email ?? name` for a `User`. In a room's list of people, `email` holds the username instead, and invitations go by it. The room refuses one for a username nobody has, or whoever took that name first would get it.
+- Ending a session closes the documents it has open (`endSession` in `server/room.ts`). A connection marked `over` may still send, so use `this.sockets` in the room, never `getWebSockets()`.
 - A co-owner's pick carries a grant: owner key signs the room's key, the room signs the device's key.
 - Changes from someone who lost the right to edit wait in the room's `proposals` until the owner decides.
 - A pick is an ordinary text change plus a signed note, so it syncs like any other edit.

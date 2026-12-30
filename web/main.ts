@@ -10,6 +10,7 @@ import type { Ask } from '../core/room-messages.ts'
 import { may } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
+import { explain, Refused, Session } from './auth/session.ts'
 import { BranchTexts } from './branch-text.ts'
 import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
@@ -34,7 +35,6 @@ import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
 import { reviewPanel } from './review.ts'
 import { savedPanel, showReady } from './saved.ts'
-import { Refused, Session } from './session.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { themePickers } from './theme.ts'
@@ -179,7 +179,7 @@ async function start(author: string): Promise<void> {
     access,
     ask: (ask) => sync.ask(ask),
     go: branches.go,
-    signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.signInLink(place) : null),
+    signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.googleLink(place) : null),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
       sync.ask({ ask: 'seen' })
@@ -278,7 +278,7 @@ async function start(author: string): Promise<void> {
         turnedAway = false
       },
       (error: unknown) => {
-        if (error instanceof Refused && error.status === 429) {
+        if (error instanceof Refused && error.trouble === 'many') {
           turnedAway = true
           notice('Too many new guests have joined from your network in the last hour. Wait a while and try again, or sign in with an account you already have.')
         }
@@ -331,7 +331,7 @@ function showAccount(place: string | null): void {
   show('sign-out', signedIn)
   show('account-password', !signedIn)
   show('account-sign-in', google && !signedIn)
-  element<HTMLAnchorElement>('account-sign-in').href = session.signInLink(place)
+  element<HTMLAnchorElement>('account-sign-in').href = session.googleLink(place)
 }
 
 /** Who else has the document open now. */
@@ -411,7 +411,7 @@ async function askName(): Promise<void> {
   show('signed-in', signedIn)
   setText('signed-in-email', user?.email ?? user?.name ?? '')
   show('sign-in', google && !signedIn)
-  element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked && placeOf(linked.docId, linked.branch))
+  element<HTMLAnchorElement>('sign-in-link').href = session.googleLink(linked && placeOf(linked.docId, linked.branch))
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
   setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
@@ -433,11 +433,14 @@ element('password-form').addEventListener('submit', (event) => {
   const isNew = (event as SubmitEvent).submitter?.id === 'password-sign-up'
   const [username, secret] = [element<HTMLInputElement>('username'), element<HTMLInputElement>('secret')]
   setText('password-result', '')
-  void session.password(isNew, username.value, secret.value).then((problem) => {
-    if (problem) return setText('password-result', problem)
-    localStore.setItem(NAME, session.account.user!.name)
-    location.reload() // a linked document then opens, now as this account
-  })
+  const done = isNew ? session.signUp(username.value, secret.value, '') : session.signIn(username.value, secret.value)
+  done.then(
+    () => {
+      localStore.setItem(NAME, session.account.user!.name)
+      location.reload() // a linked document then opens, now as this account
+    },
+    (error: unknown) => setText('password-result', explain(error)),
+  )
 })
 // Asking for the name again is what brings up the page with the sign-in form.
 element('account-password').addEventListener('click', () => element('change-name').click())
