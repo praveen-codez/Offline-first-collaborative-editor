@@ -1,0 +1,44 @@
+// The security headers: they are sent, and nothing the site does is stopped by them.
+import { chromium } from 'playwright-core'
+import { Checks, LocalServer } from '../server/local.ts'
+
+const server = new LocalServer(8851)
+const checks = new Checks()
+const check = checks.check.bind(checks)
+
+await server.start()
+const sent = (await fetch(server.site)).headers
+check('a policy is sent', sent.get('content-security-policy')?.includes("frame-ancestors 'self'"), true)
+check('no type guessing', sent.get('x-content-type-options'), 'nosniff')
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME, channel: process.env.CHROME ? undefined : 'msedge' })
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+const stopped: string[] = []
+page.on('console', (message) => /Content Security Policy/i.test(message.text()) && stopped.push(message.text()))
+page.on('pageerror', (error) => stopped.push(String(error)))
+
+await page.goto(server.site)
+await page.click('.theme-picker >> text=Dark')
+await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+await page.reload()
+check('the chosen theme is still there after a reload', await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
+await page.click('#tour-line a')
+await page.frameLocator('#tour iframe').locator('#lessons').waitFor()
+check('the tour opens in its frame', await page.locator('#tour iframe').count(), 1)
+await page.click('#tour-close')
+await page.click('#password summary')
+await page.fill('#username', 'asha')
+await page.fill('#secret', 'correct horse')
+await page.click('#password-sign-up')
+await page.locator('#signed-in').waitFor()
+await page.fill('#name', 'Asha')
+await page.click('#open')
+await page.locator('.cm-content').click()
+await page.keyboard.type('Typed under the policy')
+await page.locator('#status', { hasText: /saved/i }).waitFor()
+check('typing reaches the server', await page.locator('.cm-content').innerText(), 'Typed under the policy')
+
+check('nothing was stopped', stopped.join('\n'), '')
+await browser.close()
+server.stop()
+checks.finish()
