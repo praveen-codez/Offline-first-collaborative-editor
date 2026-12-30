@@ -43,9 +43,11 @@
             </div>
             <p id="signed-in" hidden>Signed in as <strong id="signed-in-email"></strong>. <button id="sign-out-first" type="button">Sign out</button></p>
             <div id="name-fields" class="fields">
-              <div>
+              <div class="signature">
+          <div id="ink-tabs" aria-hidden="true"></div>
                 <label for="name">Your name</label>
-                <input id="name" required maxlength="40" autocomplete="name" />
+                <span id="name-face" aria-hidden="true"></span>
+                <input id="name" required maxlength="40" autocomplete="name" spellcheck="false" placeholder=" " />
               </div>
               <button id="open" class="main">Open document</button>
             </div>
@@ -167,6 +169,7 @@
             </details>
             <details id="commits" name="folder">
               <summary>Commits</summary>
+        <div class="overview" aria-hidden="true"></div>
               <div class="panel">
                 <h2>Commits</h2>
                 <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
@@ -290,7 +293,9 @@
         <p id="people-offline">You are offline. Roles can only be seen and changed online.</p>
         <div id="people-online" class="parts" hidden>
           <section class="owner-card">
-            <p>Owner: <strong id="owner-name"></strong> <span id="owner-email"></span></p>
+            <span id="owner-face" class="face" aria-hidden="true"></span>
+            <p id="owner-line">Owner: <strong id="owner-name"></strong> <span id="owner-email"></span></p>
+            <div id="here-now"><div id="here-faces" aria-hidden="true"></div><span id="here-count"></span></div>
             <p id="your-role"></p>
           </section>
           <section id="rules" hidden>

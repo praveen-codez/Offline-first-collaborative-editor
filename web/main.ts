@@ -13,18 +13,19 @@ import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { commitsPanel } from './commits.ts'
-import { element, inkOf, make, setText, show } from './dom.ts'
+import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
 import { offlineBadge } from './badge.ts'
 import { liftPage } from './motion.ts'
-import { closeHome, openHome } from './home.ts'
+import { closeHome, openHome, signName } from './home.ts'
 import { editorMenus, placeUnder } from './menus.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { watchNews } from './news.ts'
 import { peoplePanel } from './people.ts'
+import { overview } from './overview.ts'
 import { PresenceClient } from './presence.ts'
 import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
@@ -98,6 +99,7 @@ async function start(author: string): Promise<void> {
   landPage(element('editor'), document.querySelector('.desk')!)
   const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
+  const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const clashes = watchClashes({
     doc,
     recorder,
@@ -108,6 +110,7 @@ async function start(author: string): Promise<void> {
       review.look(found)
       open = found
       showTitle()
+      markPlaces()
       setText('clash-count', countText(found, !!access.signer))
       show('clash-previous', found.filter((clash) => !clash.duplicates).length > 1)
     },
@@ -308,7 +311,6 @@ function showPeople(presence: PresenceClient): void {
     return person
   }))
 }
-const initialOf = (name: string): string => [...name.trim()][0]?.toUpperCase() ?? '?'
 
 function countText(clashes: Clash[], maySettle: boolean): string {
   const count = clashes.filter((clash) => !clash.duplicates).length
@@ -376,6 +378,7 @@ async function askName(): Promise<void> {
   show('sign-in', google && !signedIn)
   element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked && placeOf(linked.docId, linked.branch))
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
+  signName()
   setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
   show('password', !signedIn)
