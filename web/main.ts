@@ -9,6 +9,7 @@ import { NOTE, Recorder } from '../core/recorder.ts'
 import { canRead, canSettle, canWrite, type Ask } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
+import { BranchTexts } from './branch-text.ts'
 import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
@@ -24,8 +25,8 @@ import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { watchNews } from './news.ts'
-import { peoplePanel } from './people.ts'
 import { overview } from './overview.ts'
+import { peoplePanel } from './people.ts'
 import { PresenceClient } from './presence.ts'
 import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
@@ -37,6 +38,7 @@ import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } fr
 import { SyncClient, type SyncStatus } from './sync.ts'
 import { themePickers } from './theme.ts'
 import { tourWindow } from './tour.ts'
+import { arrive } from './travel.ts'
 import { keepAppUpToDate } from './update.ts'
 
 const NAME = 'name'
@@ -48,7 +50,7 @@ tourWindow()
 
 function notice(text: string): void {
   setText('notice-text', text)
-  document.querySelector('.gliding-page')?.remove() // no document follows it
+  document.querySelector('.gliding-page, .trip')?.remove() // no document follows it
   show('notice')
 }
 
@@ -56,7 +58,7 @@ function notice(text: string): void {
 const linkedPlace = () => readPlace(location.hash.slice(1))
 
 async function start(author: string): Promise<void> {
-  const landPage = liftPage(document.querySelector('#welcome .start')!)
+  const landPage = arrive() ?? liftPage(document.querySelector('#welcome .start')!)
   closeHome()
   let linked = linkedPlace()
   if (!linked) {
@@ -95,11 +97,11 @@ async function start(author: string): Promise<void> {
   await access.load()
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
-  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place }) })
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
   landPage(element('editor'), document.querySelector('.desk')!)
+  const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
-  const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const clashes = watchClashes({
     doc,
     recorder,
@@ -108,9 +110,9 @@ async function start(author: string): Promise<void> {
     onChange: (found) => {
       view.dispatch({ effects: setClashes.of(found) })
       review.look(found)
+      markPlaces()
       open = found
       showTitle()
-      markPlaces()
       setText('clash-count', countText(found, !!access.signer))
       show('clash-previous', found.filter((clash) => !clash.duplicates).length > 1)
     },
@@ -149,7 +151,8 @@ async function start(author: string): Promise<void> {
     sync.flush()
     sync.ask(ask)
   }
-  const merging = mergeWindow({ recorder, docId, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
+  const texts = new BranchTexts(askAfterSending)
+  const merging = mergeWindow({ recorder, texts, docId, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
   const branches = branchesPanel({
     docId,
     here: branch,
@@ -157,6 +160,7 @@ async function start(author: string): Promise<void> {
     ask: askAfterSending,
     settled,
     merge: merging.start,
+    texts,
   })
   const requests = requestsPanel({ here: branch, access, ask: askAfterSending, review: branches.review })
   const notes = messages({
@@ -165,6 +169,7 @@ async function start(author: string): Promise<void> {
     branch,
     access,
     ask: (ask) => sync.ask(ask),
+    go: branches.go,
     signInLink: () => (session.account.google && session.account.user?.guest !== false ? session.signInLink(place) : null),
     startAgain: async () => {
       await stored?.forget() // first: a copy that stayed would be sent again
@@ -259,7 +264,7 @@ async function start(author: string): Promise<void> {
       branches.receive(message)
     },
     onProposal: (change) => notes.preview(change),
-    onBranch: merging.receive,
+    onBranch: (source) => texts.receive(source),
     onStatus: (now) => {
       showStatus(now)
       if (now !== 'saved' || loaded) return
@@ -373,12 +378,12 @@ async function askName(): Promise<void> {
   const { user, google } = await session.refresh(3000)
   const signedIn = !!user && !user.guest
   element<HTMLInputElement>('name').value = localStore.getItem(NAME) ?? user?.name ?? ''
+  signName()
   show('signed-in', signedIn)
   setText('signed-in-email', user?.email ?? user?.name ?? '')
   show('sign-in', google && !signedIn)
   element<HTMLAnchorElement>('sign-in-link').href = session.signInLink(linked && placeOf(linked.docId, linked.branch))
   // A document has to belong to someone who can be found again, so guests can open one but not make one.
-  signName()
   setText('sign-in-text', linked ? 'Or open it as a guest:' : 'Sign in to make a document. Guests can open the links of other people.')
   show('name-fields', !!linked || !google || signedIn)
   show('password', !signedIn)

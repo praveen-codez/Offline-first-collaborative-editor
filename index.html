@@ -14,6 +14,18 @@
       }
     </script>
     <script>
+      // On the way from one branch to another, the first thing drawn is the sheet that the last page ended with. web/travel.ts does the rest.
+      try {
+        const trip = JSON.parse(sessionStorage.getItem('trip'))
+        if (trip && trip.wide === innerWidth) {
+          const root = document.documentElement
+          for (const [name, size] of Object.entries({ ...trip.at, bar: trip.bar })) root.style.setProperty(`--trip-${name}`, `${size}px`)
+          root.classList.add('arrives')
+          setTimeout(() => root.classList.remove('arrives'), 4000)
+        }
+      } catch {}
+    </script>
+    <script>
       // Just after a new version is published, its files can be missing for a few seconds. Try again until they load.
       addEventListener('error', (event) => {
         if (!(event.target instanceof HTMLScriptElement)) return
@@ -32,6 +44,7 @@
       <div class="under-page" aria-hidden="true"></div>
       <div class="stage">
         <section class="start">
+          <div id="ink-tabs" aria-hidden="true"></div>
           <h1 id="headline" class="for-new" aria-label="Write it together.">Write it <span id="last-word">together.</span></h1>
           <h1 class="for-returning">Welcome back</h1>
           <h1 class="for-linked">Open this document</h1>
@@ -44,7 +57,6 @@
             <p id="signed-in" hidden>Signed in as <strong id="signed-in-email"></strong>. <button id="sign-out-first" type="button">Sign out</button></p>
             <div id="name-fields" class="fields">
               <div class="signature">
-          <div id="ink-tabs" aria-hidden="true"></div>
                 <label for="name">Your name</label>
                 <span id="name-face" aria-hidden="true"></span>
                 <input id="name" required maxlength="40" autocomplete="name" spellcheck="false" placeholder=" " />
@@ -157,6 +169,7 @@
             </div>
           </div>
         </div>
+        <div class="overview" aria-hidden="true"></div>
         <aside class="side" aria-label="About this document">
           <div class="folders">
             <details id="review" name="folder" hidden>
@@ -169,7 +182,6 @@
             </details>
             <details id="commits" name="folder">
               <summary>Commits</summary>
-        <div class="overview" aria-hidden="true"></div>
               <div class="panel">
                 <h2>Commits</h2>
                 <p>A commit keeps the text as it is now, so you can compare with it or go back to it.</p>
@@ -219,8 +231,16 @@
         </header>
         <div class="parts">
           <p id="branches-offline">You are offline. You can open branches that this device has opened before, but starting, updating and closing one needs internet.</p>
-          <section>
-            <ul id="branch-list" class="rows"></ul>
+          <section class="map-part">
+            <div class="map-top">
+              <p id="branch-summary"></p>
+              <input id="branch-find" type="text" placeholder="Find a branch" aria-label="Find a branch" autocomplete="off" hidden />
+            </div>
+            <div class="map">
+              <svg id="branch-map" aria-hidden="true"></svg>
+              <ul id="branch-list" class="rows"></ul>
+            </div>
+            <p id="branch-none" hidden>No open branch has that in its name.</p>
           </section>
           <section id="update-part" hidden>
             <div class="buttons">
@@ -245,6 +265,11 @@
             <p id="branch-start"></p>
           </form>
           <p id="branch-result" role="status"></p>
+          <section id="branch-rules" hidden>
+            <h3>Rules for everyone</h3>
+            <label class="tick-row"><input id="protect-here" type="checkbox" /> Protect main: others work on a branch and ask to merge it</label>
+            <label class="tick-row"><input id="owners-branch" type="checkbox" /> Only you and co-owners start branches</label>
+          </section>
           <details id="closed-branches" hidden>
             <summary>Closed branches</summary>
             <ul id="closed-list" class="rows"></ul>

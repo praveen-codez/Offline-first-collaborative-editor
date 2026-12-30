@@ -25,9 +25,12 @@ export interface MenuOptions {
   tools: Toolbar
   recent: RecentDocuments
   place: string
+  /** The open branches, for the menu that goes to one of them. */
+  branches: () => { name: string; isHere: boolean; people: string[]; go: () => void }[]
+  mayBranch: () => boolean
 }
 
-export function editorMenus({ view, tools, recent, place }: MenuOptions): void {
+export function editorMenus({ view, tools, recent, place, branches, mayBranch }: MenuOptions): void {
   const press = (id: string) => () => element(id).click()
   /** Opens a folder at the side, or closes it. */
   const folder = (id: string, label: string): Entry => {
@@ -54,7 +57,6 @@ export function editorMenus({ view, tools, recent, place }: MenuOptions): void {
       LINE,
       { label: 'Copy link', act: press('copy-link') },
       { label: 'People and roles', act: press('people-open') },
-      { label: 'Branches', act: press('branches-open') },
     ]],
     ['Edit', () => [
       { label: 'Undo', keys: 'Ctrl+Z', off: locked() || !tools.canUndo(), act: tools.undo },
@@ -93,6 +95,12 @@ export function editorMenus({ view, tools, recent, place }: MenuOptions): void {
       { label: 'Less indent', keys: 'Shift+Tab', off: locked(), act: () => indentLines(view, -1) },
       LINE,
       { label: 'Clear formatting', off: locked(), act: () => clearFormatting(view) },
+    ]],
+    ['Branch', () => [
+      { label: 'Map of the branches', act: press('branches-open') },
+      { label: 'Start a branch', off: !mayBranch(), act: () => (press('branches-open')(), element('branch-name').focus()) },
+      LINE,
+      ...branches().map(({ name, isHere, people, go }) => ({ label: `Go to ${short(name)}`, on: isHere, off: isHere, keys: people.length ? short(people.join(', ')) : undefined, act: go })),
     ]],
     ['View', () => [
       ...(element('review').hidden ? [] : [folder('review', 'Review')]),
