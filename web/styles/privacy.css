@@ -1,0 +1,10 @@
+/* The privacy page: a sheet of plain text. Only privacy.html loads this. */
+.policy { max-width: 44rem; margin: 2rem auto 4rem; padding: clamp(1.25rem, 5vw, 3rem); border-radius: var(--round); background: var(--sheet); box-shadow: var(--paper); }
+.policy h1 { font-size: 2.4rem; }
+.policy h2 { margin-top: 2rem; }
+.policy p, .policy ul { margin: 0.7rem 0 0; }
+.policy ul { padding-left: 1.3rem; }
+.policy li + li { margin-top: 0.35rem; }
+.policy a { color: var(--link); }
+.policy .date { color: var(--quiet); }
+@media (max-width: 40rem) { .policy { margin: 0; border-radius: 0; box-shadow: none; } }
