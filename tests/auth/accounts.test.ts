@@ -208,6 +208,62 @@ describe('changing an account', () => {
   })
 })
 
+describe('usernames', () => {
+  it('an account made with Google can choose one, without a password', async () => {
+    const token = tokenOf(got(googleAs('g1', 'asha@example.com')))
+    now += DAY // a visit to Google long ago: a username alone signs nobody in, so no proof is needed
+    expect(await store.setUsername(token, ' Asha_K ', null, home)).toBe('done')
+    expect(infoOf(token).username).toBe('asha_k')
+    expect(userOf(token)?.username).toBe('asha_k')
+    expect(await store.signIn('asha_k', horse, home)).toBe('wrong') // there is still no password
+  })
+  it('a username has to be allowed and free', async () => {
+    await signUp()
+    const token = tokenOf(got(googleAs('g1', 'ravi@example.com')))
+    expect(await store.setUsername(token, 'a b', null, home)).toBe('username')
+    expect(await store.setUsername(token, 'ravi@example.com', null, home)).toBe('username')
+    expect(await store.setUsername(token, 'ASHA', null, home)).toBe('taken')
+  })
+  it('changing the one you sign in with needs the current password', async () => {
+    const { token } = await signUp()
+    expect(await store.setUsername(token, 'asha2', null, home)).toBe('proof')
+    expect(await store.setUsername(token, 'asha2', 'wrong horse battery', home)).toBe('wrong')
+    expect(await store.setUsername(token, 'asha2', horse, home)).toBe('done')
+    expect(got(await store.signIn('asha2', horse, home))).toHaveProperty('token')
+    expect(await store.signIn('asha', horse, home)).toBe('wrong')
+    expect(await store.setUsername(token, 'asha2', horse, home)).toBe('done') // the same again changes nothing
+  })
+  it('a name given up can be taken by somebody else', async () => {
+    const { token } = await signUp()
+    expect(await store.setUsername(token, 'asha2', horse, home)).toBe('done')
+    expect(got(await signUp({ username: 'asha', password: 'another horse battery' }))).toHaveProperty('token')
+  })
+  it('guests and strangers have none to change', async () => {
+    const { token } = got(store.addGuest('Visitor', home))
+    for (const who of [token, 'made up']) expect(await store.setUsername(who, 'visitor', null, home)).toBe('signed-out')
+  })
+  it('a new account from Google is told apart from one that signed in before', () => {
+    expect(got(googleAs('g1', 'asha@example.com'))).toHaveProperty('made', true)
+    expect(got(googleAs('g1', 'asha@example.com'))).not.toHaveProperty('made')
+  })
+})
+
+describe('invitations', () => {
+  it('find the account of a username, or of an address that Google proved', async () => {
+    const { token } = await signUp({ email: 'typed@example.com' })
+    const google = tokenOf(got(googleAs('g1', 'ravi@example.com')))
+    const ids = [userOf(token)!.id, userOf(google)!.id]
+    expect(store.accountFor('ASHA')).toEqual(ids[0])
+    expect(store.accountFor('ravi@example.com')).toEqual(ids[1])
+    expect(store.accountFor('typed@example.com')).toBe(null) // anyone could have typed it
+    expect(store.accountFor('nobody')).toBe(null)
+  })
+  it('never find a guest', () => {
+    got(store.addGuest('asha', home))
+    expect(store.accountFor('asha')).toBe(null)
+  })
+})
+
 describe('devices', () => {
   it('lists the sessions, and ends one or all others', async () => {
     const { token } = await signUp()

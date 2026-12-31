@@ -54,6 +54,12 @@ export interface User {
 }
 /** It cannot hold an "@", so it is never taken for an email address. */
 export const USERNAME = /^[a-z0-9_.-]{3,30}$/
+/** A username made from a name, to offer when someone has none yet. '' if nothing allowed is left of it. */
+export function suggestUsername(name: string): string {
+  const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase() // "Zoë" becomes "zoe"
+  const made = plain.replace(/[^a-z0-9\s._-]/g, '').trim().replace(/\s+/g, '.').slice(0, 30).replace(/[._-]+$/, '')
+  return USERNAME.test(made) ? made : ''
+}
 /** What an owner can invite someone by: an address only if it is proven, or it would let in whoever typed it. */
 export const handlesOf = ({ email, username }: { email: string | null; username?: string | null }): string[] => [email, username].flatMap((handle) => handle?.toLowerCase() ?? [])
 

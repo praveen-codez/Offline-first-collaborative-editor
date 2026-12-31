@@ -170,6 +170,17 @@
           <button id="join-apart" type="button">Not mine</button>
         </div>
       </form>
+      <form id="welcome-form" class="account-view" data-view="welcome" hidden>
+        <p>Your account is ready. A username lets people invite you to their documents. You can also choose one later under Account.</p>
+        <label for="welcome-username">Username</label>
+        <input id="welcome-username" type="text" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="welcome-username-hint" />
+        <p id="welcome-username-hint" class="hint">3 to 30 letters, numbers, dots, dashes or underscores. Others see it.</p>
+        <p class="problem" role="alert"></p>
+        <div class="buttons">
+          <button class="main">Save username</button>
+          <button id="welcome-skip" type="button">Skip for now</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="account-window" class="window" aria-labelledby="account-title">
       <header>
@@ -183,6 +194,19 @@
           <div class="fields">
             <input id="account-name" type="text" required maxlength="40" autocomplete="name" spellcheck="false" />
             <button class="main">Save</button>
+          </div>
+          <p class="problem" role="alert"></p>
+        </form>
+        <form id="username-form">
+          <label for="account-username">Username</label>
+          <div class="fields">
+            <input id="account-username" type="text" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="account-username-hint" />
+            <button class="main">Save</button>
+          </div>
+          <p id="account-username-hint" class="hint"></p>
+          <div class="current">
+            <label for="current-for-username">Current password</label>
+            <input id="current-for-username" type="password" maxlength="200" autocomplete="current-password" />
           </div>
           <p class="problem" role="alert"></p>
         </form>
@@ -492,6 +516,7 @@
           </section>
           <form id="invite" hidden>
             <label for="invite-email">Add someone by username or Google email</label>
+            <p class="hint">Ask them for their username: they find it under Account.</p>
             <div class="fields">
               <input id="invite-email" type="text" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" />
               <select id="invite-role" aria-label="What they can do">

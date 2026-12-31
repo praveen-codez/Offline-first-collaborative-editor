@@ -19,6 +19,13 @@ const picture = async (page: Page, name: string) => void (shots && (await page.s
 let queue: Promise<unknown> = Promise.resolve() // sign-ins, one at a time
 const PRAVEEN: GooglePerson = { sub: '1', name: 'Praveen', email: 'praveen@example.com' }
 const newPage = async (options = {}) => (await browser.newContext(options)).newPage()
+const known = new Set<string>()
+/** A new Google account is asked for a username first. These stories are not about it. */
+async function skipUsername(page: Page, person: GooglePerson): Promise<void> {
+  if (known.has(person.sub)) return
+  known.add(person.sub)
+  await page.click('#welcome-skip')
+}
 /** Signs in from the opening page, whichever document it is for. Only one at a time: the stand-in has one `next`. */
 async function signIn(page: Page, person: GooglePerson, address: string): Promise<Page> {
   watch(page, person.name, check)
@@ -26,6 +33,7 @@ async function signIn(page: Page, person: GooglePerson, address: string): Promis
   google.next = person
   await page.click('#sign-in-link')
   await page.waitForURL((url) => url.origin === new URL(server.site).origin && !url.search.includes('sign-in'))
+  await skipUsername(page, person)
   return page
 }
 const isReadOnly = (page: Page) => page.waitForFunction(() => document.querySelector('.cm-content')?.getAttribute('contenteditable') === 'false')
@@ -204,6 +212,7 @@ async function waitingAndBlocked(): Promise<void> {
     google.next = { sub: 'd', name: 'Diya', email: 'diya@example.com' }
     await diya.click('#banner button:has-text("Sign in")')
     await diya.click('#window-google-link')
+    await skipUsername(diya, google.next)
     await hasText(diya, 'secret plans! More')
   })
   await queue

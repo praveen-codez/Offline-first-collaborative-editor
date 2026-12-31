@@ -1,6 +1,6 @@
 // The table of roles and rights, and how a person gets their role.
 import { expect, test } from 'vitest'
-import { may, roleOf, type Right, type Role, type Rules, type User } from '../core/roles.ts'
+import { suggestUsername, may, roleOf, type Right, type Role, type Rules, type User } from '../core/roles.ts'
 
 const guest: User = { id: 'g', name: 'Asha', email: null, guest: true }
 const member: User = { id: 'm', name: 'Ravi', email: 'ravi@example.com', guest: false }
@@ -59,4 +59,13 @@ test('a document whose owner is known but has not come back is closed to everyon
   const closed: Rules = { owners: [], owned: true, access: 'edit', guests: true }
   for (const user of [guest, member, null]) expect(roleOf(user, null, closed)).toBe('waiting')
   expect(roleOf(member, 'editor', closed)).toBe('waiting')
+})
+
+test('a username is suggested from a name, and only if it would be allowed', () => {
+  expect(suggestUsername('Asha Kumar')).toBe('asha.kumar')
+  expect(suggestUsername('  Zoë  O\'Brien ')).toBe('zoe.obrien')
+  expect(suggestUsername('李 Lina')).toBe('lina')
+  expect(suggestUsername('李')).toBe('')
+  expect(suggestUsername('A very long name that goes on and on')).toMatch(/^[a-z.]{3,30}$/)
+  expect(suggestUsername('A very long name that goes on and on').endsWith('.')).toBe(false)
 })

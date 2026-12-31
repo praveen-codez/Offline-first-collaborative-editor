@@ -504,9 +504,10 @@ async function open(): Promise<void> {
       await askName()
       return openSignIn('join')
     }
-    if (outcome === 'done') {
+    if (outcome === 'done' || outcome === 'new') {
       const { user } = await session.refresh()
       if (user) localStore.setItem(NAME, user.name)
+      if (user && outcome === 'new') openSignIn('welcome') // the first time: a username, so that people can invite them
     } else if (outcome === 'linked') openAccount('Google now signs you in to this account too.')
     else notice(outcome === 'google-taken' ? 'That Google account already signs in to another account here, so it was not added.' : outcome === 'many' ? 'Too many new people from this network. Try again in an hour.' : 'You could not be signed in. Please try again.')
   }

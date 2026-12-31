@@ -84,6 +84,11 @@ export class Session {
   }
   /** The first password of an account comes with recovery codes. */
   setPassword = (fields: { username?: string; password: string; current: string | null }): Promise<{ codes?: string[] }> => call('password', fields)
+  /** Chooses or changes the username. `current` is needed only if it signs in, that is with a password. */
+  async setUsername(username: string, current: string | null): Promise<void> {
+    await call('username', { username, current })
+    await this.refresh()
+  }
   setEmail = (email: string, current: string | null): Promise<unknown> => call('email', { email, current })
   renewCodes = async (current: string | null): Promise<string[]> => (await call<{ codes: string[] }>('codes', { current })).codes
   addGoogle = async (current: string | null, place: string | null): Promise<string> => (await call<{ url: string }>('google-link', { current, to: place })).url

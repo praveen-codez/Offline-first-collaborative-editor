@@ -93,6 +93,10 @@ const CHANGE: Record<string, (call: Call) => Answer> = {
     if (!isTextOrNone(username) || !isText(password) || !isTextOrNone(current)) return problem('bad')
     return result(await store.setPassword(token, { password, ...(username && { username }) }, current ?? null, browser))
   },
+  username: async ({ store, browser, token, body: { username, current } }) => {
+    if (!isText(username) || !isTextOrNone(current)) return problem('bad')
+    return result(await store.setUsername(token, username, current ?? null, browser))
+  },
   email: async ({ store, browser, token, body: { email, current } }) => {
     if (!isTextOrNone(email) || !isTextOrNone(current)) return problem('bad')
     return result(await store.setEmail(token, email ?? null, current ?? null, browser))
@@ -151,7 +155,8 @@ async function returnFromGoogle({ request, env, store, browser }: Call): Promise
   const outcome = store.google(person, { ...browser, token })
   if (outcome === 'many') return back('many')
   if ('join' in outcome) return back('join', [setCookie(request, 'join', outcome.join, JOIN_SECONDS, device)])
-  return back('done', [setCookie(request, 'session', outcome.token, SESSION_SECONDS, device)])
+  // A new account is asked for a username, so that people can invite it by one.
+  return back('made' in outcome ? 'new' : 'done', [setCookie(request, 'session', outcome.token, SESSION_SECONDS, device)])
 }
 
 /* Answers */

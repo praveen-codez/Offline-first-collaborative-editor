@@ -5,6 +5,7 @@ import { checkGrant, createKey, createOwnerKey, exportPrivate, type Signer } fro
 import { OwnerPolicy } from '../../core/policy.ts'
 import { MAIN } from '../../core/branches.ts'
 import { Checks, LocalServer, until } from './local.ts'
+import { Browser, PASSWORD } from './browser.ts'
 import { visitors, type Joined } from './visitor.ts'
 
 const server = new LocalServer(8837, undefined, { ERASE_AFTER: '3000' })
@@ -216,6 +217,37 @@ async function activity(server: LocalServer): Promise<void> {
   for (const person of [owner, ravi, zoya]) person.sync.disconnect()
 }
 
+/** An invitation by username stays with the account it was made for, even after the name changes hands. */
+async function renamed(server: LocalServer): Promise<void> {
+  const key = await createOwnerKey()
+  const { join, member, own } = visitors(server, key)
+  const owner = join(await member('Praveen'), 'Praveen')
+  await own(owner)
+  const id = Math.random().toString(36).slice(2, 8)
+  const account = async (username: string, name: string) => {
+    const browser = new Browser(server.site)
+    if ((await browser.ask('sign-up', { username, password: PASSWORD })) !== 'ok') throw new Error(`no account ${username}`)
+    await browser.ask('name', { name })
+    return browser
+  }
+  const ravi = await account(`ravi-${id}`, 'Ravi')
+  owner.sync.ask({ ask: 'invite', email: `RAVI-${id}`, role: 'editor' })
+  await until('the invitation', () => owner.got.state!.people.some(({ invited }) => invited))
+  check('it shows what the owner typed', owner.got.state!.people.filter(({ invited }) => invited).map(({ name }) => name).join(), `ravi-${id}`)
+  check('Ravi changes his username', await ravi.ask('username', { username: `ravi2-${id}`, current: PASSWORD }), 'ok')
+  const taker = await account(`ravi-${id}`, 'Meena')
+  const meena = join(taker.header, 'Meena')
+  await is(meena, 'waiting')
+  check('whoever takes the old name gets nothing', `${roleOf(meena)} ${meena.got.content}`, 'waiting 0')
+  const real = join(ravi.header, 'Ravi')
+  await is(real, 'editor')
+  check('the account it was made for does', roleOf(real), 'editor')
+  owner.sync.ask({ ask: 'invite', email: `ravi2-${id}`, role: 'viewer' })
+  await is(real, 'viewer')
+  check('inviting someone who is here changes their role at once', owner.got.state!.people.filter(({ invited }) => invited).length, 0)
+  for (const person of [owner, meena, real]) person.sync.disconnect()
+}
+
 /** Documents from before the accounts were written again. */
 async function oldDocuments(): Promise<void> {
   const [owned, never, room] = [await createOwnerKey(), await createOwnerKey(), await createKey()]
@@ -250,7 +282,7 @@ async function oldDocuments(): Promise<void> {
 
 try {
   await server.start()
-  await Promise.all([oldDocuments(), transfer(server), deleting(server), activity(server)])
+  await Promise.all([oldDocuments(), transfer(server), deleting(server), activity(server), renamed(server)])
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
   console.log(server.output.slice(-1000))

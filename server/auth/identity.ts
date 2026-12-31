@@ -30,8 +30,9 @@ export class Identity extends DurableObject<Env> {
     return known
   }
 
-  hasUsername(username: string): boolean {
-    return this.store.hasUsername(username)
+  /** The account an invitation is for, if there is one. */
+  accountFor(handle: string): string | null {
+    return this.store.accountFor(handle)
   }
 
   override async alarm(): Promise<void> {

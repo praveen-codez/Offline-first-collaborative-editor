@@ -102,6 +102,37 @@ test('someone with Google and a username is found by either', async () => {
   expect(access.list().filter(({ invited }) => invited)).toEqual([])
 })
 
+test('an invitation for an account stays with it, whatever its username becomes', async () => {
+  const { access } = await owned()
+  access.members.inviteAccount('r1', 'ravi', 'editor')
+  expect(access.list().filter(({ invited }) => invited)).toMatchObject([{ name: 'ravi', username: 'ravi', email: null, role: 'editor' }])
+  // Ravi renamed himself before he came, and somebody else took his old name.
+  const newcomer = account('m1', { email: null, username: 'ravi' })
+  const renamed = account('r1', { email: null, username: 'ravi2' })
+  access.arrive(newcomer)
+  expect(access.roleOf(newcomer)).toBe('waiting')
+  access.arrive(renamed)
+  expect(access.roleOf(renamed)).toBe('editor')
+  expect(access.list().filter(({ invited }) => invited)).toEqual([])
+})
+
+test('inviting an account that is here already gives it the role at once', async () => {
+  const { access } = await owned()
+  access.arrive(ravi)
+  access.members.inviteAccount(ravi.id, 'ravi@example.com', 'viewer')
+  expect(access.roleOf(ravi)).toBe('viewer')
+  expect(access.list().filter(({ invited }) => invited)).toEqual([])
+})
+
+test('an invitation for an account can be taken back', async () => {
+  const { access } = await owned()
+  access.members.inviteAccount(ravi.id, 'ravi', 'editor')
+  const [invitation] = access.list().filter(({ invited }) => invited)
+  access.give(invitation!.id, null)
+  access.arrive(ravi)
+  expect(access.roleOf(ravi)).toBe('waiting')
+})
+
 test('an invitation can be taken back', async () => {
   const { access } = await owned()
   access.members.invite('ravi@example.com', 'editor')

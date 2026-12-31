@@ -36,6 +36,8 @@ export function accountWindow({ session, place, onRenamed }: AccountOptions): (n
     if (!info) return
     const { username, codes: left, sessions } = info
     element<HTMLInputElement>('account-name').value = info.name
+    element<HTMLInputElement>('account-username').value = username ?? ''
+    setText('account-username-hint', !username ? 'Choose one, so that people can invite you to their documents by it.' : info.password ? 'People can invite you by it, and you sign in with it.' : 'People can invite you by it.')
     password.state.textContent = info.password ? `for ${username}` : 'None'
     show('change-username-part', !username)
     element<HTMLInputElement>('change-username').required = !username
@@ -86,6 +88,13 @@ export function accountWindow({ session, place, onRenamed }: AccountOptions): (n
     const name = valueOf('account-name').trim()
     await session.rename(name)
     onRenamed(session.account.user!.name)
+  })
+  onSend(element('username-form'), async () => {
+    const before = info?.username
+    await session.setUsername(valueOf('account-username'), current('username'))
+    await load()
+    if (info?.username === before) return ''
+    return info?.password && before ? 'Saved. From now on, sign in with the new username.' : 'Saved. People can invite you by it.'
   })
   onSend(password.form, async () => {
     const result = await session.setPassword({ password: valueOf('change-password'), current: current('password'), ...(!info?.username && { username: valueOf('change-username') }) })

@@ -1,4 +1,5 @@
-// Accounts in a real browser: making one, the recovery codes, a forgotten password, the Account window, and Google.
+// Accounts in a real browser: making one, the recovery codes, a forgotten password, the Account window, usernames,
+// and Google.
 // Usage: node tests/browser/account.ts [folder for screenshots]
 import type { Page } from 'playwright-core'
 import { PASSWORD } from '../server/browser.ts'
@@ -151,6 +152,19 @@ async function withPassword(): Promise<void> {
   await phone.waitForFunction(() => document.getElementById('author')?.textContent === 'Asha Kumar')
   await hasStatus(phone, SAVED)
   check('a new name is used at once', await phone.locator('#author').textContent(), 'Asha Kumar')
+
+  await openAccount(phone) // a new name started the page again
+  check('the username is in the Account window', await phone.inputValue('#account-username'), 'asha')
+  await phone.fill('#account-username', 'asha.k')
+  await phone.fill('#username-form .current input', 'wrong horse battery')
+  await phone.click('#username-form .main')
+  check('changing the username one signs in with needs the password', await says(phone, '#username-form [role=alert]', 'That is not right'), true)
+  await phone.fill('#username-form .current input', PASSWORD)
+  await phone.click('#username-form .main')
+  check('then it changes', await says(phone, '#username-form [role=alert]', 'sign in with the new username'), true)
+  const elsewhere = await newPage('Asha, with the new username')
+  await signIn(elsewhere, 'asha.k', PASSWORD)
+  check('and signs in', await signedInAs(elsewhere), 'Asha Kumar')
 }
 
 /** One after the other: the stand-in signs in one person at a time. */
@@ -191,6 +205,10 @@ async function withGoogle(): Promise<void> {
   await kabir.click('#sign-in-link')
   await kabir.waitForSelector('#join-form')
   await kabir.click('#join-apart')
+  await kabir.waitForSelector('#welcome-form:not([hidden])')
+  check('"Not mine" makes a new account, which may choose a username', await kabir.inputValue('#welcome-username'), 'kabir')
+  check('it cannot be closed by mistake', await kabir.locator('#sign-in-close').isVisible(), false)
+  await kabir.click('#welcome-skip')
   check('"Not mine" makes an account of their own', await signedInAs(kabir), 'kabir@example.com')
 
   // Adding Google in the Account window, and a first password for an account that has none.
@@ -215,6 +233,30 @@ async function withGoogle(): Promise<void> {
   await kabir.click('#way-password .main')
   await kabir.waitForSelector('#way-codes li')
   check('a first password comes with codes', await kabir.locator('#way-codes li').count(), 8)
+
+  // Someone new comes with Google, and is asked for a username at once.
+  google.next = { sub: 'n', name: 'Nila Raman', email: 'nila@example.com' }
+  const nila = await newPage('Nila')
+  await nila.click('#sign-in-link')
+  await nila.waitForSelector('#welcome-form:not([hidden])')
+  check('a new Google account is offered a username made from its name', await nila.inputValue('#welcome-username'), 'nila.raman')
+  await look(nila, 'welcome')
+  await nila.fill('#welcome-username', 'kabir')
+  await nila.click('#welcome-form .main')
+  check('a username somebody has is refused', await says(nila, '#welcome-form [role=alert]', 'That username is taken'), true)
+  await nila.fill('#welcome-username', 'Nila')
+  await nila.click('#welcome-form .main')
+  await nila.waitForSelector('#sign-in-window', { state: 'hidden' })
+  await nila.click('#open')
+  await hasStatus(nila, SAVED)
+  await openAccount(nila)
+  check('the Account window shows it', await nila.inputValue('#account-username'), 'nila')
+  check('and what it is for', await nila.locator('#account-username-hint').innerText(), 'People can invite you by it.')
+  check('without a password, no password is asked to change it', await nila.locator('#username-form .current').isVisible(), false)
+  await nila.fill('#account-username', 'nila.r')
+  await nila.click('#username-form .main')
+  check('it can be changed', await says(nila, '#username-form [role=alert]', 'People can invite you by it'), true)
+  check('and is the new one', await nila.inputValue('#account-username'), 'nila.r')
 }
 
 try {

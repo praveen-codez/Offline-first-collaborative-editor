@@ -160,8 +160,8 @@ export class AccountStore {
     return result === 'done' ? this.enter(person!.id, browser) : result
   }
 
-  /** Someone Google vouches for. If only an unproven address says who they are, they are asked first. */
-  google(person: GooglePerson, browser: Browser): { token: string } | { join: string } | 'many' {
+  /** Someone Google vouches for. If only an unproven address says who they are, they are asked first. `made`: a new account. */
+  google(person: GooglePerson, browser: Browser): { token: string; made?: true } | { join: string } | 'many' {
     const known = this.find('google_sub = ?', person.sub)
     if (known) {
       this.proveEmail(known.id, person)
@@ -174,7 +174,7 @@ export class AccountStore {
       return { join }
     }
     if (!this.mayMake(browser)) return 'many'
-    return this.enterWithGoogle(person, browser)
+    return { ...this.enterWithGoogle(person, browser), made: true }
   }
 
   joinInfo(join: string): JoinInfo | null {
@@ -224,8 +224,14 @@ export class AccountStore {
     return 'done'
   }
 
-  hasUsername(username: string): boolean {
-    return !!this.byUsername(username)
+  /**
+   * The account an owner means by a username, or by an address that Google proved. An invitation is tied to it from
+   * then on: a username can change hands, and it must not take the invitation along.
+   */
+  accountFor(handle: string): string | null {
+    const typed = handle.trim().toLowerCase()
+    const person = typed.includes('@') ? this.find('google_email = ?', typed) : this.byUsername(typed)
+    return person && !person.guest ? person.id : null
   }
 
   /* Changing an account. `current` is the password it has now. */
@@ -252,6 +258,24 @@ export class AccountStore {
     if (!own) return 'signed-out'
     if (current !== null && own.person.password) return this.checkLimited(own.person, '', current, browser)
     return own.session.google_at !== null && own.session.google_at > this.now() - PROOF ? 'done' : 'proof'
+  }
+
+  /** Chooses or changes the username. Once it signs in, together with a password, changing it needs proof. */
+  async setUsername(token: string, typed: string, current: string | null, browser: Browser): Promise<'done' | Problem> {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    const username = typed.trim().toLowerCase()
+    if (!USERNAME.test(username)) return 'username'
+    if (username === own.person.username) return 'done'
+    if (this.byUsername(username)) return 'taken'
+    if (own.person.password) {
+      const proof = await this.proves(token, current, browser)
+      if (proof !== 'done') return proof
+    }
+    // Checked again after the password, which takes a while. The column is UNIQUE as well.
+    if (this.byUsername(username)) return 'taken'
+    this.sql.exec('UPDATE people SET username = ? WHERE id = ?', username, own.person.id)
+    return 'done'
   }
 
   /** The first password also needs a username, and comes with recovery codes. */

@@ -145,6 +145,12 @@ async function changes(): Promise<void> {
   await fresh().ask('sign-in', { login: 'ravi', password: 'a new battery horse' })
   await ravi.ask('sign-out-others')
   check('signing out all others', (await infoOf(ravi)).sessions.length, 1)
+
+  check('a new username needs the password too', await ravi.ask('username', { username: 'ravi.k' }), 'proof')
+  check('then it changes', await ravi.ask('username', { username: 'ravi.k', current: 'a new battery horse' }), 'ok')
+  check('and signs in', await fresh().ask('sign-in', { login: 'ravi.k', password: 'a new battery horse' }), 'ok')
+  check('the old one does not', await fresh().ask('sign-in', { login: 'ravi', password: 'a new battery horse' }), 'wrong')
+  check('nor can it be taken back by asking', await fresh().ask('username', { username: 'ravi' }), 'signed-out')
 }
 
 /** One after the other: the stand-in for Google signs in one person at a time. */
@@ -153,7 +159,7 @@ async function withGoogle(): Promise<void> {
   await browser.post('/api/guest', { name: 'Visitor' })
   const guest = await browser.me()
   google.next = { sub: '1', name: 'Diya', email: 'Diya@example.com' }
-  check('Google returns to the document', await browser.google({ to: PLACE }), `/?sign-in=done#${PLACE}`)
+  check('Google returns to the document, and says the account is new', await browser.google({ to: PLACE }), `/?sign-in=new#${PLACE}`)
   const diya = await browser.me()
   check('as the Google account', `${diya?.name} ${diya?.email} ${diya?.guest} ${diya?.was === guest?.id}`, 'Diya diya@example.com false true')
   google.next = { ...google.next, email: 'new@example.com' }
@@ -222,7 +228,10 @@ async function withGoogle(): Promise<void> {
   google.next = { sub: '6', name: 'Lena', email: 'lena@example.com' }
   await only.google()
   check('the last way in stays', await only.ask('google-unlink'), 'last-way')
-  check('a first password, right after Google', await only.ask('password', { username: 'lena', password: PASSWORD }), 'ok')
+  check('a username without a password, right after Google', await only.ask('username', { username: 'Lena_G' }), 'ok')
+  check('is theirs', (await only.me())?.username, 'lena_g')
+  check('a first password, right after Google', await only.ask('password', { password: PASSWORD }), 'ok')
+  check('signs in with that username', await fresh().ask('sign-in', { login: 'lena_g', password: PASSWORD }), 'ok')
 }
 
 async function newPeople(): Promise<void> {

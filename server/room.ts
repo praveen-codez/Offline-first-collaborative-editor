@@ -232,13 +232,17 @@ export class Room extends DurableObject<Env> {
         if (!may(role, 'manage') || !access.transfer(ask.id)) return
         log({ did: 'transfer', who: nameOf(ask.id) })
         break
-      case 'invite':
+      case 'invite': {
         if (!may(role, 'manage')) return
+        // Tied to the account from now on, as its username could later belong to somebody else.
+        const account = await identity(this.env).accountFor(ask.email)
         // An invitation waiting for a username nobody has would go to whoever took it first.
-        if (!ask.email.includes('@') && !(await identity(this.env).hasUsername(ask.email))) return this.reply(socket, { noAccount: ask.email })
-        access.members.invite(ask.email, ask.role)
+        if (!account && !ask.email.includes('@')) return this.reply(socket, { noAccount: ask.email })
+        if (account) access.members.inviteAccount(account, ask.email, ask.role)
+        else access.members.invite(ask.email, ask.role) // a Google address: they may sign in with it later
         log({ did: 'invite', who: ask.email, role: ask.role })
         break
+      }
       case 'access':
         if (!may(role, 'manage') || settings.access === ask.access) return
         access.rules.change({ access: ask.access })

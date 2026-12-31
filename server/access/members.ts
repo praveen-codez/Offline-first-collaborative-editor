@@ -4,9 +4,11 @@ import type { Sql } from '../sql.ts'
 
 export const MOST_PEOPLE = 500 // remembered for one document
 const INVITE = 'invite:'
+/** An invitation for an account that exists. Neither a username nor an address can hold a ":". */
+const FOR_ACCOUNT = `${INVITE}id:`
 
 export interface Member {
-  id: string // or "invite:<email or username>" until that person opens the document
+  id: string // or "invite:id:<account>", or "invite:<Google address>" for somebody without an account yet, until they open it
   name: string
   email: string | null // proven by Google
   username: string | null
@@ -32,7 +34,9 @@ export class Members {
   list = (): Member[] => [...this.all.values()]
   isInvitation = (member: Member): boolean => member.id.startsWith(INVITE)
   /** The invitation this person would take up by arriving. */
-  invitationFor = (user: User): Member | undefined => handlesOf(user).flatMap((handle) => this.all.get(INVITE + handle) ?? [])[0]
+  invitationFor = (user: User): Member | undefined => this.invitationsFor(user)[0]
+  /** Invitations made before they were tied to accounts are still found by name. */
+  private invitationsFor = (user: User): Member[] => [FOR_ACCOUNT + user.id, ...handlesOf(user).map((handle) => INVITE + handle)].flatMap((id) => this.all.get(id) ?? [])
 
   /**
    * Remembers someone who opened the document, with whatever was promised to them: by an invitation, or to the
@@ -40,7 +44,7 @@ export class Members {
    */
   arrive(user: User): Member | undefined {
     const known = this.all.get(user.id)
-    const invitations = handlesOf(user).flatMap((handle) => this.all.get(INVITE + handle) ?? []) // a Google address and a username can both have one
+    const invitations = this.invitationsFor(user) // an account and its address can both have one
     const before = user.was ? this.all.get(user.was) : undefined
     for (const old of [...invitations, before]) if (old) this.forget(old.id)
     if (!known && !this.makeRoom()) return undefined
@@ -65,7 +69,17 @@ export class Members {
     else this.save({ ...member, role })
   }
 
-  /** Gives a role to an email address or a username, whether or not that person has been here. */
+  /** Gives a role to an account, by the username or Google address the owner typed, whether or not it has been here. */
+  inviteAccount(account: string, handle: string, role: GivenRole): void {
+    if (this.all.has(account)) return this.give(account, role)
+    const id = FOR_ACCOUNT + account
+    if (!this.all.has(id) && !this.makeRoom()) return
+    const isEmail = handle.includes('@')
+    // Only what the owner typed is shown, so that an invitation tells them nothing new about the account.
+    this.save({ id, name: handle, email: isEmail ? handle : null, username: isEmail ? null : handle, guest: false, role, trusted: false })
+  }
+
+  /** Gives a role to a Google address that no account has yet. */
   invite(handle: string, role: GivenRole): void {
     const known = this.list().find((member) => !this.isInvitation(member) && handlesOf(member).includes(handle))
     if (known) return this.give(known.id, role)
