@@ -15,6 +15,7 @@ const EACH: { [K in Ask['ask']]: Extract<Ask, { ask: K }> } = {
   invite: { ask: 'invite', email: 'ravi@example.com', role: 'viewer' },
   access: { ask: 'access', access: 'ask' },
   guests: { ask: 'guests', on: false },
+  activity: { ask: 'activity' },
   look: { ask: 'look', id: 'x' },
   accept: { ask: 'accept', id: 'x', size: 12 },
   reject: { ask: 'reject', id: 'x', size: 12 },

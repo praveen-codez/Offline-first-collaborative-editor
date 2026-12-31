@@ -31,6 +31,8 @@ export class Members {
   get = (id: string): Member | undefined => this.all.get(id)
   list = (): Member[] => [...this.all.values()]
   isInvitation = (member: Member): boolean => member.id.startsWith(INVITE)
+  /** The invitation this person would take up by arriving. */
+  invitationFor = (user: User): Member | undefined => handlesOf(user).flatMap((handle) => this.all.get(INVITE + handle) ?? [])[0]
 
   /**
    * Remembers someone who opened the document, with whatever was promised to them: by an invitation, or to the
@@ -38,7 +40,7 @@ export class Members {
    */
   arrive(user: User): Member | undefined {
     const known = this.all.get(user.id)
-    const invitations = handlesOf(user).flatMap((handle) => this.all.get(INVITE + handle) ?? [])
+    const invitations = handlesOf(user).flatMap((handle) => this.all.get(INVITE + handle) ?? []) // a Google address and a username can both have one
     const before = user.was ? this.all.get(user.was) : undefined
     for (const old of [...invitations, before]) if (old) this.forget(old.id)
     if (!known && !this.makeRoom()) return undefined

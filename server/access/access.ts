@@ -1,8 +1,9 @@
-// Who may do what in one document. It joins the rules, the people and the changes that were refused, and lives in the
-// document's room. The room asks it before it does anything for anybody.
+// Who may do what in one document. It joins the rules, the people, the changes that were refused and the log of it
+// all, and lives in the document's room. The room asks it before it does anything for anybody.
 import { may, roleOf, type GivenRole, type Role, type User } from '../../core/roles.ts'
 import type { Ask, PersonInfo, RoomState } from '../../core/room-messages.ts'
 import type { Sql } from '../sql.ts'
+import { Activity } from './activity.ts'
 import { Members, type Member } from './members.ts'
 import { startAgain } from './old-tables.ts'
 import { Lifetime } from './lifetime.ts'
@@ -14,6 +15,7 @@ export class DocumentAccess {
   readonly members: Members
   readonly refused: RefusedChanges
   readonly lifetime: Lifetime
+  readonly activity: Activity
 
   constructor(sql: Sql) {
     this.rules = new RuleBook(sql)
@@ -21,6 +23,7 @@ export class DocumentAccess {
     this.members = new Members(sql)
     this.refused = new RefusedChanges(sql)
     this.lifetime = new Lifetime(sql)
+    this.activity = new Activity(sql)
   }
 
   roleOf(user: User | null): Role {
@@ -34,7 +37,9 @@ export class DocumentAccess {
   arrive(user: User): void {
     const known = this.members.get(user.id) ?? (user.was && this.members.get(user.was))
     if (!known && this.roleOf(user) === 'guest-refused') return // or anyone could fill the list with guests
+    const invited = !!this.members.invitationFor(user)
     if (!this.members.arrive(user)) return
+    if (invited) this.activity.add(user.name, { did: 'joined', who: user.name }, Date.now())
     if (user.was) this.refused.move(user.was, user.id)
     this.trustWriters([user])
   }

@@ -42,6 +42,29 @@ export interface RoomState {
   keyRetired: boolean // the document was given to somebody else, so the owner key proves nothing any more
 }
 
+/** Something the owner, a co-owner or an invited person did to the document's access, for its activity log. */
+export type Deed =
+  | { did: 'claim' } // became the owner by proving it holds the owner key
+  | { did: 'role'; who: string; role: GivenRole | null } // null: back to what everyone else gets
+  | { did: 'invite'; who: string; role: GivenRole } // an email address or a username
+  | { did: 'joined'; who: string } // an invited person opened it for the first time
+  | { did: 'access'; access: LinkAccess }
+  | { did: 'guests'; on: boolean }
+  | { did: 'protect'; on: boolean }
+  | { did: 'owners-branch'; on: boolean }
+  | { did: 'accept' | 'reject'; who: string; branch: string } // changes made by someone after they lost the right
+  | { did: 'transfer'; who: string }
+  | { did: 'delete' }
+  | { did: 'restore' }
+
+/** One line of the activity log. Names are as they were then. */
+export interface Happening {
+  n: number // the order in which things happened
+  at: number // only to be shown: clocks differ, so never to order anything
+  by: string
+  deed: Deed
+}
+
 export type FromServer =
   | { state: RoomState }
   | { grant: Grant }
@@ -51,6 +74,7 @@ export type FromServer =
   | { unmerged: BranchId } // it holds something that the branch it was merged into lacks, so it stays open
   | { updated: boolean } // false: there was nothing new
   | { noAccount: string } // nobody has this username, so it was not invited
+  | { activity: Happening[] } // newest first, only for the owner and co-owners
 
 /* From a page. `look`, `accept`, `reject`, `seen`, `branch`, `update` and `request` are about the branch it has open. */
 
@@ -64,6 +88,7 @@ export type Ask =
   | { ask: 'invite'; email: string; role: GivenRole } // an email address or a username
   | { ask: 'access'; access: LinkAccess }
   | { ask: 'guests'; on: boolean }
+  | { ask: 'activity' } // the log of who changed what about access
   | { ask: 'look'; id: string }
   | { ask: 'accept'; id: string; size: number } // the size as it was looked at, in case it has grown
   | { ask: 'reject'; id: string; size: number }
@@ -105,6 +130,7 @@ const PARTS: { [K in Ask['ask']]: { [P in keyof PartsOf<K>]: Reader<PartsOf<K>[P
   invite: { email: handle, role: givenRole },
   access: { access: linkAccess },
   guests: { on: yesNo },
+  activity: {},
   look: { id: text },
   accept: { id: text, size: count },
   reject: { id: text, size: count },

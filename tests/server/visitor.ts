@@ -77,7 +77,7 @@ export function visitors(server: LocalServer, key: Owner) {
     return browser.header
   }
   const guest = (name: string) => enter(name, 'guest', { name })
-  const member = (name: string) => enter(name, 'sign-up', { username: `${name.toLowerCase()}-${Math.random().toString(36).slice(2, 8)}`, password: PASSWORD })
+  const member = (name: string, username = `${name.toLowerCase()}-${Math.random().toString(36).slice(2, 8)}`) => enter(name, 'sign-up', { username, password: PASSWORD })
   /** With `doc`, they bring a copy they had before. */
   const join = (cookie: string, name: string, branch: BranchId = MAIN, doc?: Y.Doc) => openBranch(server, docId, cookie, name, branch, doc)
   const idOf = (owner: Joined, name: string) => owner.got.state!.people.find((person) => person.name === name)!.id

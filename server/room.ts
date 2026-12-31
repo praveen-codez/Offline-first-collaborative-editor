@@ -2,13 +2,13 @@
 // and decides who may do what. It copies text between branches when asked, and knows nothing about clashes.
 import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
-import { MAIN, type BranchId } from '../core/branches.ts'
+import { MAIN, MAIN_NAME, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
 import { titleOf } from '../core/title.ts'
 import { addsAnything, holdsPick } from '../core/changes.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
-import { packJson, readAsk, type Ask, type FromServer, type RoomState } from '../core/room-messages.ts'
+import { packJson, readAsk, type Ask, type Deed, type FromServer, type RoomState } from '../core/room-messages.ts'
 import { may, type User } from '../core/roles.ts'
 import { DocumentAccess } from './access/access.ts'
 import { identity } from './auth/identity.ts'
@@ -193,49 +193,65 @@ export class Room extends DurableObject<Env> {
     if (!user) return
     const { access } = this
     const role = access.roleOf(user)
-    if (access.lifetime.deleted !== null && ask.ask !== 'restore') return // nothing else happens in a deleted document
+    if (access.lifetime.deleted !== null && ask.ask !== 'restore' && ask.ask !== 'activity') return // nothing else happens in a deleted document
+    const { settings } = access.rules
+    const nameOf = (id: string) => access.members.get(id)?.name ?? 'Someone'
+    const log = (deed: Deed) => access.activity.add(this.nameOf(socket), deed, Date.now())
     switch (ask.ask) {
       case 'delete': {
         if (!may(role, 'manage') || !sameTitle(ask.title, titleOf(textOf(this.textOf(MAIN).doc).toString()))) return
         const now = Date.now()
         access.lifetime.delete(now)
         await this.ctx.storage.setAlarm(now + this.waitBeforeErasing)
+        log({ did: 'delete' })
         break
       }
       case 'restore':
         if (!may(role, 'manage') || access.lifetime.deleted === null) return
         access.lifetime.restore()
         await this.ctx.storage.deleteAlarm()
+        log({ did: 'restore' })
         break
       case 'claim':
         if (!(await access.claim(user, docId, ask))) return
+        if (role !== 'owner') log({ did: 'claim' }) // pages prove it again each time they connect
         break
       case 'key': {
         const grant = may(role, 'settle') ? await access.rules.grant(docId, ask.pub, user.id) : null
         if (grant) send(socket, pack(MessageType.control, 0, packJson({ grant } satisfies FromServer)))
         return
       }
-      case 'role':
-        if (!may(role, 'manage')) return
+      case 'role': {
+        const before = access.members.get(ask.id)
+        if (!may(role, 'manage') || !before) return
         access.give(ask.id, ask.role)
+        if (before.role !== (access.members.get(ask.id)?.role ?? null)) log({ did: 'role', who: before.name, role: ask.role })
         break
+      }
       case 'transfer':
         if (!may(role, 'manage') || !access.transfer(ask.id)) return
+        log({ did: 'transfer', who: nameOf(ask.id) })
         break
       case 'invite':
         if (!may(role, 'manage')) return
         // An invitation waiting for a username nobody has would go to whoever took it first.
         if (!ask.email.includes('@') && !(await identity(this.env).hasUsername(ask.email))) return this.reply(socket, { noAccount: ask.email })
         access.members.invite(ask.email, ask.role)
+        log({ did: 'invite', who: ask.email, role: ask.role })
         break
       case 'access':
-        if (!may(role, 'manage')) return
+        if (!may(role, 'manage') || settings.access === ask.access) return
         access.rules.change({ access: ask.access })
+        log({ did: 'access', access: ask.access })
         break
       case 'guests':
-        if (!may(role, 'manage')) return
+        if (!may(role, 'manage') || settings.guests === ask.on) return
         access.rules.change({ guests: ask.on })
+        log({ did: 'guests', on: ask.on })
         break
+      case 'activity':
+        if (may(role, 'settle')) this.reply(socket, { activity: access.activity.list() })
+        return
       case 'look': {
         const data = may(role, 'settle') ? access.refused.dataOf(ask.id, branch) : null
         if (data) send(socket, pack(MessageType.proposal, 0, data))
@@ -248,6 +264,7 @@ export class Room extends DurableObject<Env> {
         if (data.length !== ask.size) break // more has arrived since they looked, so show them that first
         if (ask.ask === 'accept' && !this.keep(socket, branch, data)) return
         access.refused.set(ask.id, branch, ask.ask === 'accept' ? 'accepted' : 'rejected')
+        log({ did: ask.ask, who: nameOf(ask.id), branch: branch === MAIN ? MAIN_NAME : (this.branches.all.get(branch)?.name ?? branch) })
         if (ask.ask === 'accept') this.sendToReaders(branch, null, pack(MessageType.change, 0, data))
         break
       }
@@ -305,12 +322,14 @@ export class Room extends DurableObject<Env> {
         break
       }
       case 'owners-branch':
-        if (!may(role, 'manage')) return
+        if (!may(role, 'manage') || settings.ownersBranch === ask.on) return
         access.rules.change({ ownersBranch: ask.on })
+        log({ did: 'owners-branch', on: ask.on })
         break
       case 'protect':
-        if (!may(role, 'manage')) return
+        if (!may(role, 'manage') || settings.protectedMain === ask.on) return
         access.rules.change({ protectedMain: ask.on })
+        log({ did: 'protect', on: ask.on })
         break
       case 'request': {
         const about = this.branches.all.get(branch)

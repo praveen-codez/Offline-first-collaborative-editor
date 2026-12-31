@@ -1,6 +1,6 @@
 // What only the owner of a document can do, tested against the server itself: having it to themselves, giving it
-// away, deleting it and bringing it back.
-import type { Ask } from '../../core/room-messages.ts'
+// away, deleting it and bringing it back, and the log of all that.
+import type { Ask, FromServer, Happening } from '../../core/room-messages.ts'
 import { checkGrant, createKey, createOwnerKey, exportPrivate, type Signer } from '../../core/owner.ts'
 import { OwnerPolicy } from '../../core/policy.ts'
 import { MAIN } from '../../core/branches.ts'
@@ -46,6 +46,8 @@ async function transfer(server: LocalServer): Promise<void> {
   await until('everyone to hear of it', () => asha.got.state!.owner?.name === 'Ravi')
   check('there is one owner, and the one before is a co-owner', ravi.got.state!.people.filter(({ role }) => role === 'owner' || role === 'coowner').map(({ name, role }) => `${name} ${role}`).sort().join(), 'Praveen coowner,Ravi owner')
   check('pages are told that the first key counts no more', String(owner.got.state!.keyRetired), 'true')
+  const [last] = (JSON.parse(await ravi.ask({ ask: 'activity' })) as { activity: Happening[] }).activity
+  check('the log says who gave it to whom', `${last!.by} ${last!.deed.did} ${'who' in last!.deed ? last!.deed.who : ''}`, 'Praveen transfer Ravi')
 
   // The first key again, in the hands of the former owner and of somebody who found the file.
   for (const person of [owner, meera]) await showKey(person)
@@ -162,6 +164,58 @@ async function deleting(server: LocalServer): Promise<void> {
   for (const person of [after, copy, reader]) person.sync.disconnect()
 }
 
+/** The owner and co-owners see who changed what about access, in the order it happened. Nobody else does. */
+async function activity(server: LocalServer): Promise<void> {
+  const key = await createOwnerKey()
+  const { join, member, own, give, idOf } = visitors(server, key)
+  const before = Date.now()
+  const owner = join(await member('Praveen'), 'Praveen')
+  await own(owner)
+  const logOf = async (person: Joined) => (JSON.parse(await person.ask({ ask: 'activity' })) as Extract<FromServer, { activity: unknown }> | null)?.activity ?? null
+  const lines = (log: Happening[] | null) => (log ?? []).toReversed().map(({ by, deed }) => [by, ...Object.values(deed)].join(' ')).join(', ')
+
+  const ravi = join(await member('Ravi'), 'Ravi')
+  await is(ravi, 'waiting')
+  await until('Ravi to be listed', () => owner.got.state!.people.some(({ name }) => name === 'Ravi'))
+  await give(owner, 'Ravi', 'editor')
+  await is(ravi, 'editor')
+  for (let turn = 0; turn < 2; turn++) owner.sync.ask({ ask: 'access', access: 'view' })
+  owner.sync.ask({ ask: 'guests', on: true })
+  const zoyaName = `zoya-${Math.random().toString(36).slice(2, 8)}`
+  const zoyaCookie = await member('Zoya', zoyaName)
+  owner.sync.ask({ ask: 'invite', email: zoyaName, role: 'viewer' })
+  await until('the invitation', () => owner.got.state!.people.some(({ invited }) => invited))
+  const zoya = join(zoyaCookie, 'Zoya')
+  await is(zoya, 'viewer')
+  check('the editor does not see the log', await logOf(ravi), null)
+
+  // Ravi loses the right to edit and types anyway. The owner says no.
+  ravi.text.insert(0, 'hello')
+  await owner.has('hello')
+  await give(owner, 'Ravi', 'viewer')
+  await is(ravi, 'viewer')
+  ravi.text.insert(0, 'late ')
+  await until('the offline change', () => owner.got.state!.proposals.length === 1)
+  owner.sync.ask({ ask: 'reject', id: idOf(owner, 'Ravi'), size: owner.got.state!.proposals[0]!.size })
+  await until('it to be rejected', () => owner.got.state!.proposals.length === 0)
+  await give(owner, 'Zoya', 'coowner')
+  await is(zoya, 'coowner')
+  owner.sync.ask({ ask: 'delete', title: 'hello' })
+  await until('it to be deleted', () => !!owner.got.state!.deleted)
+  owner.sync.ask({ ask: 'restore' })
+  await until('it to be back', () => owner.got.state!.deleted === null)
+
+  const log = await logOf(owner)
+  check('the log says what happened, once each, oldest last', lines(log), [
+    'Praveen claim', 'Praveen role Ravi editor', 'Praveen access view', 'Praveen guests true', `Praveen invite ${zoyaName} viewer`, 'Zoya joined Zoya',
+    'Praveen role Ravi viewer', 'Praveen reject Ravi main', 'Praveen role Zoya coowner', 'Praveen delete', 'Praveen restore',
+  ].join(', '))
+  check('each line has the time it was written, only to be shown', log!.every(({ at }) => at >= before && at <= Date.now()), true)
+  check('a co-owner sees the same', lines(await logOf(zoya)), lines(log))
+  check('a viewer does not', await logOf(ravi), null)
+  for (const person of [owner, ravi, zoya]) person.sync.disconnect()
+}
+
 /** Documents from before the accounts were written again. */
 async function oldDocuments(): Promise<void> {
   const [owned, never, room] = [await createOwnerKey(), await createOwnerKey(), await createKey()]
@@ -196,7 +250,7 @@ async function oldDocuments(): Promise<void> {
 
 try {
   await server.start()
-  await Promise.all([oldDocuments(), transfer(server), deleting(server)])
+  await Promise.all([oldDocuments(), transfer(server), deleting(server), activity(server)])
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
   console.log(server.output.slice(-1000))
