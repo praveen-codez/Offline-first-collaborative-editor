@@ -23,6 +23,10 @@ export const LIMITS = {
   rename: { most: 3, wait: 30 * 24 * 60 * MINUTE },
   /** Questions whether a username is free, from one account. */
   nameCheck: { most: 60, wait: 15 * MINUTE },
+  /** Reports about public pages from one network. */
+  report: { most: 5, wait: 60 * MINUTE },
+  /** Invitations from one account, as each one says whether a username exists. */
+  invite: { most: 30, wait: 15 * MINUTE },
 } satisfies Record<string, Limit>
 
 export class Limits {

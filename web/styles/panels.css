@@ -26,7 +26,7 @@
 .owner-card { background: var(--tint); }
 #owner-name, .rows strong { color: var(--ink, inherit); }
 #owner-email, .rows .details, #rules-note, #invite-result, #branch-start { color: var(--quiet); }
-#rules-note:empty, #invite-result:empty, #branch-result:empty, #your-role:empty { display: none; }
+#rules-note:empty, #link-note:empty, #link-list:empty, #invite-result:empty, #branch-result:empty, #your-role:empty { display: none; }
 .window select { min-height: 2.75rem; max-width: 100%; padding: 0.3rem 0.5rem; border: 1px solid var(--quiet); border-radius: var(--round); background: var(--raised); font: inherit; color: inherit; }
 #requests { overflow-wrap: anywhere; }
 #requests .fields { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -271,3 +271,26 @@
 .did .by { color: var(--quiet); font-size: 0.9rem; }
 .did .all-of-it { min-height: 0; padding: 0 0.3rem; border: 0; background: none; font-size: 0.88rem; font-weight: 650; text-decoration: underline; }
 .preview .edit > .face { display: none; }
+#link-form { display: grid; gap: 0.5rem; width: 100%; }
+
+/* Publish to the web */
+#publish-address { overflow-wrap: anywhere; }
+.publish-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#publish-note:empty, #publish-status:empty { display: none; }
+#publish-preview { width: 100%; height: 40vh; border: 1px solid var(--line); background: var(--published); }
+.qr { display: block; width: 12rem; max-width: 100%; aspect-ratio: 1; background: var(--published); fill: var(--qr-ink); border-radius: 0.5rem; }
+#publish-qr:empty { display: none; }
+#people-window .rows .qr { flex-basis: 12rem; margin: 0 auto; }
+
+/* Contributions */
+#contributions-table { width: 100%; border-collapse: collapse; }
+#contributions-table :is(th, td) { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); text-align: right; }
+#contributions-table :is(th:first-child) { text-align: left; overflow-wrap: anywhere; }
+#contributions-table th[class*='ink-'] { color: var(--ink); }
+
+/* The space inside the Publish, Hand over and Contributions windows. */
+:is(#publish-window, #handover-window, #contributions-window) > :not(header) { margin: 1rem 1.25rem; }
+#handover-content > * + * { margin-top: 0.75rem; }
+#handover-content ul { display: grid; gap: 0.75rem; padding: 0; list-style: none; }
+#publish-preview { width: calc(100% - 2.5rem); }
+#contributions-table { width: calc(100% - 2.5rem); }

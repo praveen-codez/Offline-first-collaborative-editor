@@ -11,12 +11,13 @@ import { may } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
 import { watchAway } from './away.ts'
+import { notificationBell } from './bell.ts'
 import { accountWindow } from './auth/account.ts'
 import { Refused, Session } from './auth/session.ts'
 import { signInWindow } from './auth/sign-in.ts'
 import { BranchTexts } from './branch-text.ts'
 import { branchesPanel } from './branches.ts'
-import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
+import { goToClash, setClashes, setOpinions, setPicker, type Opinions, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { commitsPanel } from './commits.ts'
 import { element, initialOf, inkOf, make, setText, show, useInks } from './dom.ts'
@@ -26,6 +27,7 @@ import { offlineBadge } from './badge.ts'
 import { liftPage } from './motion.ts'
 import { closeHome, openHome, signName } from './home.ts'
 import { watchInstall } from './install.ts'
+import { forgetLinkCode, linkCodeFor, takeLinkCode } from './link-code.ts'
 import { editorMenus, placeUnder } from './menus.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
@@ -33,7 +35,11 @@ import { takeOpened } from './open-file.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { watchNews } from './news.ts'
 import { overview } from './overview.ts'
+import { handover } from './handover.ts'
+import { contributionsWindow } from './contributions.ts'
+import { prefer, supportersOf } from '../core/opinions.ts'
 import { peoplePanel } from './people.ts'
+import { publishWindow } from './publish.ts'
 import { PresenceClient } from './presence.ts'
 import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
@@ -56,6 +62,7 @@ const recent = new RecentDocuments(localStore)
 themePickers()
 tourWindow()
 watchInstall()
+takeLinkCode() // first, so that nothing else reads the address with it
 
 function notice(text: string): void {
   setText('notice-text', text)
@@ -81,17 +88,21 @@ const openAccount = accountWindow({
   onRenamed: startAs,
 })
 
+const bell = notificationBell({ session, check: () => void warnAccount(), openAccount: () => openAccount() })
+let closedLeaving = false // the box is asked about again and again, and must stay closed
+
 /** Tells a signed-in person about another sign-in, or that their account is about to be deleted. */
 async function warnAccount(): Promise<void> {
   if (!session.signedIn) return
   const alerts = await session.alerts().catch(() => null) // offline: next time
   if (!alerts) return
-  const { signIn, leaving } = alerts
+  bell.show(alerts)
+  const { signIn, leaving } = alerts // what was shared with them is in the bell
   const bar = element('account-alert')
   const act = element('alert-act')
   const dismiss = element('alert-dismiss')
   const day = (time: number) => new Date(time).toLocaleDateString(undefined, { dateStyle: 'medium' })
-  bar.hidden = leaving === null && !signIn
+  bar.hidden = leaving === null ? !signIn : closedLeaving
   if (leaving !== null) {
     bar.querySelector('p')!.textContent = `Your account will be deleted on ${day(leaving)}.`
     setText('alert-act', 'Keep my account')
@@ -109,7 +120,7 @@ async function warnAccount(): Promise<void> {
     void done(session.endSession(signIn!.id)).then(() => openAccount('Signed out. Now change your password, under Password.'))
   }
   dismiss.onclick = () => {
-    if (leaving !== null) bar.hidden = true
+    if (leaving !== null) bar.hidden = closedLeaving = true
     else void done(session.sawSignIns())
   }
 }
@@ -158,7 +169,7 @@ async function start(author: string): Promise<void> {
   await access.load()
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
-  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, who: () => who(), replay: () => replay(), branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, who: () => who(), replay: () => replay(), contributions: () => contributions(), publish: () => publisher.open(), mayPublish: () => branch === MAIN && access.role === 'owner', handOver: () => files.save(), bringIn: () => files.choose(), branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
   // On the way from another branch, the picture of its text stays until the text itself is here.
   let landed = false
   const land = () => {
@@ -168,6 +179,12 @@ async function start(author: string): Promise<void> {
   takeOpened(view, docId)
   if (!landTrip || textOf(doc).length) land()
   else setTimeout(land, 2500)
+  const opinions = (may: boolean): Opinions => ({
+    supporters: (clash, text) => supportersOf(doc, clash, text),
+    prefer: may ? (clash, text) => prefer(doc, author, clash, text) : null,
+  })
+  let saying = false
+  setOpinions(view, opinions(saying))
   const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const showSaved = savedPanel(!!stored)
   const policy = new OwnerPolicy(doc, docId)
@@ -191,6 +208,7 @@ async function start(author: string): Promise<void> {
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
   const replay = replayWindow(doc, policy)
   const who = whoWindow(view, doc, policy)
+  const contributions = contributionsWindow(doc)
   element('replay-open').addEventListener('click', replay)
   element('who-open').addEventListener('click', who)
   const away = watchAway(author, doc, () => open)
@@ -225,6 +243,25 @@ async function start(author: string): Promise<void> {
     sync.flush()
     sync.ask(ask)
   }
+  const publisher = publishWindow({
+    text: textOf(doc),
+    state: () => access.state,
+    online: () => access.online,
+    clashes: () => open.filter((clash) => !clash.duplicates).length,
+    settled,
+    saved: () => status === 'saved',
+    ask: askAfterSending,
+  })
+  const files = handover({
+    doc,
+    recorder,
+    docId,
+    branch,
+    branches: () => access.branches,
+    mayWrite: () => access.mayWrite,
+    settles: () => !!access.signer || (!!access.role && may(access.role, 'settle')),
+    title: () => textOf(doc).toString(),
+  })
   const texts = new BranchTexts(askAfterSending)
   const merging = mergeWindow({ recorder, texts, docId, page: view, here: branch, access, ask: askAfterSending, settled, onMerged: () => forgetUndo(view) })
   const branches = branchesPanel({
@@ -241,6 +278,7 @@ async function start(author: string): Promise<void> {
     doc,
     docId,
     branch,
+    me: author,
     access,
     ask: (ask) => sync.ask(ask),
     go: branches.go,
@@ -287,6 +325,12 @@ async function start(author: string): Promise<void> {
     setEditable(view, access.mayWrite)
     if (opens) view.focus()
     element('tools').classList.toggle('view-only', !access.mayWrite)
+    // Whoever only suggests types on a copy of their own, where an opinion would reach nobody.
+    const maySay = access.mayWrite && !access.suggests
+    if (saying !== maySay) {
+      setOpinions(view, opinions((saying = maySay)))
+      clashes.look()
+    }
     if (picking !== !!access.signer) {
       picking = !!access.signer
       setPicker(view, picking ? onPick : null)
@@ -310,6 +354,7 @@ async function start(author: string): Promise<void> {
     branches.update()
     requests.update()
     notes.update()
+    publisher.update()
     showStatus(status)
   }
 
@@ -330,11 +375,16 @@ async function start(author: string): Promise<void> {
     access.online = now === 'saving' || now === 'saved'
     branches.update()
     requests.update()
+    // These say or offer something else while offline.
+    notes.update()
+    publisher.update()
   }
   let turnedAway = false
   const address = new URL(`/ws/${docId}${location.search}`, location.href)
   address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   if (branch !== MAIN) address.searchParams.set('branch', branch)
+  const code = linkCodeFor(docId)
+  if (code) address.searchParams.set('link', code)
   const sync = new SyncClient(doc, recorder, address.href, {
     presence,
     // A guest the server turns away would otherwise only see "Offline".
@@ -353,9 +403,15 @@ async function start(author: string): Promise<void> {
     ),
     onServer: (message) => {
       access.receive(message)
+      // Once it has let this person in, the code is not needed again. Until then it is kept, for signing in.
+      if (code && 'state' in message && may(message.state.you.role, 'read')) {
+        forgetLinkCode(docId)
+        sync.dropLink()
+      }
       branches.receive(message)
-      if ('noAccount' in message) panel.noAccount(message.noAccount)
+      if ('invite' in message) panel.invited(message.invite)
       if ('activity' in message) panel.activity(message.activity)
+      if ('publish' in message) publisher.answered(message.publish)
     },
     onProposal: (change) => notes.preview(change),
     onBranch: (source) => texts.receive(source),
@@ -439,7 +495,7 @@ async function describeOwner(doc: Y.Doc, docId: string, access: Access, loaded: 
   const settles = !!ownerKey || (!!role && may(role, 'settle'))
   // Whoever decides sees a page with more on it than whoever writes.
   element('app').classList.toggle('decides', settles)
-  setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && may(role, 'write') ? 'Editor' : '')
+  setText('role', role === 'coowner' ? 'Co-owner' : settles ? 'Owner' : role && may(role, 'write') ? 'Editor' : role && may(role, 'suggest') ? 'Suggester' : '')
   show('owner', settles)
   show('guest', !settles)
   show('backup-part', !!ownerKey)

@@ -1,16 +1,18 @@
 // The "People" window: who owns the document, who may do what, invitations, the activity log, and for the owner
 // giving it away or deleting it. The server checks every request again, so hiding a control here is only for clarity.
-import type { Ask, Happening, PersonInfo, RoomState } from '../core/room-messages.ts'
+import type { Ask, Happening, InviteAnswer, PersonInfo, RoomState } from '../core/room-messages.ts'
 import { isTitleOf, titleOf, UNTITLED } from '../core/title.ts'
 import { may, USERNAME, type GivenRole, type LinkAccess as Rule, type Role } from '../core/roles.ts'
 import type { Access } from './access.ts'
 import { activityRows } from './activity.ts'
+import { shareLinks } from './share-links.ts'
 import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
 
 export const ROLE_NAMES: Record<Role, string> = {
   owner: 'Owner',
   coowner: 'Co-owner',
   editor: 'Can edit',
+  suggester: 'Can suggest',
   viewer: 'Can view',
   blocked: 'No access',
   waiting: 'Waiting to be let in',
@@ -18,16 +20,17 @@ export const ROLE_NAMES: Record<Role, string> = {
   'guest-refused': 'Must sign in',
   gone: 'Deleted',
 }
-const GIVEN: GivenRole[] = ['coowner', 'editor', 'viewer', 'blocked']
+const GIVEN: GivenRole[] = ['coowner', 'editor', 'suggester', 'viewer', 'blocked']
 const YOURS: Partial<Record<Role, string>> = {
   owner: 'You are the owner. You decide who can open and change this document, and you settle clashes.',
   coowner: 'You are a co-owner. You can edit, settle clashes, and accept or reject offline changes.',
   editor: 'You can edit this document.',
+  suggester: 'You can suggest changes to this document. The owner or a co-owner decides what goes in.',
   viewer: 'You can read this document, but not change it.',
 }
 
 /** `text` gives the text of main, whose title the owner types to delete the document. Null on another branch. */
-export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () => string | null): { update: () => void; noAccount: (name: string) => void; activity: (log: Happening[]) => void } {
+export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () => string | null): { update: () => void; invited: (answer: InviteAnswer) => void; activity: (log: Happening[]) => void } {
   const dialog = element<HTMLDialogElement>('people-window')
   const rule = element<HTMLSelectElement>('access-rule')
   const guests = element<HTMLInputElement>('access-guests')
@@ -38,6 +41,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () =>
   const typedTitle = element<HTMLInputElement>('delete-title')
   let askedFor: RoomState | null = null // the state the log was last asked for
   let handingTo: string | null = null // the person chosen, once more to confirm
+  const showLinks = shareLinks(ask)
 
   /** The log changes only with the state, so it is asked for once for each, and only while somebody looks. */
   const askForLog = () => {
@@ -59,13 +63,54 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () =>
   rule.addEventListener('change', () => ask({ ask: 'access', access: rule.value as Rule }))
   guests.addEventListener('change', () => ask({ ask: 'guests', on: guests.checked }))
   protect.addEventListener('change', () => ask({ ask: 'protect', on: protect.checked }))
+  const add = element('invite').querySelector<HTMLButtonElement>('button[type=submit]')!
+  const copy = element('invite-copy')
+  let asked: { who: string; role: GivenRole; timer: ReturnType<typeof setTimeout> } | null = null
+  /** Ends the wait for an answer, and says what there is to say. */
+  const answered = (message: string, ok = false) => {
+    if (asked) clearTimeout(asked.timer)
+    asked = null
+    add.disabled = false
+    setText('invite-result', message)
+    show('invite-copy', ok)
+    setText('invite-copy', 'Copy link')
+  }
   element('invite').addEventListener('submit', (event) => {
     event.preventDefault()
+    if (asked) return
     const address = email.value.trim().toLowerCase()
-    if (!/^[^\s@]+@[^\s@]+$/.test(address) && !USERNAME.test(address)) return setText('invite-result', 'Type a username or an email address.')
-    ask({ ask: 'invite', email: address, role: inviteRole.value as GivenRole })
-    setText('invite-result', `${address} can use this document's link after signing in${address.includes('@') ? ' with Google' : ''}. Nothing is sent to them, so send them the link.`)
-    email.value = ''
+    if (!/^[^\s@]+@[^\s@]+$/.test(address) && !USERNAME.test(address)) return answered('Type a username or an email address.')
+    const role = inviteRole.value as GivenRole
+    answered('Checking...')
+    add.disabled = true
+    asked = { who: address, role, timer: setTimeout(() => answered('No answer. Check your connection and try again.'), 10_000) }
+    ask({ ask: 'invite', email: address, role })
+  })
+  /** The server's answer. The name stays in the box unless it worked. */
+  const invited = ({ who, outcome }: InviteAnswer) => {
+    if (asked?.who !== who) return
+    const can = { editor: 'edit', suggester: 'suggest changes', viewer: 'view', coowner: 'settle clashes as a co-owner', blocked: 'not open this' }[asked.role]
+    const google = who.includes('@') ? ' with Google, using this address' : ''
+    if (outcome === 'added' || outcome === 'changed') {
+      email.value = ''
+      const done = outcome === 'changed' ? `Role changed: ${who} can ${can}.` : `${who} can ${can} after signing in${google}.`
+      return answered(`${done} Nothing is sent to them, so send them the link.`, true)
+    }
+    answered({
+      owner: 'You already own this document.',
+      unknown: `Nobody has the username ${who}. Ask them to create an account first.`,
+      full: 'The list of people is full. Remove someone first.',
+      many: 'Too many names in a short time. Wait 15 minutes and try again.',
+    }[outcome])
+  }
+  copy.addEventListener('click', () => {
+    const link = new URL(location.href)
+    link.searchParams.delete('device') // it only means something in this browser
+    link.hash = link.hash.split('/')[0]! // main, whichever branch is open
+    navigator.clipboard.writeText(link.href).then(
+      () => setText('invite-copy', 'Link copied'),
+      () => prompt('Copy this link:', link.href), // the browser refused
+    )
   })
 
   heir.addEventListener('change', () => confirmHanding(null))
@@ -123,6 +168,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () =>
     protect.checked = state.protectedMain
     setText('rules-note', noteFor(state.access, state.guests))
     show('invite', isOwner)
+    showLinks(state)
     show('activity-part', may(you.role, 'settle'))
     showHandOver(state, isOwner)
 
@@ -168,7 +214,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () =>
     }
     const give = (role: GivenRole | null) => ask({ ask: 'role', id: person.id, role })
     if (person.role === 'waiting') {
-      for (const [label, role] of [['Let them edit', 'editor'], ['Let them view', 'viewer'], ['Refuse', 'blocked']] as const) {
+      for (const [label, role] of [['Let them edit', 'editor'], ['Let them suggest', 'suggester'], ['Let them view', 'viewer'], ['Refuse', 'blocked']] as const) {
         const button = make('button', '', label)
         button.setAttribute('type', 'button')
         button.addEventListener('click', () => give(role))
@@ -192,7 +238,7 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () =>
   function showHandOver(state: RoomState, isOwner: boolean): void {
     show('hand-over', isOwner && state.deleted === null)
     if (!isOwner) return
-    const heirs = state.people.filter(({ guest, invited, role }) => !guest && !invited && ['coowner', 'editor', 'viewer'].includes(role))
+    const heirs = state.people.filter(({ guest, invited, role }) => !guest && !invited && ['coowner', 'editor', 'suggester', 'viewer'].includes(role))
     const key = JSON.stringify(heirs.map(({ id, name }) => [id, name]))
     if (heir.dataset.shown !== key && document.activeElement !== heir) {
       heir.dataset.shown = key
@@ -218,12 +264,11 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () =>
     button.setAttribute('aria-label', waiting ? `People, ${waiting} waiting to be let in` : 'People')
   }
 
-  const noAccount = (name: string) => setText('invite-result', `Nobody has the username ${name}. Ask them to create an account first.`)
   const activity = (log: Happening[]) => {
     element('activity').replaceChildren(...activityRows(log))
     setText('activity-empty', log.length ? '' : 'Nothing yet.')
   }
-  return { update, noAccount, activity }
+  return { update, invited, activity }
 }
 
 /** The round letter of a person, beside their name in full. */

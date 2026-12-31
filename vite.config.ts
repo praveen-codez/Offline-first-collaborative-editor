@@ -67,7 +67,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2}'],
         ignoreURLParametersMatching: [/^device$/, /^sign-in$/],
-        navigateFallbackDenylist: [/^\/(ws|api|auth)\//],
+        navigateFallbackDenylist: [/^\/(ws|api|auth|p)\//], // public pages come from the server, not the app
         cleanupOutdatedCaches: true,
         // Take over at once: waiting for every tab to close left people on old versions through any number
         // of reloads. Safe because a page loads all of its scripts at the start, so an open page needs nothing more.
@@ -78,7 +78,7 @@ export default defineConfig({
   ],
   build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html', 'privacy.html'] } },
   // While developing, run the server with `wrangler dev` on 8787; Vite passes everything but the site to it.
-  server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true }, '/api': 'http://127.0.0.1:8787', '/auth': 'http://127.0.0.1:8787' } },
+  server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true }, '/api': 'http://127.0.0.1:8787', '/auth': 'http://127.0.0.1:8787', '/p/': 'http://127.0.0.1:8787' } },
   // Two copies of yjs in one page break it.
   resolve: { dedupe: ['yjs'] },
   // Some tests run hundreds of random stories, which takes a slow computer more than the usual 5 seconds.

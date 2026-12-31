@@ -138,6 +138,11 @@ const CHANGE: Record<string, (call: Call) => Answer> = {
     store.sawSignIns(token)
     return result('done')
   },
+  'saw-share': ({ store, token, body: { document } }) => {
+    if (!isText(document)) return problem('bad')
+    store.sawShare(token, document)
+    return result('done')
+  },
   idle: ({ store, token, body: { days } }) => (typeof days === 'number' ? result(store.setIdle(token, days)) : problem('bad')),
   'end-session': ({ store, token, body: { id } }) => {
     if (!isText(id)) return problem('bad')

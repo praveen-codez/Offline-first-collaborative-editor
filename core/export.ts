@@ -79,7 +79,7 @@ export function toPage(runs: Run[], title: string): string {
     'body{max-width:44rem;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}' +
     'p,ul,ol{margin:0 0 .6em}pre{background:#f0f2f5;padding:.8em;white-space:pre-wrap}img{max-width:100%}' +
     'blockquote{margin:0 0 .6em;padding-left:1em;border-left:3px solid #999}@page{margin:18mm}'
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${css}</style></head><body>${toHtml(runs)}</body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title><style>${css}</style></head><body>${toHtml(runs)}</body></html>`
 }
 
 function markdownOfRun({ text, attributes }: Run, plain: boolean): string {

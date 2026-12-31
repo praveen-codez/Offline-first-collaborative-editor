@@ -92,6 +92,15 @@ export class Access {
     const { role, ownersBranch } = this.kept
     return !this.missing && !!role && may(role, 'write') && (!ownersBranch || may(role, 'settle'))
   }
+  /** This person may not change the text, only suggest changes to it. */
+  get suggests(): boolean {
+    const { role } = this.kept
+    return !!role && may(role, 'suggest') && !may(role, 'write')
+  }
+  /** Their open branch of suggestions, if they have one. */
+  get ownSuggestions(): BranchInfo | undefined {
+    return this.suggests ? this.kept.branches.find(({ parent, closed, mayClose }) => parent === MAIN && !closed && mayClose) : undefined
+  }
   get mayRead(): boolean {
     if (this.missing) return false
     return !this.kept.role || may(this.kept.role, 'read')
@@ -101,6 +110,8 @@ export class Access {
     const { review, role } = this.kept
     if (this.missing || this.isClosed || this.mustBranch || this.kept.deleted !== null) return false
     if (review && review !== 'accepted') return false
+    // Whoever only suggests types on a branch they made, which is one they may close.
+    if (this.suggests) return this.options.branch !== MAIN && this.kept.branches.some(({ id, mayClose }) => id === this.options.branch && mayClose)
     return role ? may(role, 'write') : !!this.ownerKey || this.options.opened
   }
 

@@ -3,12 +3,13 @@
   "main": "server/worker.ts",
   "compatibility_date": "2026-12-01",
   // One Worker serves the built site, sign-in and the sync connections.
-  "assets": { "directory": "./dist", "run_worker_first": ["/ws/*", "/api/*", "/auth/*"] },
-  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }, { "name": "IDENTITY", "class_name": "Identity" }] },
+  "assets": { "directory": "./dist", "run_worker_first": ["/ws/*", "/api/*", "/auth/*", "/p/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }, { "name": "IDENTITY", "class_name": "Identity" }, { "name": "PAGE", "class_name": "Page" }] },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
     { "tag": "v2", "new_sqlite_classes": ["Accounts"] },
     // Sign-in was written again. This deletes every old account and session for good.
-    { "tag": "v3", "new_sqlite_classes": ["Identity"], "deleted_classes": ["Accounts"] }
+    { "tag": "v3", "new_sqlite_classes": ["Identity"], "deleted_classes": ["Accounts"] },
+    { "tag": "v4", "new_sqlite_classes": ["Page"] }
   ]
 }

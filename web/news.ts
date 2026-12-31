@@ -6,6 +6,7 @@ import type { OwnerPolicy } from '../core/policy.ts'
 import { element, inkOf, make } from './dom.ts'
 import { brief } from './marks.ts'
 import { REMOTE } from './sync.ts'
+import { HANDED } from '../core/handover.ts'
 
 const MOST = 3
 const LONGEST = 80
@@ -26,7 +27,8 @@ function post(message: HTMLElement): void {
 export function watchNews(me: string, doc: Y.Doc, policy: OwnerPolicy, loaded: () => boolean): void {
   const known = notesOf(doc).size > 0
   notesOf(doc).observe((event) => {
-    if (event.transaction.origin !== REMOTE || !(known || loaded())) return
+    const { origin } = event.transaction
+    if (!(origin === HANDED || (origin === REMOTE && (known || loaded())))) return
     const arrived = [...event.keysChanged].map((key) => notesOf(doc).get(key)).filter((note) => note !== undefined)
     if (arrived.some((note) => note.sig || note.undid)) void tell(arrived).catch(console.error)
   })

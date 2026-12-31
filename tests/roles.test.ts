@@ -7,11 +7,12 @@ const member: User = { id: 'm', name: 'Ravi', email: 'ravi@example.com', guest: 
 const open: Rules = { owners: ['o'], owned: true, access: 'edit', guests: true }
 
 test('each role has exactly these rights', () => {
-  const rights: Right[] = ['read', 'write', 'settle', 'manage']
+  const rights: Right[] = ['read', 'write', 'suggest', 'settle', 'manage']
   const all: Record<Role, string> = {
-    owner: 'read write settle manage',
-    coowner: 'read write settle',
-    editor: 'read write',
+    owner: 'read write suggest settle manage',
+    coowner: 'read write suggest settle',
+    editor: 'read write suggest',
+    suggester: 'read suggest',
     viewer: 'read',
     blocked: '',
     waiting: '',

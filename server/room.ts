@@ -4,12 +4,14 @@ import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 import { MAIN, MAIN_NAME, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
+import { cleanLabel } from '../core/links.ts'
+import { LARGEST_PAGE, pageOf, versionOf, withReport } from '../core/publish.ts'
 import { isTitleOf, titleOf } from '../core/title.ts'
 import { addsAnything, holdsPick } from '../core/changes.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
-import { packJson, readAsk, type Ask, type Deed, type FromServer, type RoomState } from '../core/room-messages.ts'
-import { may, type User } from '../core/roles.ts'
+import { packJson, readAsk, type Ask, type Deed, type FromServer, type InviteAnswer, type PublishAnswer, type RoomState } from '../core/room-messages.ts'
+import { handlesOf, may, type User } from '../core/roles.ts'
 import { DocumentAccess } from './access/access.ts'
 import type { IndexEntry } from './auth/accounts.ts'
 import { identity } from './auth/identity.ts'
@@ -27,6 +29,7 @@ export interface Visitor {
   branch: BranchId
   user: User | null // null: a connection that did not say who it is
   session: string | null // the sign-in it belongs to, so that signing out can close it
+  link?: string // the code of the share link it came by
 }
 /** Kept with each connection, as the room's memory is lost whenever it sleeps. */
 interface Connection extends Visitor {
@@ -81,12 +84,15 @@ export class Room extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server) // lets the room sleep while people stay connected
     server.serializeAttachment({ ...visitor, id: crypto.getRandomValues(new Uint32Array(1))[0]! } satisfies Connection)
+    let joined = false
     if (visitor.user && !this.access.lifetime.erased) {
+      joined = !!visitor.link && this.access.join(visitor.user, visitor.link, Date.now())
       this.access.arrive(visitor.user)
       const { id, was } = visitor.user
       if (was) for (const list of [this.branches, this.requests]) list.changeMaker(was, id)
     }
-    this.tellOthers(server)
+    if (joined) this.tellEveryone()
+    else this.tellOthers(server)
     this.report(visitor.docId)
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -169,6 +175,8 @@ export class Room extends DurableObject<Env> {
       ownersBranch,
       noBranch: may(role, 'read') && !this.branches.has(branch),
       people: may(role, 'settle') ? this.access.list() : [],
+      links: may(role, 'manage') ? this.access.links.list() : [],
+      published: may(role, 'manage') && this.published?.version ? { name: this.published.name, version: this.published.version } : null,
       proposals: may(role, 'settle') ? this.access.waiting() : [],
       roomKey: this.access.rules.roomPub,
       signed: !!roomSig,
@@ -176,6 +184,18 @@ export class Room extends DurableObject<Env> {
       deleted: may(role, 'manage') && this.access.lifetime.deleted !== null ? this.access.lifetime.deleted + this.waitBeforeErasing : null,
     }
   }
+  /** The name of the public page, which stays, and the version on it. No version: it is not published now. */
+  private get published(): { name: string; version: string | null } | null {
+    return new KeyValues(this.ctx.storage.sql, 'published').read('page')
+  }
+  private async takeDown(): Promise<boolean> {
+    const page = this.published
+    if (!page?.version) return false
+    await this.env.PAGE.getByName(page.name).remove()
+    new KeyValues(this.ctx.storage.sql, 'published').write('page', { name: page.name, version: null })
+    return true
+  }
+
   private nameOf(socket: WebSocket): string {
     const { user } = connectionOf(socket)
     return (user && this.access.members.get(user.id)?.name) ?? user?.name ?? ''
@@ -183,7 +203,7 @@ export class Room extends DurableObject<Env> {
   /** Whoever made a branch may close it, and so may the owner and co-owners. The same people may open it again. */
   private mayClose({ maker }: Branch, user: User | null): boolean {
     const role = this.access.roleOf(user)
-    return may(role, 'settle') || (may(role, 'write') && user?.id === maker)
+    return may(role, 'settle') || (may(role, 'suggest') && user?.id === maker)
   }
 
   private tell(socket: WebSocket, leaving?: WebSocket): void {
@@ -212,6 +232,7 @@ export class Room extends DurableObject<Env> {
       case 'delete': {
         if (!may(role, 'manage') || !isTitleOf(ask.title, textOf(this.textOf(MAIN).doc).toString())) return
         const now = Date.now()
+        await this.takeDown() // bringing the document back does not publish it again
         access.lifetime.delete(now)
         await this.ctx.storage.setAlarm(now + this.waitBeforeErasing)
         log({ did: 'delete' })
@@ -245,13 +266,56 @@ export class Room extends DurableObject<Env> {
         break
       case 'invite': {
         if (!may(role, 'manage')) return
+        const who = ask.email
+        const answer = (outcome: InviteAnswer['outcome']) => this.reply(socket, { invite: { who, outcome } })
         // Tied to the account from now on, as its username could later belong to somebody else.
-        const account = await identity(this.env).accountFor(ask.email)
+        const found = await identity(this.env).accountFor(user.id, who)
+        if (found === 'many') return answer('many')
+        const { account } = found
         // An invitation waiting for a username nobody has would go to whoever took it first.
-        if (!account && !ask.email.includes('@')) return this.reply(socket, { noAccount: ask.email })
-        if (account) access.members.inviteAccount(account, ask.email, ask.role)
-        else access.members.invite(ask.email, ask.role) // a Google address: they may sign in with it later
-        log({ did: 'invite', who: ask.email, role: ask.role })
+        if (!account && !who.includes('@')) return answer('unknown')
+        const shown = access.members.list().filter((member) => handlesOf(member).includes(who))
+        const { owners } = access.rules.settings
+        if ((account && owners.includes(account)) || shown.some((member) => owners.includes(member.id))) return answer('owner')
+        // A Google address without an account waits: they may sign in with it later.
+        const added = account ? access.members.inviteAccount(account, who, ask.role) : access.members.invite(who, ask.role)
+        if (!added) return answer('full')
+        log({ did: 'invite', who, role: ask.role })
+        // Only what the list showed already, so that an address tells nothing about who has an account.
+        answer(shown.length ? 'changed' : 'added')
+        break
+      }
+      case 'publish': {
+        if (!may(role, 'manage') || !settings.owned || branch !== MAIN) return
+        const answer = (outcome: PublishAnswer) => this.reply(socket, { publish: outcome })
+        const page = pageOf(textOf(this.textOf(MAIN).doc))
+        const version = await versionOf(page)
+        if (version !== ask.version) return answer('stale')
+        const before = this.published
+        const name = before?.name ?? [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+        const html = withReport(page, name)
+        if (new TextEncoder().encode(html).length > LARGEST_PAGE) return answer('too-big')
+        if (!(await this.env.PAGE.getByName(name).put(html))) return answer('blocked')
+        new KeyValues(this.ctx.storage.sql, 'published').write('page', { name, version })
+        log({ did: 'publish', again: !!before?.version })
+        answer('done')
+        break
+      }
+      case 'unpublish':
+        if (!may(role, 'manage') || !(await this.takeDown())) return
+        log({ did: 'unpublish' })
+        break
+      case 'link-make': {
+        if (!may(role, 'manage') || !settings.owned) return
+        if (!access.links.make(ask.label, ask.access, ask.guests, ask.days, Date.now())) return this.reply(socket, { linkFull: true })
+        log({ did: 'link', label: cleanLabel(ask.label), access: ask.access })
+        break
+      }
+      case 'link-off': {
+        const link = access.links.list().find(({ code }) => code === ask.code)
+        if (!may(role, 'manage') || !link) return
+        access.turnOff(ask.code, ask.remove)
+        log({ did: 'link-off', label: link.label, removed: ask.remove })
         break
       }
       case 'access':
@@ -288,7 +352,14 @@ export class Room extends DurableObject<Env> {
         access.refused.set(user.id, branch, null)
         break
       case 'branch': {
-        if (!may(role, 'write') || (access.rules.settings.ownersBranch && !may(role, 'settle'))) return // also where they may not type, such as on a protected main
+        if (may(role, 'write')) {
+          if (access.rules.settings.ownersBranch && !may(role, 'settle')) return // also where they may not type, such as on a protected main
+        } else {
+          // Whoever only suggests gets one branch at a time, off main, also when only owners start branches.
+          if (!may(role, 'suggest') || branch !== MAIN) return
+          const theirs = [...this.branches.all.values()].find((one) => one.maker === user.id && one.parent === MAIN && !one.closed)
+          if (theirs) return this.reply(socket, { branched: theirs.id })
+        }
         const made = this.branches.add(ask.name, branch, user, this.nameOf(socket))
         if (typeof made === 'string') return this.reply(socket, { refused: made })
         // Copied here and not by the page: an editor may not send the picks of a co-owner, which the text can hold.
@@ -386,7 +457,8 @@ export class Room extends DurableObject<Env> {
     if (branch === MAIN && this.access.rules.settings.protectedMain && !may(role, 'settle')) return false
     // While the owner has yet to decide about someone's changes, or has rejected them, their copy still holds them.
     const review = user && this.access.refused.reviewOf(user.id, branch)
-    return may(role, 'write') && (!review || review === 'accepted')
+    const theirs = may(role, 'suggest') && !!user && this.branches.all.get(branch)?.maker === user.id
+    return (may(role, 'write') || theirs) && (!review || review === 'accepted')
   }
 
   /** How long a deleted document waits for its owner. */
@@ -404,6 +476,7 @@ export class Room extends DurableObject<Env> {
   }
   private async erase(): Promise<void> {
     const { lifetime } = this.access
+    await this.takeDown() // before its name is forgotten with everything else
     await this.ctx.storage.deleteAll()
     lifetime.markErased()
     this.load() // what is in memory still points at the old tables. Now it finds only the mark

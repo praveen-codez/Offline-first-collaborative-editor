@@ -4,15 +4,18 @@ import { DurableObject } from 'cloudflare:workers'
 import type { User } from '../../core/roles.ts'
 import type { Env } from '../worker.ts'
 import { AccountStore, type IndexEntry } from './accounts.ts'
+import { Reports } from './reports.ts'
 import { answer } from './routes.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
 export class Identity extends DurableObject<Env> {
   private readonly store: AccountStore
+  private readonly reported: Reports
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    this.reported = new Reports(ctx.storage.sql)
     this.store = new AccountStore(ctx.storage.sql, (session, documents) => ctx.waitUntil(this.close(session, documents)))
     void ctx.blockConcurrencyWhile(async () => {
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + DAY)
@@ -30,14 +33,22 @@ export class Identity extends DurableObject<Env> {
     return known
   }
 
+  /** Somebody says that a public page is not right. */
+  report(page: string, reason: string, network: string): boolean {
+    return this.reported.add(page, reason, network)
+  }
+  reports(): Record<string, unknown>[] {
+    return this.reported.list()
+  }
+
   /** A room says who owns its document and who was invited to it. */
   indexDocument(document: string, title: string, owner: string, people: IndexEntry[]): void {
     this.store.indexDocument(document, title, owner, people)
   }
 
   /** The account an invitation is for, if there is one. */
-  accountFor(handle: string): string | null {
-    return this.store.accountFor(handle)
+  accountFor(asker: string, handle: string): { account: string | null } | 'many' {
+    return this.store.inviteLookup(asker, handle)
   }
 
   override async alarm(): Promise<void> {

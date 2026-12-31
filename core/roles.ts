@@ -1,22 +1,24 @@
 // Who may do what in a document. The server decides with this file; pages use it only to show the result.
 
-/** One person in one document has one of these. The owner can give the middle four by name. */
+/** One person in one document has one of these. The owner can give the middle five by name. */
 export type Role = 'owner' | GivenRole | 'waiting' | 'uninvited' | 'guest-refused' | 'gone'
-export type GivenRole = 'coowner' | 'editor' | 'viewer' | 'blocked'
-export const GIVEN_ROLES: readonly GivenRole[] = ['coowner', 'editor', 'viewer', 'blocked']
+export type GivenRole = 'coowner' | 'editor' | 'suggester' | 'viewer' | 'blocked'
+export const GIVEN_ROLES: readonly GivenRole[] = ['coowner', 'editor', 'suggester', 'viewer', 'blocked']
 
 /**
  * read: see the text, its history and who is here.
  * write: change the text.
+ * suggest: start a branch of one's own, change it, and ask for it to be merged.
  * settle: choose between versions, decide on offline changes, and see the list of people.
  * manage: give roles, and set the rules of the document.
  */
-export type Right = 'read' | 'write' | 'settle' | 'manage'
+export type Right = 'read' | 'write' | 'suggest' | 'settle' | 'manage'
 
 const RIGHTS: Record<Role, readonly Right[]> = {
-  owner: ['read', 'write', 'settle', 'manage'],
-  coowner: ['read', 'write', 'settle'],
-  editor: ['read', 'write'],
+  owner: ['read', 'write', 'suggest', 'settle', 'manage'],
+  coowner: ['read', 'write', 'suggest', 'settle'],
+  editor: ['read', 'write', 'suggest'],
+  suggester: ['read', 'suggest'],
   viewer: ['read'],
   blocked: [],
   waiting: [], // opened the link, and the owner has to let them in

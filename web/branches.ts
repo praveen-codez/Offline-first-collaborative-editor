@@ -271,6 +271,8 @@ export function branchesPanel({ docId, here, access, ask, settled, merge, texts 
     if ('branched' in message) void go(message.branched, 'copy')
     else if ('text' in message) texts.announce(message.text)
     else if ('refused' in message) {
+      // Whoever only suggests has not opened the Branch window, where this is said otherwise.
+      if (access.suggests && message.refused === 'many') say(inkOfBranch(access.branches, MAIN), 'Not started.', ' Too many people are suggesting changes just now. Try again later.')
       setText('branch-result', message.refused === 'many' ? `There can be ${MOST_OPEN} open branches. Close one that is finished first.` : 'There is an open branch with that name already. Choose another name.')
     } else if ('unmerged' in message) {
       say(inkOfBranch(access.branches, message.unmerged), 'Not all of it.', ` Somebody changed ${branchName(access.branches, message.unmerged)} at the same moment. It stays open, so that you can merge the rest.`)

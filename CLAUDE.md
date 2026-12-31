@@ -15,13 +15,15 @@ Read `SPEC.md` before designing or changing anything. It says what to build.
 ## Current state
 Deployed to https://offline-editor.praveencodez.workers.dev on 30 December 2026, with Google's two secrets set: M1 to M6, live cursors, rich text, the git-like features (`SPEC.md` 6.8 to 6.12), the redesign under the name Variorum (6.13), Review (6.14), accounts written again from scratch (6.15), security headers, and document access written again up to giving a document away and deleting it (6.7). The tour is at `/demo`, and the ten people at `/demo#ten`. Done but not deployed: the activity log and the People window's controls for it, for giving a document away and for deleting it, and the line above the text for people who ask to be let in.
 
+Done but not deployed, added 31 December 2026: share links with QR codes, username invitations, the public page (`SPEC.md` 6.16), merging by file (6.17), suggest links, and the notice, Contributions and opinions (6.18). Their unit and server tests pass, and on 31 December 2026 the main paths were walked through once in Chrome, without a kept browser test. Before deploying, set the secret `ADMIN_KEY` (README).
+
 Google sign-in shows only once its two secrets are set (README). Passwords need no secrets and always show. What is left is testing on real phones, Safari and Firefox. Documents made before M4 have random IDs, so nobody can own them.
 
 ## Commands
 From the root, after `npm install`:
 - `npm test`: unit tests, then `rounds`, `fuzz` and `speed`. One file: `npx vitest run tests/sync.test.ts`, or one test: add `-t "part of its name"`
 - `npm run check`: types, for the app and then the server
-- `npm run dev`: the site with live reload. Run `npx wrangler dev` beside it, as Vite passes `/ws`, `/api` and `/auth` to port 8787. Wrangler serves `dist/`, so build once first.
+- `npm run dev`: the site with live reload. Run `npx wrangler dev` beside it, as Vite passes `/ws`, `/api`, `/auth` and `/p/` to port 8787. Wrangler serves `dist/`, so build once first.
 - `npm run test:clashes`: only the `rounds`, `fuzz` and `speed` part of `npm test`.
 - `npm run test:server`: the server alone, including restarts and failed writes
 - `npm run test:bots`: 10 messy people on a local server. After a build, `node tests/server/bots.ts <seconds> <seed>` changes the run. Never point it at Cloudflare: it would use up the free daily limits.
@@ -95,6 +97,7 @@ From `reference/`:
 - `web/open-file.ts` opens `.txt`, `.md`, `.html` and `.docx` files; Markdown goes through `core/markdown.ts`, Word through `web/read-docx.ts`, and all but plain text through `readHtml`, as a paste does.
 - `web/menus.ts` makes the entries each time a menu opens, and calls what the toolbar (`Toolbar`) and the buttons of the page already do. It gives the focus back to the text before an entry acts. An entry with `more` has a menu beside it.
 - Choosing in a drop-down of the toolbar gives the keyboard back to the drop-down. `choice` in `web/toolbar.ts` sends it on to the text at once, or the next letter would choose again.
+- `web/bell.ts` is the notification bell. It only shows what `warnAccount` in `web/main.ts` got from the server, so a new kind of notification goes into `Alerts` first.
 - `web/saved.ts` says where the text is. Every line there is asked from the browser or the connection; do not add one that nobody checked.
 - Clash cards (`web/clash-box.ts`) are widgets that must keep their input while versions come and go: `updateDOM` replaces only the cards. A decoration that touches an open clash and changes later draws its box again and loses a half typed answer, so the glow after a pick is taken off there.
 - `web/home.ts` is the opening page. It says what the app is; whatever explains a feature belongs in the tour. The tour (`demo.html`, `web/demo.ts`) runs in an `iframe` in the window `#tour`, because it has editors and element IDs of its own. A lesson starts when it is first opened. `web/recent.ts` is the list of recent documents, with the first words of each, which `web/main.ts` stores a second after the last change.
@@ -103,6 +106,8 @@ From `reference/`:
 - `vite.config.ts` writes the Content-Security-Policy into `dist/_headers`, with the hashes of the `<script>`s in the built pages. It applies only to the built site, not to `npm run dev`: a file from another site, an `onclick=` in the HTML or an inline script with attributes works there and is then refused. Run `test:headers` after adding anything like that.
 - The document ID is a hash of the owner's public key, so any device can check a pick offline.
 - The server and browser never exchange clash data.
+- A public page is made by `pageOf` in `core/publish.ts` on the page and in the room, so both must stay the same function. `/p/` is listed in `wrangler.jsonc`, the dev proxy and `navigateFallbackDenylist`, or people with the app installed would get the editor.
+- Changes brought in from a file have the origin `HANDED`: not the person's own typing, still to be sent.
 - `web/main.ts` starts things in a fixed order (`SPEC.md` section 7): tab lock, stored text, `recover()`, owner key, editor, then connect. Another order loses notes or shows false clashes.
 - The room writes a change to SQLite before applying it or answering `saved`. It can sleep at any time, so its constructor rebuilds everything from storage.
 

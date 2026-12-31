@@ -10,7 +10,7 @@ const RULES: Record<LinkAccess, string> = {
   ask: 'anyone with the link can ask',
   invited: 'only the people chosen can open it',
 }
-const MAY: Record<GivenRole, string> = { coowner: 'be a co-owner', editor: 'edit', viewer: 'view', blocked: 'have no access' }
+const MAY: Record<GivenRole, string> = { coowner: 'be a co-owner', editor: 'edit', suggester: 'suggest changes', viewer: 'view', blocked: 'have no access' }
 
 /** One line of the log in words. */
 export function sentenceOf(by: string, deed: Deed): string {
@@ -31,6 +31,11 @@ export function sentenceOf(by: string, deed: Deed): string {
     case 'transfer': return `${by} made ${deed.who} the owner.`
     case 'delete': return `${by} deleted the document.`
     case 'restore': return `${by} restored the document.`
+    case 'publish': return deed.again ? `${by} updated the public page.` : `${by} published the document to the web.`
+    case 'unpublish': return `${by} took the public page down.`
+    case 'link': return `${by} made a share link${deed.label && ` "${deed.label}"`} to ${deed.access}.`
+    case 'link-off': return `${by} turned off the share link${deed.label && ` "${deed.label}"`}${deed.removed ? ' and removed the access it gave' : ''}.`
+    case 'joined-link': return `${deed.who} opened it with the share link${deed.label && ` "${deed.label}"`}.`
   }
 }
 

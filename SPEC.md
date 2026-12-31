@@ -19,9 +19,10 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - Clear ownership, and roles that the server enforces (section 6.7). *(added 26 December 2026)*
 - A designed interface with a light and a dark theme, under the name Variorum (section 6.13). *(added 29 December 2026)*
 - Review for the owner and co-owners: what others added and removed, to keep or to undo (section 6.14). *(added 29 December 2026)*
+- Share links, a public page, merging by file, suggestions, and small extras (sections 6.7 and 6.16 to 6.18). *(added 31 December 2026)*
 - Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
-**Leave out:** sending emails, two-step codes, passkeys, deleting an account, comments, direct device-to-device sync, desktop app, majority voting.
+**Leave out:** sending emails, two-step codes, passkeys, deleting an account, comments, direct device-to-device sync, desktop app, majority voting. (Decided 31 December 2026: changes may be handed from one device to another as a file, which the person saves and opens. There is still no direct connection between devices.)
 
 **Limits to design for:** 10 people per document, 10,000 words, 1,000 notes.
 
@@ -88,6 +89,9 @@ core/        pure logic, shared by the app, demo and tests
   export.ts    the document as a web page, Markdown or plain text
   markdown.ts  a Markdown file, read as HTML
   docx.ts      the document as a Word file, written without a library
+  links.ts     share links and their addresses
+  publish.ts   the public page and its version; handover.ts a copy as a file
+  opinions.ts  which version of a clash people prefer
 web/
   editor.ts    CodeMirror and its parts
   rich.ts      connects the editor to the shared text, draws formatting, and the commands that change it
@@ -111,6 +115,8 @@ web/
   badge.ts     the large word "offline" in the bar
   headline.ts  the headline of the opening page, changed by three people
   install.ts   offers to install the site as an app
+  share-links.ts  the owner's share links; link-code.ts the code from an address; qr.ts a link as a QR code
+  publish.ts   the Publish window; handover.ts saving and bringing in files of changes; contributions.ts who wrote how much
   replay.ts    plays the edits in order; who.ts "Who wrote this?"; away.ts what arrived while away; all use core/trace.ts
   suggest.ts   a combined wording for a clash, from the browser's own model; it never picks
   travel.ts    the way from one branch to another; soak.ts what merging looks like; merge-line.ts the line of the Merge window; paper.ts pictures of pages
@@ -127,6 +133,7 @@ server/
   text.ts      the stored text of one branch; branches.ts the list of branches; requests.ts merge requests
   access/      access.ts who may do what in that document: rules.ts, members.ts and refused.ts (changes that were not accepted);
                old-tables.ts for rooms from before the accounts were written again
+  page.ts      Page Durable Object: one public page; pages.ts the /p/ addresses
   sql.ts       the part of the database the stores use
   auth/        identity.ts the Identity Durable Object; accounts.ts the rules about accounts and sessions; passwords.ts, codes.ts,
                limits.ts what they stand on; routes.ts requests; google.ts signing in with Google; browser.ts cookies and origins
@@ -327,6 +334,7 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 | Owner | yes | yes | yes | yes | yes |
 | Co-owner | yes | yes | yes | yes | no |
 | Editor | yes | yes | no | no | no |
+| Suggester | yes | own branch | no | no | no |
 | Viewer | yes | no | no | no | no |
 | Blocked | no | no | no | no | no |
 
@@ -335,7 +343,9 @@ Status text: `Offline, saved on this device`, `Saving...`, `All changes saved`.
 - **Claiming:** the page that holds the owner key signs the account's ID and the room's key. Every account that proves this is an owner, so the spare key file gives a document back to someone who lost their account. Guests may not claim, as a guest exists in one browser only.
 - A document whose owner never claimed it has no rules: everyone with the link can edit.
 - **Rooms from before 30 December 2026** drop their people, roles and waiting changes, as those belong to accounts that are gone. The text, branches and room key stay. If a room had an owner, it is closed to everyone until somebody shows the owner key again; otherwise a restricted document would be open to anyone with the link.
-- **Invitations** are for an address proven by Google, or for a username, and become a role when that account opens the document. If an account has that username or address, the invitation is tied to the account at once, so that a username changed later cannot take it to somebody else. A username nobody has is refused, or whoever takes it first would get the role. An address nobody has yet waits for whoever signs in with Google with it. The People window shows only what the owner typed. Nothing is emailed.
+- **Invitations** are for an address proven by Google, or for a username, and become a role when that account opens the document. If an account has that username or address, the invitation is tied to the account at once, so that a username changed later cannot take it to somebody else. A username nobody has is refused, or whoever takes it first would get the role. An address nobody has yet waits for whoever signs in with Google with it. The People window shows only what the owner typed. Nothing is emailed. The page says it worked only once the room has answered, and keeps the name in the box if it did not. Each account can invite 30 names in 15 minutes, as each answer says whether a username exists.
+- **Share links** (`/#<document>~<code>`): the owner can make up to 20, each to view, suggest or edit, with or without guests, for 1, 7 or 30 days or until turned off. The code is 128 random bits, sent as `?link=` on the connection. A link raises a role, never lowers it, and never lifts a block. Ending or turning one off stops new people; the owner may also take back what it gave, where they have not changed it since. Giving the document away turns all of them off. Only the owner is told of them. The page takes the code out of the address at once and keeps it in the tab until it has let the person in, through signing in too.
+- **Suggesters** read everything and change only branches they made. From main they start one, one open at a time, also when only owners start branches. They ask for it to be merged (section 6.11), and cannot change main or another person's branch. The room enforces it. Editors have the same right, so a suggest link never lowers them.
 - **The list of people** ends at 500. Someone who only looked in makes room for the next. Guests who are turned away are not on it.
 - **Signing in as a former guest** keeps the guest's role, including "blocked".
 - **Giving a document away:** the owner chooses a member with an account. They become the only owner, and those before them co-owners. The first owner key still makes valid signatures, and the document's ID comes from it, so from then on the server refuses claims with it, and refuses picks signed with it from anyone who is not an owner or co-owner now. The new owner settles clashes with a grant, as co-owners do.
@@ -454,6 +464,26 @@ The clash finder only speaks up when people could not see each other's edits. A 
 - **Headers:** a Content-Security-Policy allows only the site's own files and its inline scripts, and no other site may frame it.
 - Without the Google secrets the Google buttons are missing and the rest works.
 
+### 6.16 Public page *(added 31 December 2026)*
+
+- The owner publishes main as a web page at `/p/<16 hex characters>`, the same address every time. It is a copy: later edits show only after **Update page**. It holds words, look and pictures, and no names, history or deleted text.
+- The owner's page sends a hash of the page as they saw it, and the room publishes only if its own matches. The owner's page refuses while a clash is open, as the server does not look for clashes (rule 4).
+- Each page is its own Durable Object, so visitors never reach the document's room. It is served with no scripts, no frames and nothing from elsewhere, and asks search engines not to list it.
+- Unpublishing, deleting the document and erasing it remove the page. Restoring does not publish it again.
+- Anyone can report a page, five times an hour from one network. Whoever runs the site lists reports and blocks a page with the secret `ADMIN_KEY`; a blocked page cannot be published again.
+
+### 6.17 Merging by file *(added 31 December 2026)*
+
+- **Hand over my changes** saves a `.variorum` file: a marker, the document and branch, and the whole Yjs state. So nothing can be missing from it, and bringing it in twice does nothing.
+- **Bring in changes** shows what would change, then applies it as changes from someone else: they keep their authors and notes, so clashes appear as usual, and are sent to the server when there is one.
+- Refused: another document or branch, a damaged or newer file, over 16 MB, nothing new, someone who may not edit here, and a pick this copy lacks unless the owner or a co-owner brings it in, as the server would refuse the whole change from an editor.
+
+### 6.18 Notices, contributions and opinions *(added 31 December 2026)*
+
+- **Shared with you:** a signed-in person is told once of each document shared with them that they have neither opened nor dismissed. What was shared before this existed counts as seen.
+- **Contributions:** words written, still in the text and removed for each person, worked out from the history. Pasted text counts for whoever pasted it, and a chosen version for whoever chose it.
+- **Opinions:** whoever can edit says which version of a clash they prefer. It is kept in the document, so it works offline, is tied to the exact versions, and lapses when one changes. It settles nothing.
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -474,6 +504,9 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - Someone who may edit could use changed client code to delete notes. Signatures only stop fake picks.
 - The server now decides who may read and edit, and vouches for co-owners, so it has to be trusted with that.
 - A viewer can copy what they read, and someone who loses access keeps the text already on their device.
+- A file of changes holds the whole document, and cannot be taken back once given.
+- Opinions on clashes carry names that are not verified, and someone with changed client code could write them in another's name.
+- At most 20 branches are open at once, so at most 20 people can suggest at once.
 - Where guests are allowed, a blocked person can come back as a new guest.
 - Names in the text's history come from each person's page and are not verified. The People window shows the server's names.
 - The room refuses any single message over 16 MB. Pictures are shrunk to about 200 KB, and none can be added once a document holds 8 MB, so this should not be reached.

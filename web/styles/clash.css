@@ -3,7 +3,7 @@
 .clash { --over: 0.6rem; display: inline-grid; isolation: isolate; min-width: min(100%, 15rem); max-width: min(100%, 34rem); margin: 0.25rem 0; vertical-align: top; white-space: pre-wrap; line-height: 1.35; border-radius: var(--round); }
 .clash .version { position: relative; display: grid; grid-template-columns: minmax(3.5rem, max-content) minmax(0, 1fr); column-gap: 0.75rem; align-items: baseline; min-height: 2.75rem; padding: 0.5rem 0.9rem calc(0.5rem + var(--over)); text-align: left; overflow-wrap: anywhere; background: color-mix(in srgb, var(--ink) 14%, var(--raised)); border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--raised)); border-radius: var(--round); box-shadow: 0 -2px 6px rgb(var(--shade) / 0.07); }
 .clash .version + .version { margin-top: calc(-1 * var(--over)); }
-.clash .version:nth-last-child(2) { padding-bottom: 0.5rem; }
+.clash .version:nth-last-child(1 of .version) { padding-bottom: 0.5rem; }
 .clash .by { max-width: 9rem; font: 600 0.9rem/1.35 var(--display); font-variation-settings: 'SOFT' 60; color: var(--ink); }
 .clash .none { font-style: italic; }
 .clash .was { justify-self: start; margin-bottom: 0.3rem; font-size: 0.9rem; color: var(--quiet); overflow-wrap: anywhere; }
@@ -26,7 +26,7 @@
 
 /* Without buttons they need no room for a finger. */
 .clash span.version { min-height: 0; padding: 0.25rem 0.75rem calc(0.25rem + var(--over)); }
-.clash span.version:nth-last-child(2) { padding-bottom: 0.3rem; }
+.clash span.version:nth-last-child(1 of .version) { padding-bottom: 0.3rem; }
 .clash:has(> span.version) { --over: 0.45rem; }
 
 /* A few short versions lie beside each other, and go on in a second row if they must. */
@@ -35,7 +35,7 @@
   .clash:not(.many) .version { display: block; min-width: 4.5rem; min-height: 0; margin: 0 0 0 calc(-1 * var(--over)); padding: 0.3rem calc(0.8rem + var(--over)) 0.45rem 0.8rem; box-shadow: -3px 0 8px rgb(var(--shade) / 0.08); }
   .clash:not(.many) .version:nth-child(even) { margin-top: 0.35rem; }
   .clash:not(.many) .was { align-self: center; margin: 0 0.9rem 0 0; }
-  .clash:not(.many) .version:nth-last-child(2) { padding-right: 0.8rem; }
+  .clash:not(.many) .version:nth-last-child(1 of .version) { padding-right: 0.8rem; }
   .clash:not(.many) .by { display: block; max-width: none; font-size: 0.85rem; }
   .clash:not(.many) .words { font-size: 1.1em; }
   .clash:not(.many) .own { flex: none; width: 10.5rem; margin: 0.35rem 0 0 0.5rem; }
@@ -68,3 +68,10 @@
 #clash-strip #clash-next::before { margin: -0.25rem auto 0; transform: rotate(225deg); }
 #clash-strip :focus-visible { outline-color: var(--on-main); outline-offset: -4px; }
 @media (max-width: 57.99rem) { #clash-strip { bottom: calc(3.9rem + env(safe-area-inset-bottom)); } }
+
+/* What people think of the versions, on a row of its own. */
+/* It takes the width the cards gave the box, and never widens it. */
+.clash .likings { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: 0.25rem 0.75rem; width: 0; min-width: 100%; margin-top: 0.3rem; font-size: 0.875rem; }
+.clash .liking { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: center; }
+.clash .liking button { min-height: 1.9rem; padding: 0 0.7rem; font-size: 0.875rem; }
+.clash .liking .names { color: var(--quiet); }

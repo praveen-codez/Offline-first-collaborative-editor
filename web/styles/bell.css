@@ -1,0 +1,16 @@
+/* The bell, on the opening page and in the bar of a document, and what drops out of it. */
+.bell { position: relative; flex: none; display: grid; place-items: center; width: 2.75rem; min-height: 2.4rem; padding: 0; --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14.500h12l-1.500-2V8.500a4.500 4.500 0 0 0-9 0v4zM8.300 17a1.800 1.800 0 0 0 3.400 0'/%3E%3C/svg%3E"); }
+.bell[hidden] { display: none; }
+.bell::before { content: ''; width: 1.25rem; height: 1.25rem; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.bell[data-count]::after { content: attr(data-count) / ''; position: absolute; top: -0.25rem; right: -0.25rem; min-width: 1.25rem; padding: 0.05rem 0.3rem; border-radius: 1rem; background: var(--bad); color: var(--on-ink); font: 700 0.75rem/1.4 var(--reading); text-align: center; }
+.page-top .bell { margin-left: auto; border-color: transparent; background: none; color: inherit; }
+.page-top .bell:hover { background: color-mix(in srgb, var(--on-bar) 14%, transparent); color: inherit; }
+#bell-menu { width: min(22rem, 100vw - 1rem); max-height: min(70dvh, 32rem); margin: 0; padding: 1rem 1.1rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--round); background: var(--sheet); color: var(--text); box-shadow: var(--high); }
+#bell-menu h2 { font-size: 1.15rem; }
+#bell-list { margin: 0; padding: 0; list-style: none; }
+#bell-list li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#bell-list p { margin: 0 0 0.4rem; }
+#bell-list .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#bell-menu fieldset { margin: 0.8rem 0 0; padding: 0; border: 0; }
+#bell-menu label { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; }
+#bell-menu .problem:empty, #bell-menu p[id$='problem']:empty { display: none; }

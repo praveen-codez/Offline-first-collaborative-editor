@@ -55,7 +55,7 @@
     </script>
     <p id="starting" role="status" hidden>Getting the latest version. This takes a few seconds.</p>
     <div id="welcome" data-kind="new" hidden>
-      <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><span class="theme-picker"></span></div>
+      <div class="page-top"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="one" d="M4 5h9l6 22h-6z"/><path class="other" d="M28 5h-9l-6 22h6z"/><path class="both" d="m16 16 3 11h-6z"/></svg> Variorum</span><button class="bell" type="button" popovertarget="bell-menu" aria-label="Notifications" hidden></button><span class="theme-picker"></span></div>
       <div class="under-page" aria-hidden="true"></div>
       <div class="stage">
         <section class="start">
@@ -342,6 +342,19 @@
       </div>
     </dialog>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
+    <div id="bell-menu" popover aria-labelledby="bell-title">
+      <h2 id="bell-title">Notifications</h2>
+      <ul id="bell-list"></ul>
+      <p id="bell-none">Nothing new.</p>
+      <p id="bell-problem" role="alert"></p>
+      <fieldset>
+        <legend>On this device</legend>
+        <label><input id="notify-on" type="checkbox" /> Browser notifications while Variorum is open</label>
+        <label><input id="notify-shared" type="checkbox" /> For documents shared with me</label>
+        <label><input id="notify-sign-in" type="checkbox" /> For sign-ins on other devices</label>
+      </fieldset>
+      <p id="notify-problem" role="status"></p>
+    </div>
     <aside id="account-alert" role="status" hidden>
       <p></p>
       <div class="buttons">
@@ -368,6 +381,7 @@
           <button id="branches-open" type="button">Branch: main</button>
           <button id="people-open" type="button">People</button>
           <button id="copy-link" type="button">Copy link</button>
+          <button class="bell" type="button" popovertarget="bell-menu" aria-label="Notifications" hidden></button>
           <button id="account-open" type="button" popovertarget="account-menu" aria-label="You and your settings"></button>
         </div>
       </header>
@@ -490,6 +504,43 @@
           <button id="who-close" type="button">Close</button>
         </header>
         <ul id="who-list"></ul>
+      </dialog>
+      <dialog id="publish-window" class="window" aria-labelledby="publish-title">
+        <header>
+          <h2 id="publish-title">Publish to the web</h2>
+          <button id="publish-close" type="button">Close</button>
+        </header>
+        <p>Anyone with the address can read the published page. It holds the words and how they look, and no history, deleted text or names. A <em>view link</em> is different: it shows the history too.</p>
+        <p id="publish-note"></p>
+        <p id="publish-address-part"><a id="publish-address" target="_blank" rel="noopener"></a></p>
+        <div id="publish-qr"></div>
+        <p class="publish-actions">
+          <button id="publish-do" type="button" class="main">Publish</button>
+          <button id="publish-copy" type="button">Copy link</button>
+          <button id="publish-stop" type="button">Unpublish</button>
+        </p>
+        <p id="publish-status" role="status"></p>
+        <iframe id="publish-preview" title="How the page will look" sandbox=""></iframe>
+      </dialog>
+      <dialog id="handover-window" class="window" aria-labelledby="handover-title">
+        <header>
+          <h2 id="handover-title">Hand over my changes</h2>
+          <button id="handover-close" type="button">Close</button>
+        </header>
+        <div id="handover-content"></div>
+        <p><button id="handover-do" type="button" class="main"></button></p>
+      </dialog>
+      <dialog id="contributions-window" class="window" aria-labelledby="contributions-title">
+        <header>
+          <h2 id="contributions-title">Contributions</h2>
+          <button id="contributions-close" type="button">Close</button>
+        </header>
+        <table id="contributions-table">
+          <thead><tr><th scope="col">Person</th><th scope="col">Words written</th><th scope="col">Still in the text</th><th scope="col">Words removed</th></tr></thead>
+          <tbody id="contributions-rows"></tbody>
+        </table>
+        <p class="hint" id="contributions-note"></p>
+        <p><button id="contributions-print" type="button">Print</button></p>
       </dialog>
       <dialog id="keys-window" class="window" aria-labelledby="keys-title">
         <header>
@@ -616,13 +667,40 @@
               <input id="invite-email" type="text" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" />
               <select id="invite-role" aria-label="What they can do">
                 <option value="editor">Can edit</option>
+                <option value="suggester">Can suggest</option>
                 <option value="viewer">Can view</option>
                 <option value="coowner">Co-owner</option>
               </select>
               <button type="submit" class="main">Add</button>
             </div>
             <p id="invite-result" role="status"></p>
+            <button id="invite-copy" type="button" hidden>Copy link</button>
           </form>
+          <section id="links-part" hidden>
+            <h3>Share links</h3>
+            <p class="hint">Each link lets in whoever opens it, with what you choose here.</p>
+            <form id="link-form">
+              <label for="link-label">Label (optional)</label>
+              <div class="fields">
+                <input id="link-label" type="text" maxlength="40" autocomplete="off" placeholder="Judges" />
+                <select id="link-access" aria-label="What the link allows">
+                  <option value="view">Can view</option>
+                  <option value="suggest">Can suggest</option>
+                  <option value="edit">Can edit</option>
+                </select>
+                <select id="link-days" aria-label="How long the link works">
+                  <option value="0">No end</option>
+                  <option value="1">1 day</option>
+                  <option value="7">7 days</option>
+                  <option value="30">30 days</option>
+                </select>
+                <button id="link-create" type="submit" class="main">Create link</button>
+              </div>
+              <label class="tick-row"><input id="link-guests" type="checkbox" /> Guests can use it without signing in</label>
+            </form>
+            <p id="link-note" role="status"></p>
+            <ul id="link-list" class="rows"></ul>
+          </section>
           <section id="everyone-part" hidden>
             <h3>Everyone so far</h3>
             <ul id="everyone" class="rows"></ul>

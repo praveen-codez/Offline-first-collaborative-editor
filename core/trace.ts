@@ -136,3 +136,35 @@ export function arrivedSince({ notes, chars }: Trace, known: ReadonlySet<string>
   }
   return [...places].map(([author, count]) => ({ author, places: count }))
 }
+
+export interface Contribution {
+  author: string
+  written: number // words they typed, including any removed since
+  kept: number // words of theirs still in the text
+  removed: number // words they removed, whoever had typed them
+}
+
+const IN_WORD = /[\p{L}\p{N}\p{M}_'’]/u
+
+/** Words for each person. A word two people typed parts of counts for each part. */
+export function contributionsOf({ notes, chars }: Trace): Contribution[] {
+  const all = new Map<string, Contribution>()
+  /** Counts the words of each run of letters that `who` answers with the same person. */
+  const count = (what: 'written' | 'kept' | 'removed', who: (char: Traced) => string | undefined) => {
+    let before: string | undefined
+    for (const char of chars) {
+      if (char.mark || (what === 'kept' && !char.live)) continue
+      const author = IN_WORD.test(char.ch) ? who(char) : undefined
+      if (author !== undefined && author !== before) {
+        const one = all.get(author) ?? { author, written: 0, kept: 0, removed: 0 }
+        all.set(author, one)
+        one[what]++
+      }
+      before = author
+    }
+  }
+  count('written', ({ typed }) => notes[typed]?.author)
+  count('kept', ({ typed, live }) => (live ? notes[typed]?.author : undefined))
+  count('removed', ({ removed }) => notes[removed[0]!]?.author)
+  return [...all.values()].sort((x, y) => y.kept - x.kept || y.written - x.written || (x.author < y.author ? -1 : 1))
+}

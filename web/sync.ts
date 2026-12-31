@@ -33,7 +33,7 @@ type Timer = ReturnType<typeof setTimeout> | undefined
 export class SyncClient {
   private readonly doc: Y.Doc
   private readonly recorder: Recorder
-  private readonly url: string
+  private url: string
   private readonly pause: number
   private readonly maxWait: number
   private readonly onStatus: (status: SyncStatus) => void
@@ -120,6 +120,13 @@ export class SyncClient {
 
   private sayHello(): void {
     this.socket?.send(pack(MessageType.hello, 0, Y.encodeStateVector(this.doc)))
+  }
+
+  /** From the next connection on, the share link is not sent: it has done its work, and must not work twice. */
+  dropLink(): void {
+    const url = new URL(this.url)
+    url.searchParams.delete('link')
+    this.url = url.href
   }
 
   /** Asks the server for something about people or rules. Lost if offline, as rules are only changed online. */

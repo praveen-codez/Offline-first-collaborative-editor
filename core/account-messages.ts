@@ -11,6 +11,8 @@ export interface Me {
 export interface Alerts {
   signIn: { id: string; device: string; at: number } | null // another device signed in since this one did
   leaving: number | null // when the account will be deleted
+  /** Documents somebody shared with them that they have neither opened nor dismissed. */
+  shared: { document: string; title: string; owner: string }[]
 }
 export const IDLE_DAYS = [7, 30, 90, 180] as const // devices unused for this long can be signed out
 export type SecurityEvent = 'signed-in' | 'password' | 'recovered' | 'username' | 'email' | 'google-added' | 'google-removed' | 'codes' | 'leaving' | 'kept'

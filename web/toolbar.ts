@@ -360,9 +360,9 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
 
 const plural = (n: number, word: string): string => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
 
-const fileName = (title: string): string => title.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 50) || 'document'
+export const fileName = (title: string): string => title.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 50) || 'document'
 
-function download(content: BlobPart, type: string, name: string): void {
+export function download(content: BlobPart, type: string, name: string): void {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([content], { type }))
   link.download = name
@@ -371,7 +371,7 @@ function download(content: BlobPart, type: string, name: string): void {
 }
 
 /** Prints from a frame of its own, because the editor only draws the part of a long text that is in view. */
-function print(page: string): void {
+export function print(page: string): void {
   const frame = document.createElement('iframe')
   frame.className = 'print-frame'
   frame.setAttribute('aria-hidden', 'true')

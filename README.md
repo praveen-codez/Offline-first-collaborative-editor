@@ -14,6 +14,8 @@ A variorum is an edition that prints every version of a text beside the name of 
 - If someone loses the right to edit while offline, their changes are not lost: the owner sees them and accepts or rejects them.
 - See who is here, their cursors, and their words as they type them.
 - Headings, fonts, sizes, colours, highlighting, lists, checklists, quotes, code, links, pictures, alignment, find and replace, and saving as a web page, Markdown or PDF.
+- **Publish to the web:** the owner gets a public, read-only page of the document, with a QR code. It is a fixed copy, without names or history, until the owner updates it. Readers can report it.
+- **Merging without internet:** File > **Hand over my changes** saves a file. The other person brings it in, sees what would change, and clashes appear as usual. No server is needed.
 - Everything works offline, including closing the page and opening it again.
 - It can be installed as an app, with its own icon and window: **Install app** on the opening page in Chrome and Edge, or **Add to Home Screen** in the Share menu on an iPhone.
 - After reconnecting, edits that fit together merge by themselves.
@@ -24,6 +26,11 @@ A variorum is an edition that prints every version of a text beside the name of 
 - **Replay** plays the document being written, edit by edit, in each author's colour, with clashes appearing and being settled.
 - **Who wrote this?** shows the authors of the selected words, what stood there before, and who settled it.
 - **While you were away:** after reconnecting, a short note says who changed how many places and how many clashes are open.
+- **Share links:** under People, the owner makes links that let others view, suggest or edit, with or without signing in, for a set time, each with a QR code, and turns each one off when wanted.
+- **Suggestions:** someone who may only suggest works on a copy of their own, and the owner or a co-owner accepts or declines it.
+- On a clash, people who can edit say which version they **prefer**. The owner still decides.
+- **Contributions:** how many words each person wrote, kept and removed, to print.
+- A signed-in person is told once when a document is **shared with** them.
 - **Keep both**, in a clash, puts every version one after the other in the box, to tidy and use.
 - **Suggest**, in a clash, combines the versions with the language model built into the browser, where there is one (Chrome on capable computers). The text stays on the device, and the owner still decides.
 - It looks and works like the text editors people know: menus, tools, a page like paper, line numbers if you want them, and keyboard shortcuts.
@@ -97,6 +104,10 @@ Cloudflare builds and deploys every push to `main` (Workers Builds, connected to
 
 `npm run deploy` does the same from a laptop. To stop pushes from deploying, for example before a demo, switch on "Disable builds" in the Worker's Build settings.
 
+### Public pages
+
+To read reports about public pages and take one down, run `npx wrangler secret put ADMIN_KEY` once with a long random value. Then `ADMIN_KEY=... node scripts/reports.ts https://<your site>` lists the reports, and `... block <page name>` takes a page down. Without the secret, nobody can.
+
 ### Google sign-in
 
 Without these two secrets everything works except the Google buttons. To have them:
@@ -112,6 +123,9 @@ To try it on your own computer, add `http://localhost:8787/auth/callback` to the
 - Someone who loses access keeps the text that was already on their device, and a viewer can copy what they read.
 - Names in the history come from each person's page and are not verified.
 - Invitations are not emailed. The owner sends the link.
+- A file of changes works only for a document that both devices have opened before, and holds its whole history.
+- A document has at most 20 open branches, so at most 20 people can have suggestions open at once.
+- The words of a version chosen in a clash count, in Contributions, for whoever chose it.
 - Someone who loses their password, their recovery codes and the spare key file of a document can no longer decide about it.
 - Two people who are both online and type in the same word within the same second can still get mixed text. They see it at once and can fix it.
 - If two people format the same words differently while offline, one format wins without asking. Words are never lost this way.
@@ -130,6 +144,7 @@ To try it on your own computer, add `http://localhost:8787/auth/callback` to the
 | [@codemirror/view](https://www.npmjs.com/package/@codemirror/view) 6.44.5 | Text editor | MIT |
 | [@fontsource-variable/atkinson-hyperlegible-next](https://www.npmjs.com/package/@fontsource-variable/atkinson-hyperlegible-next) 6.0.0 | Typeface | OFL-1.1 |
 | [@fontsource-variable/fraunces](https://www.npmjs.com/package/@fontsource-variable/fraunces) 6.0.2 | Typeface for headings and the logo | OFL-1.1 |
+| [qrcode-generator](https://www.npmjs.com/package/qrcode-generator) 2.0.4 | QR codes of links | MIT |
 | [y-codemirror.next](https://www.npmjs.com/package/y-codemirror.next) 0.3.6 | Connects CodeMirror to Yjs | MIT |
 | [y-indexeddb](https://www.npmjs.com/package/y-indexeddb) 9.0.12 | Saves the document in the browser | MIT |
 | [yjs](https://www.npmjs.com/package/yjs) 13.6.33 | Merging edits (CRDT) | MIT |

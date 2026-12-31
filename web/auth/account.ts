@@ -170,7 +170,7 @@ export function accountWindow({ session, place, onRenamed }: AccountOptions): (n
       ...shared.map((one) => {
         const item = make('li')
         const about = make('div', 'about')
-        about.append(linkTo(one), make('span', 'details', `${one.owner ? `From ${one.owner}. ` : ''}You can ${one.role === 'viewer' ? 'view' : 'edit'} it.`))
+        about.append(linkTo(one), make('span', 'details', `${one.owner ? `From ${one.owner}. ` : ''}You can ${one.role === 'viewer' ? 'view' : one.role === 'suggester' ? 'suggest changes to' : 'edit'} it.`))
         item.append(about)
         return item
       }),

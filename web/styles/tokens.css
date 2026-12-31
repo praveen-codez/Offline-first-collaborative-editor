@@ -4,6 +4,8 @@
   /* Ice silver, aubergine and marigold */
   --desk: #e6eaef;
   --sheet: #fbfcfd;
+  --published: #fff; /* a public page is white in either theme */
+  --qr-ink: #000; /* phones read dark on white, so a code is the same in either theme */
   --raised: #ffffff;
   --tint: #eceaf2;
   --text: #24152b;

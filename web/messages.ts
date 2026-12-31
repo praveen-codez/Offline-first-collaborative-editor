@@ -1,7 +1,7 @@
 // The messages above the text: why someone cannot type, what became of their offline changes, and for the owner,
 // people who ask to be let in and offline changes that wait for a decision.
 import type * as Y from 'yjs'
-import { MAIN, branchName, placeOf, type BranchId } from '../core/branches.ts'
+import { MAIN, branchName, cleanBranchName, placeOf, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
 import { PICTURE } from '../core/format.ts'
 import { readProposal } from '../core/proposal.ts'
@@ -12,6 +12,7 @@ import { element, inkOf, make, show } from './dom.ts'
 import { describeEdit } from './history.ts'
 
 export interface MessageOptions {
+  me: string // their name, for naming what they suggest
   doc: Y.Doc
   docId: string
   branch: BranchId
@@ -24,7 +25,7 @@ export interface MessageOptions {
   signIn: () => (() => void) | null
 }
 
-export function messages({ doc, docId, branch, access, ask, startAgain, go, signIn }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
+export function messages({ doc, docId, branch, me, access, ask, startAgain, go, signIn }: MessageOptions): { update: () => void; preview: (change: Uint8Array) => void } {
   let shown = ''
   let looking: { id: string; size: number } | null = null
 
@@ -63,7 +64,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
     const review = state?.you.review ?? null
     const enter = signIn()
     // Written again only if something changed, as screen readers announce it and buttons would lose the focus.
-    const now = JSON.stringify([role, owner, review, !enter, access.missing, access.isClosed, access.mustBranch, access.mayBranch, access.deleted])
+    const now = JSON.stringify([role, owner, review, !enter, access.missing, access.isClosed, access.mustBranch, access.mayBranch, access.deleted, access.online, access.ownSuggestions?.id, asked()])
     if (now !== shown) {
       shown = now
       const [text, ...actions] = describe()
@@ -72,6 +73,31 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
     }
     showAsking()
     showProposals()
+
+    function asked(): boolean {
+      return !!state?.requests.some((request) => request.branch === branch && request.state === 'open')
+    }
+
+    /** For whoever may only suggest: where to make the changes, and how to send them. */
+    function suggesting(): [string, ...HTMLElement[]] {
+      if (branch !== MAIN && access.mayWrite) {
+        if (asked()) return [`Your suggestions were sent. ${owner} or a co-owner will look at them. What you change until then is part of them.`]
+        const send = access.online ? [button('Send suggestions', () => ask({ ask: 'request', message: '' }), 'main')] : []
+        return [`These are your suggestions, and the shared text stays as it is. ${access.online ? 'Send them when you are ready.' : 'You can send them when you are online.'}`, ...send]
+      }
+      const mine = access.ownSuggestions
+      if (mine) return ['You can suggest changes to this document.', linkTo(mine.id)]
+      if (branch !== MAIN) return ['You can read this, but not change it. Suggestions start from main.', linkTo(MAIN)]
+      if (!access.online) return ['You can suggest changes to this document once you are online.']
+      return ['You can suggest changes. You work on your own copy, and the owner decides what goes in.', button('Suggest changes', () => ask({ ask: 'branch', name: freeName() }), 'main')]
+    }
+    function freeName(): string {
+      const base = cleanBranchName(`Suggestions from ${me}`.slice(0, 36))
+      const taken = new Set(access.branches.filter(({ closed }) => !closed).map(({ name }) => name.toLowerCase()))
+      let name = base
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
+      return name
+    }
 
     function describe(): [string, ...HTMLElement[]] {
       const leave = button(access.mayRead ? 'Go back to the shared version' : 'Remove this copy', () => void startAgain())
@@ -95,6 +121,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
       if (role === 'guest-refused') return [`${owner} asks everyone to sign in before opening this document.`, ...maybeSignIn]
       if (role === 'blocked') return [`${owner} has removed your access to this document. Text that was on this device already stays here.`]
       if (access.isClosed) return ['This branch is closed. You can read it, but not change it. The owner, or whoever made it, can open it again under "Branch".']
+      if (access.suggests) return suggesting()
       if (access.mustBranch && !access.mayBranch) return [`Main is protected, and only ${owner} and co-owners start branches. You can work on a branch that is there already.`, button('Show the branches', () => element('branches-open').click())]
       if (access.mustBranch) return ['Main is protected. To change something, start a branch, and then ask to merge it.', toBranches()]
       return ['']

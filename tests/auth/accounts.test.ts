@@ -441,3 +441,22 @@ const tokenOf = (result: { token: string } | { join: string }): string => {
   if ('join' in result) throw new Error('asked to join')
   return result.token
 }
+
+describe('looking a name up to invite it', () => {
+  it('ignores capitals, and ends after 30 names', async () => {
+    const id = userOf((await signUp()).token)!.id
+    expect(store.inviteLookup('owner', ' ASHA ')).toEqual({ account: id })
+    expect(store.inviteLookup('owner', 'nobody')).toEqual({ account: null })
+    for (let i = 0; i < 28; i++) store.inviteLookup('owner', 'nobody')
+    expect(store.inviteLookup('owner', 'asha')).toBe('many')
+    expect(store.inviteLookup('another', 'asha')).toEqual({ account: id })
+  })
+})
+
+it('a share is told once, until it is opened or dismissed', async () => {
+  const ravi = await signUp({ username: 'Ravi' })
+  store.indexDocument('d1', 'Plan', 'Asha', [{ who: userOf(ravi.token)!.id, owns: false, role: 'editor' }])
+  expect(store.alertsFor(ravi.token).shared).toEqual([{ document: 'd1', title: 'Plan', owner: 'Asha' }])
+  store.sawShare(ravi.token, 'd1')
+  expect(store.alertsFor(ravi.token).shared).toEqual([])
+})

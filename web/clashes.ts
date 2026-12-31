@@ -1,6 +1,7 @@
 // Keeps the list of clashes up to date, and lets a page that may settle clashes tidy up versions that are the same.
 import type * as Y from 'yjs'
-import type { Clash } from '../core/clashes.ts'
+import { idOf, type Clash } from '../core/clashes.ts'
+import { HANDED } from '../core/handover.ts'
 import { MERGE } from '../core/merge.ts'
 import type { Signer } from '../core/owner.ts'
 import type { OwnerPolicy } from '../core/policy.ts'
@@ -44,7 +45,7 @@ export function watchClashes({ doc, recorder, policy, signer, onChange }: ClashW
     timer = setTimeout(() => void look().catch(console.error), DELAY)
   }
   doc.on('update', (_update: Uint8Array, origin: unknown) => {
-    if (origin === REMOTE || origin === MERGE) aware = false
+    if (origin === REMOTE || origin === MERGE || origin === HANDED) aware = false
     soon()
   })
   soon()
@@ -59,4 +60,3 @@ export function watchClashes({ doc, recorder, policy, signer, onChange }: ClashW
   }
 }
 
-const idOf = (clash: Clash): string => clash.versions.map((v) => `${v.note} ${v.text}`).sort().join('\n')

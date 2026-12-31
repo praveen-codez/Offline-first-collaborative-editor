@@ -70,23 +70,31 @@ export class Members {
   }
 
   /** Gives a role to an account, by the username or Google address the owner typed, whether or not it has been here. */
-  inviteAccount(account: string, handle: string, role: GivenRole): void {
-    if (this.all.has(account)) return this.give(account, role)
+  inviteAccount(account: string, handle: string, role: GivenRole): boolean {
+    if (this.all.has(account)) {
+      this.give(account, role)
+      return true
+    }
     const id = FOR_ACCOUNT + account
-    if (!this.all.has(id) && !this.makeRoom()) return
+    if (!this.all.has(id) && !this.makeRoom()) return false
     const isEmail = handle.includes('@')
     // Only what the owner typed is shown, so that an invitation tells them nothing new about the account.
     this.save({ id, name: handle, email: isEmail ? handle : null, username: isEmail ? null : handle, guest: false, role, trusted: false })
+    return true
   }
 
-  /** Gives a role to a Google address that no account has yet. */
-  invite(handle: string, role: GivenRole): void {
+  /** Gives a role to a Google address that no account has yet. False: the list is full. */
+  invite(handle: string, role: GivenRole): boolean {
     const known = this.list().find((member) => !this.isInvitation(member) && handlesOf(member).includes(handle))
-    if (known) return this.give(known.id, role)
+    if (known) {
+      this.give(known.id, role)
+      return true
+    }
     const id = INVITE + handle
-    if (!this.all.has(id) && !this.makeRoom()) return
+    if (!this.all.has(id) && !this.makeRoom()) return false
     const isEmail = handle.includes('@')
     this.save({ id, name: handle, email: isEmail ? handle : null, username: isEmail ? null : handle, guest: false, role, trusted: false })
+    return true
   }
 
   trust(id: string): void {

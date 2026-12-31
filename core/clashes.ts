@@ -517,3 +517,6 @@ function editsToShow(pieces: Piece[]): Edit[] {
 }
 
 const compare = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0)
+
+/** Names a clash by its exact versions, so that it is another one as soon as a version changes. */
+export const idOf = (clash: Clash): string => clash.versions.map((v) => `${v.note} ${v.text}`).sort().join('\n')

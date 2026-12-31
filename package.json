@@ -45,6 +45,7 @@
     "@codemirror/view": "6.44.5",
     "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
     "@fontsource-variable/fraunces": "6.0.2",
+    "qrcode-generator": "2.0.4",
     "y-codemirror.next": "0.3.6",
     "y-indexeddb": "9.0.12",
     "yjs": "13.6.33"

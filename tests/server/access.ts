@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 import { createDoc, notesOf, textOf, type Grant } from '../../core/doc.ts'
 import { checkGrant, createKey, createOwnerKey, signClaim, type Owner } from '../../core/owner.ts'
 import { OwnerPolicy } from '../../core/policy.ts'
+import { pageOf, versionOf } from '../../core/publish.ts'
 import { MessageType } from '../../core/protocol.ts'
 import { Recorder } from '../../core/recorder.ts'
 import type { Ask, FromServer, RoomState } from '../../core/room-messages.ts'
@@ -13,7 +14,7 @@ import { StandInGoogle } from './google.ts'
 import { Checks, LocalServer, until } from './local.ts'
 
 const google = new StandInGoogle(8821)
-const server = new LocalServer(8811, undefined, google.settings)
+const server = new LocalServer(8811, undefined, { ...google.settings, ADMIN_KEY: 'test-admin' })
 const plain = new LocalServer(8812) // without Google sign-in
 const checks = new Checks()
 const check = checks.check.bind(checks)
@@ -38,17 +39,17 @@ const signedUp = async (name: string): Promise<Browser> => {
 }
 
 /** A person with a document open, without any of the page's own rules: they always try to write. */
-function join(browser: Browser | null, docId: string, name: string, doc = createDoc(), at = server) {
+function join(browser: Browser | null, docId: string, name: string, doc = createDoc(), at = server, link = '', branch = '') {
   const recorder = new Recorder(doc, { author: name, docId })
   const presence = new PresenceClient(doc, name)
-  const got = { state: null as RoomState | null, grant: null as Grant | null, proposal: null as Uint8Array | null, noAccount: '', status: 'offline' as SyncStatus, frames: [] as number[] }
+  const got = { state: null as RoomState | null, grant: null as Grant | null, proposal: null as Uint8Array | null, unknown: '', status: 'offline' as SyncStatus, frames: [] as number[] }
   class Socket extends WebSocket {
     constructor(url: string) {
       super(url, { headers: { cookie: browser?.header ?? '' } } as never)
       this.addEventListener('message', ({ data }) => got.frames.push(new Uint8Array(data as ArrayBuffer)[0]!))
     }
   }
-  const sync: SyncClient = new SyncClient(doc, recorder, at.socketUrl(docId), {
+  const sync: SyncClient = new SyncClient(doc, recorder, at.socketUrl(docId) + (link ? `?link=${link}` : '') + (branch ? `?branch=${branch}` : ''), {
     Socket: Socket as unknown as new (url: string) => WebSocket,
     presence,
     pause: 50,
@@ -56,10 +57,10 @@ function join(browser: Browser | null, docId: string, name: string, doc = create
     onProposal: (change) => (got.proposal = change),
     onServer: (message: FromServer) => {
       if ('grant' in message) got.grant = message.grant
-      else if ('noAccount' in message) got.noAccount = message.noAccount
+      else if ('invite' in message && message.invite.outcome === 'unknown') got.unknown = message.invite.who
       else if ('state' in message) {
         got.state = message.state
-        sync.setHeld(!['owner', 'coowner', 'editor', 'viewer'].includes(message.state.you.role))
+        sync.setHeld(!['owner', 'coowner', 'editor', 'suggester', 'viewer'].includes(message.state.you.role))
       }
     },
   })
@@ -365,7 +366,7 @@ async function usernames(): Promise<void> {
   owner.ask({ ask: 'access', access: 'invited' })
   owner.ask({ ask: 'guests', on: true })
   owner.ask({ ask: 'invite', email: 'Meena', role: 'editor' })
-  await until('to hear there is no such account', () => owner.got.noAccount === 'meena')
+  await until('to hear there is no such account', () => owner.got.unknown === 'meena')
   const meena = new Browser(server.site)
   await meena.post('/api/sign-up', { username: 'meena', password: PASSWORD })
   const early = join(meena, key.docId, 'meena')
@@ -384,10 +385,189 @@ async function usernames(): Promise<void> {
   for (const person of [owner, early, later]) person.sync.disconnect()
 }
 
+async function shareLinks(): Promise<void> {
+  const key = await createOwnerKey()
+  const owner = join(await member('95', 'Lata'), key.docId, 'Lata')
+  await claim(owner, key)
+  await owner.is('owner')
+  owner.ask({ ask: 'access', access: 'invited' })
+  owner.text.insert(0, 'only by link')
+  owner.recorder.closeNote()
+  await owner.settled()
+  const links = () => owner.got.state!.links
+  const make = async (label: string, access: 'view' | 'edit', guests: boolean) => {
+    owner.ask({ ask: 'link-make', label, access, guests, days: 0 })
+    await until(`the link ${label}`, () => links().some((link) => link.label === label))
+    return links().find((link) => link.label === label)!.code
+  }
+  const open = async (browser: Browser, name: string, code: string) => join(browser, key.docId, name, createDoc(), server, code)
+  const [members, anyone] = [await make('members', 'view', false), await make('anyone', 'edit', true)]
+
+  const binu = await open(await member('96', 'Binu'), 'Binu', 'x'.repeat(22))
+  await binu.is('uninvited')
+  check('a made-up code gives nothing', binu.text.toString(), '')
+  const jaya = await open(await member('97', 'Jaya'), 'Jaya', members)
+  await jaya.is('viewer')
+  await jaya.has('only by link')
+  check('a link lets someone in', jaya.got.state!.you.role, 'viewer')
+  check('others are not told of any link', jaya.got.state!.links.length, 0)
+  jaya.ask({ ask: 'link-make', label: 'mine', access: 'edit', guests: true, days: 0 })
+  jaya.ask({ ask: 'link-off', code: anyone, remove: true })
+  await pause()
+  check('only the owner makes and turns off links', links().map((link) => link.label).join(), 'members,anyone')
+
+  const refused = await open(await guest('Nila'), 'Nila', members)
+  await refused.is('guest-refused')
+  check('a guest is refused by a link for accounts', refused.text.toString(), '')
+  const tara = await open(await guest('Tara'), 'Tara', anyone)
+  await tara.is('editor')
+  await tara.has('only by link')
+  await until('the count', () => links().find((link) => link.label === 'anyone')!.joined === 1)
+
+  owner.ask({ ask: 'link-off', code: anyone, remove: true })
+  await tara.is('guest-refused')
+  check('turning a link off takes back what it gave', tara.got.state!.you.role, 'guest-refused')
+  const late = await open(await guest('Devi'), 'Devi', anyone)
+  await late.is('guest-refused')
+  check('and lets nobody else in', late.text.toString(), '')
+  for (const person of [owner, binu, jaya, refused, tara, late]) person.sync.disconnect()
+}
+
+async function publishing(): Promise<void> {
+  const key = await createOwnerKey()
+  const owner = join(await member('98', 'Omar'), key.docId, 'Omar')
+  await claim(owner, key)
+  await owner.is('owner')
+  owner.text.insert(0, 'Public <script>alert(1)</script>')
+  owner.recorder.closeNote()
+  await owner.settled()
+  const version = () => versionOf(pageOf(owner.text))
+  const published = () => owner.got.state!.published
+  owner.ask({ ask: 'access', access: 'edit' })
+  const ravi = join(await member('99', 'Ravi'), key.docId, 'Ravi')
+  await ravi.is('editor')
+  ravi.ask({ ask: 'publish', version: await version() })
+  await pause()
+  check('only the owner publishes', published(), null)
+
+  owner.ask({ ask: 'publish', version: await versionOf('something else') })
+  await pause()
+  check('not a text the owner has not seen', published(), null)
+  owner.ask({ ask: 'publish', version: await version() })
+  await until('the page', () => !!published())
+  check('others are not told of the page', ravi.got.state!.published, null)
+  const { name } = published()!
+  const read = () => fetch(`${server.site}p/${name}`)
+  const first = await read()
+  const html = await first.text()
+  check('anybody can read it', [first.status, html.includes('Public &lt;script&gt;'), html.includes('<script>')].join(), '200,true,false')
+  check('and no script could run', first.headers.get('Content-Security-Policy')!.startsWith("default-src 'none'"), true)
+  check('search engines leave it alone', first.headers.get('X-Robots-Tag'), 'noindex')
+
+  owner.text.insert(0, 'Later. ')
+  owner.recorder.closeNote()
+  await owner.settled()
+  check('the page stays as it was', (await (await read()).text()).includes('Later.'), false)
+  owner.ask({ ask: 'publish', version: await version() })
+  await pause()
+  check('until it is updated, at the same address', [(await (await read()).text()).includes('Later.'), published()!.name === name].join(), 'true,true')
+
+  const report = await fetch(`${server.site}p/${name}/report`, { method: 'POST', headers: { origin: server.site }, body: new URLSearchParams({ reason: 'not nice' }) })
+  check('a page can be reported', report.status, 200)
+  const admin = (path: string, secret: string, method = 'GET') => fetch(`${server.site}p/admin/${path}`, { method, headers: { authorization: `Bearer ${secret}` } })
+  check('reports need the secret', (await admin('reports', 'guess')).status, 404)
+  const reports = (await (await admin('reports', 'test-admin')).json()) as { page: string; reason: string }[]
+  check('and are kept', reports.map((entry) => `${entry.page === name} ${entry.reason}`).join(), 'true not nice')
+
+  owner.ask({ ask: 'unpublish' })
+  await until('no page', () => !published())
+  check('unpublishing takes it down', (await read()).status, 404)
+  owner.ask({ ask: 'publish', version: await version() })
+  await until('the page again', () => !!published())
+  owner.ask({ ask: 'delete', title: 'Later. Public <script>alert(1)</script>' })
+  await until('no page', () => !published())
+  check('deleting the document takes it down', (await read()).status, 404)
+  owner.ask({ ask: 'restore' })
+  await pause()
+  check('and restoring does not bring it back', (await read()).status, 404)
+
+  owner.ask({ ask: 'publish', version: await version() })
+  await until('the page', () => !!published())
+  await admin(`block?page=${name}`, 'test-admin', 'POST')
+  check('a blocked page is gone', (await read()).status, 404)
+  owner.ask({ ask: 'publish', version: await version() })
+  await pause()
+  check('and stays gone', (await read()).status, 404)
+  for (const person of [owner, ravi]) person.sync.disconnect()
+}
+
+async function suggesting(): Promise<void> {
+  const key = await createOwnerKey()
+  const owner = join(await member('120', 'Meena'), key.docId, 'Meena')
+  await claim(owner, key)
+  await owner.is('owner')
+  owner.ask({ ask: 'access', access: 'invited' })
+  owner.text.insert(0, 'boats: 5')
+  owner.recorder.closeNote()
+  await owner.settled()
+  owner.ask({ ask: 'link-make', label: 'ideas', access: 'suggest', guests: true, days: 0 })
+  await until('the link', () => owner.got.state!.links.length === 1)
+  const { code } = owner.got.state!.links[0]!
+  const browser = await guest('Ishan')
+  const ishan = join(browser, key.docId, 'Ishan', createDoc(), server, code)
+  await ishan.is('suggester')
+  await ishan.has('boats: 5')
+  ishan.text.insert(0, 'all ')
+  ishan.recorder.closeNote()
+  await pause()
+  check('someone who suggests cannot change main', owner.text.toString(), 'boats: 5')
+
+  const branches = () => owner.got.state!.branches
+  ishan.ask({ ask: 'branch', name: 'Ideas' })
+  await until('their branch', () => branches().length === 1)
+  ishan.ask({ ask: 'branch', name: 'More ideas' })
+  await pause()
+  check('but has one branch of their own', branches().map(({ name }) => name).join(), 'Ideas')
+  owner.ask({ ask: 'branch', name: 'Owner plan' })
+  await until('the owner branch', () => branches().length === 2)
+
+  const idOfBranch = (name: string) => branches().find((one) => one.name === name)!.id
+  const mine = join(browser, key.docId, 'Ishan', createDoc(), server, '', idOfBranch('Ideas'))
+  await mine.has('boats: 5')
+  mine.text.insert(0, 'all ')
+  mine.recorder.closeNote()
+  await mine.settled()
+  const theirs = join(browser, key.docId, 'Ishan', createDoc(), server, '', idOfBranch('Owner plan'))
+  await theirs.has('boats: 5')
+  theirs.text.insert(0, 'all ')
+  theirs.recorder.closeNote()
+  await pause()
+  const look = async (branch: string) => {
+    const reader = join(browser, key.docId, 'Ishan', createDoc(), server, '', branch)
+    await until('the text', () => reader.text.length > 0)
+    reader.sync.disconnect()
+    return reader.text.toString()
+  }
+  check('and changes it', await look(idOfBranch('Ideas')), 'all boats: 5')
+  check('but nobody else\'s', await look(idOfBranch('Owner plan')), 'boats: 5')
+
+  mine.ask({ ask: 'request', message: '' })
+  await until('the request', () => owner.got.state!.requests.length === 1)
+  check('and asks for it to be merged', owner.got.state!.requests[0]!.state, 'open')
+  owner.ask({ ask: 'link-make', label: 'again', access: 'suggest', guests: true, days: 0 })
+  await until('the second link', () => owner.got.state!.links.length === 2)
+  const keeps = join(await member('122', 'Esha'), key.docId, 'Esha', createDoc(), server, owner.got.state!.links[1]!.code)
+  await keeps.is('suggester')
+  for (const person of [owner, ishan, mine, theirs, keeps]) person.sync.disconnect()
+}
+
 try {
   await Promise.all([google.start(), server.start(), plain.start()])
   await Promise.all([roles(), offlineChanges()])
   await usernames() // after them: they share the stand-in for Google
+  await shareLinks()
+  await publishing()
+  await suggesting()
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
   console.log(server.output.slice(-1200), plain.output.slice(-1200))

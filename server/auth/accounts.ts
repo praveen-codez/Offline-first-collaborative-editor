@@ -75,6 +75,10 @@ export class AccountStore {
     sql.exec('CREATE TABLE IF NOT EXISTS seen(session TEXT PRIMARY KEY, at INTEGER NOT NULL)')
     // What each document's room last said about who owns it and who was invited. `who` is an account, or an invited address.
     sql.exec('CREATE TABLE IF NOT EXISTS documents(document TEXT NOT NULL, who TEXT NOT NULL, owns INTEGER NOT NULL, role TEXT, title TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(document, who))')
+    // Which shares somebody has dismissed. What was shared before this list existed counts as seen.
+    const isNew = !sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notices'").toArray().length
+    sql.exec('CREATE TABLE IF NOT EXISTS notices(who TEXT NOT NULL, document TEXT NOT NULL, PRIMARY KEY(who, document))')
+    if (isNew) sql.exec('INSERT OR IGNORE INTO notices(who, document) SELECT who, document FROM documents WHERE owns = 0')
     // Usernames given up. Nobody else may take one, or they would get the invitations still waiting under it.
     sql.exec('CREATE TABLE IF NOT EXISTS old_names(username TEXT PRIMARY KEY, person TEXT NOT NULL)')
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions(
@@ -253,6 +257,11 @@ export class AccountStore {
     return 'done'
   }
 
+  inviteLookup(asker: string, handle: string): { account: string | null } | 'many' {
+    if (!this.limits.take([[`invite by ${asker}`, LIMITS.invite]])) return 'many'
+    return { account: this.accountFor(handle) }
+  }
+
   /**
    * The account an owner means by a username, or by an address that Google proved. An invitation is tied to it from
    * then on, so that a username changed later does not leave the invitation behind.
@@ -338,11 +347,27 @@ export class AccountStore {
 
   alertsFor(token: string): Alerts {
     const own = this.memberOf(token)
-    if (!own) return { signIn: null, leaving: null }
+    if (!own) return { signIn: null, leaving: null, shared: [] }
     const { person, session } = own
     const seen = (this.sql.exec('SELECT at FROM seen WHERE session = ?', session.id).toArray()[0]?.at as number | undefined) ?? 0
     const other = this.sessionsOf(person.id).find(({ id, made }) => id !== session.id && made > Math.max(session.made, seen))
-    return { signIn: other ? { id: other.id, device: other.device, at: other.made } : null, leaving: this.leavingAt(person.id) }
+    return { signIn: other ? { id: other.id, device: other.device, at: other.made } : null, leaving: this.leavingAt(person.id), shared: this.newShares(person) }
+  }
+
+  /** Not dismissed, and not opened on any of their devices. An invitation may be listed under their Google address. */
+  private newShares({ id, google_email }: PersonRow): Alerts['shared'] {
+    const rows = this.sql.exec(
+      `SELECT document, title, owner FROM documents d WHERE owns = 0 AND (who = ? OR who = ?)
+       AND NOT EXISTS (SELECT 1 FROM notices n WHERE n.document = d.document AND (n.who = ? OR n.who = ?))
+       AND NOT EXISTS (SELECT 1 FROM visits v JOIN sessions s ON s.id = v.session WHERE v.document = d.document AND s.person = ?)`,
+      id, google_email ?? '', id, google_email ?? '', id,
+    ).toArray() as unknown as Alerts['shared']
+    return [...new Map(rows.map((row) => [row.document, row])).values()].slice(0, 10)
+  }
+
+  sawShare(token: string, document: string): void {
+    const own = this.memberOf(token)
+    if (own) this.sql.exec('INSERT OR IGNORE INTO notices(who, document) VALUES(?, ?)', own.person.id, document)
   }
 
   /** "That was me." */
@@ -368,6 +393,7 @@ export class AccountStore {
     this.end(this.sessionsOf(id))
     for (const table of ['codes', 'joins', 'tickets', 'inks', 'events', 'idle', 'leaving']) this.sql.exec(`DELETE FROM ${table} WHERE person = ?`, id)
     this.sql.exec('DELETE FROM documents WHERE who = ?', id)
+    this.sql.exec('DELETE FROM notices WHERE who = ?', id)
     this.sql.exec('DELETE FROM people WHERE id = ?', id)
   }
 

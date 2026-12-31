@@ -98,6 +98,7 @@ export class Session {
   keepAccount = (): Promise<unknown> => call('keep-account', {})
   alerts = (): Promise<Alerts> => call('alerts')
   sawSignIns = (): Promise<unknown> => call('saw-sign-ins', {})
+  sawShare = (document: string): Promise<unknown> => call('saw-share', { document })
   setIdle = (days: number): Promise<unknown> => call('idle', { days })
   setEmail = (email: string, current: string | null): Promise<unknown> => call('email', { email, current })
   renewCodes = async (current: string | null): Promise<string[]> => (await call<{ codes: string[] }>('codes', { current })).codes

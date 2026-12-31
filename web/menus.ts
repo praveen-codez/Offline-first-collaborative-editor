@@ -31,12 +31,19 @@ export interface MenuOptions {
   place: string
   who: () => void
   replay: () => void
+  contributions: () => void
+  publish: () => void
+  /** Merging without internet, as files. */
+  handOver: () => void
+  bringIn: () => void
+  /** Only the owner publishes, and only main. */
+  mayPublish: () => boolean
   /** The open branches, for the menu that goes to one of them. */
   branches: () => { name: string; isHere: boolean; people: string[]; go: () => void }[]
   mayBranch: () => boolean
 }
 
-export function editorMenus({ view, tools, recent, place, who, replay, branches, mayBranch }: MenuOptions): void {
+export function editorMenus({ view, tools, recent, place, who, replay, contributions, publish, mayPublish, handOver, bringIn, branches, mayBranch }: MenuOptions): void {
   const press = (id: string) => () => element(id).click()
   /** Opens a folder at the side, or closes it. */
   const folder = (id: string, label: string): Entry => {
@@ -65,10 +72,13 @@ export function editorMenus({ view, tools, recent, place, who, replay, branches,
       { label: 'Save as a Word file', act: tools.saveAsWord },
       { label: 'Save as Markdown', act: tools.saveAsMarkdown },
       { label: 'Save as plain text', act: tools.saveAsText },
+      { label: 'Hand over my changes...', act: handOver },
+      { label: 'Bring in changes...', off: locked(), act: bringIn },
       { label: 'Print or save as PDF', keys: 'Ctrl+P', act: tools.print },
       LINE,
       { label: 'Copy link', act: press('copy-link') },
       { label: 'People and roles', act: press('people-open') },
+      ...(mayPublish() ? [{ label: 'Publish to the web...', act: publish }] : []),
     ]],
     ['Edit', () => [
       { label: 'Undo', keys: 'Ctrl+Z', off: locked() || !tools.canUndo(), act: tools.undo },
@@ -132,6 +142,7 @@ export function editorMenus({ view, tools, recent, place, who, replay, branches,
       folder('commits', 'Commits'),
       folder('history', 'History'),
       { label: 'Replay', act: replay },
+      { label: 'Contributions', act: contributions },
       LINE,
       { label: 'Line numbers', on: areLinesNumbered(view), act: () => numberLines(view, !areLinesNumbered(view)) },
       LINE,

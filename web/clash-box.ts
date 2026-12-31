@@ -21,6 +21,18 @@ const pickHandler = Facet.define<OnPick | null, OnPick | null>({ combine: ([firs
 
 const pickSlot = new Compartment()
 
+/** What people think of the versions. Without it, clashes show none. */
+export interface Opinions {
+  supporters: (clash: Clash, text: string) => string[]
+  prefer: ((clash: Clash, text: string) => void) | null // null: this person may not say
+}
+const opinionHandler = Facet.define<Opinions | null, Opinions | null>({ combine: ([first]) => first ?? null })
+const opinionSlot = new Compartment()
+
+/** The boxes change the next time clashes are set. */
+export const setOpinions = (view: EditorView, opinions: Opinions | null): void =>
+  view.dispatch({ effects: opinionSlot.reconfigure(opinionHandler.of(opinions)) })
+
 /** Starts or stops offering choices. The boxes change the next time clashes are set. */
 export const setPicker = (view: EditorView, onPick: OnPick | null): void =>
   view.dispatch({ effects: pickSlot.reconfigure(pickHandler.of(onPick)) })
@@ -55,7 +67,7 @@ const shown = StateField.define<Shown>({
       }
     }
     for (const effect of tr.effects) {
-      if (effect.is(setClashes)) now = show(effect.value, tr.startState.facet(pickHandler), now, tr.newDoc)
+      if (effect.is(setClashes)) now = show(effect.value, tr.startState.facet(pickHandler), tr.startState.facet(opinionHandler), now, tr.newDoc)
       else if (effect.is(endGlow)) now = { ...now, glowing: Decoration.none }
       else if (effect.is(visit)) now = { ...now, visited: effect.value }
     }
@@ -75,7 +87,7 @@ const glowTimer = EditorView.updateListener.of(({ view, state, startState }) => 
 })
 
 /** `onPick` is only given to people who may settle clashes. Everyone else sees the versions without buttons. */
-export const clashBoxes = (onPick: OnPick | null): Extension => [pickSlot.of(pickHandler.of(onPick)), shown, lock, glowTimer]
+export const clashBoxes = (onPick: OnPick | null): Extension => [pickSlot.of(pickHandler.of(onPick)), opinionSlot.of(opinionHandler.of(null)), shown, lock, glowTimer]
 
 /** Where there are versions to choose from. */
 export const openClashes = (state: EditorState): number[] => state.field(shown).places.filter(({ clash }) => !clash.duplicates).map(({ from }) => from)
@@ -108,7 +120,7 @@ export function unlockedParts(state: EditorState, from: number, to: number): { f
 
 const touch = (x: { from: number; to: number }, y: { from: number; to: number }): boolean => x.from <= y.to && y.from <= x.to
 
-function show(clashes: Clash[], onPick: OnPick | null, before: Shown, doc: Text): Shown {
+function show(clashes: Clash[], onPick: OnPick | null, opinions: Opinions | null, before: Shown, doc: Text): Shown {
   const places = clashes.map((clash) => ({ clash, from: clash.visible.from, to: clash.visible.from + clash.visible.len }))
   const settled = before.places
     .filter((old) => !old.clash.duplicates && old.from < old.to && old.to <= doc.length && !places.some((place) => touch(old, place)))
@@ -118,7 +130,7 @@ function show(clashes: Clash[], onPick: OnPick | null, before: Shown, doc: Text)
     })
   const boxes = places.map((place) => {
     const { clash, from, to } = place
-    const widget = new ClashBox(clash, onPick, !before.places.some((old) => touch(old, place)))
+    const widget = new ClashBox(clash, onPick, opinions, !before.places.some((old) => touch(old, place)))
     return from < to ? Decoration.replace({ widget }).range(from, to) : Decoration.widget({ widget, side: 1 }).range(from)
   })
   return {
@@ -139,13 +151,17 @@ class ClashBox extends WidgetType {
   private readonly clash: Clash
   private readonly onPick: OnPick | null
   private readonly key: string
+  private readonly opinions: Opinions | null
+  private readonly supporters: string[][] // of each version
   private fresh: boolean // not there a moment ago, so its cards come in one after the other
 
-  constructor(clash: Clash, onPick: OnPick | null, fresh: boolean) {
+  constructor(clash: Clash, onPick: OnPick | null, opinions: Opinions | null, fresh: boolean) {
     super()
     this.clash = clash
     this.onPick = onPick
-    this.key = JSON.stringify([clash.versions, clash.duplicates, clash.before, !!onPick])
+    this.opinions = opinions
+    this.supporters = opinions && !clash.duplicates ? choices(clash).map(({ text }) => opinions.supporters(clash, text)) : []
+    this.key = JSON.stringify([clash.versions, clash.duplicates, clash.before, !!onPick, !!opinions?.prefer, this.supporters])
     this.fresh = fresh
   }
   /** Keeps the box, and anything half typed in it, while the clash is the same. */
@@ -187,6 +203,11 @@ class ClashBox extends WidgetType {
     const before = new Set<string | null>()
     let focused: string | null = null
     box.querySelector('.was')?.remove()
+    let liked: string | null = null // the "I prefer this" button that had the focus
+    const likings = box.querySelector<HTMLElement>('.likings')
+    if (likings?.contains(document.activeElement)) liked = (document.activeElement as HTMLElement).dataset.text!
+    likings?.remove()
+    const lines: HTMLElement[] = [] // one under the cards for each version somebody may like, or does
     for (const old of box.querySelectorAll('.version')) {
       before.add(old.textContent)
       if (old === document.activeElement) focused = old.textContent
@@ -223,7 +244,30 @@ class ClashBox extends WidgetType {
       }
       box.insertBefore(version, last)
       if (focused === version.textContent) version.focus({ preventScroll: true })
+      const liking = this.liking(text, names[i]!, this.supporters[i] ?? [])
+      if (liking) lines.push(liking)
     })
+    if (!lines.length) return
+    const under = make('span', 'likings')
+    under.append(...lines)
+    box.append(under)
+    if (liked !== null) [...under.querySelectorAll('button')].find((button) => button.dataset.text === liked)?.focus({ preventScroll: true })
+  }
+
+  private liking(text: string, whose: string, names: string[]): HTMLElement | null {
+    const prefer = this.opinions?.prefer
+    if (!prefer && !names.length) return null
+    const line = make('span', 'liking')
+    if (prefer) {
+      const button = make('button', '', `I prefer ${whose}'s`)
+      button.setAttribute('type', 'button')
+      button.dataset.text = text
+      button.setAttribute('aria-label', `I prefer the version: ${text || '(deleted)'}`)
+      button.addEventListener('click', () => prefer(this.clash, text))
+      line.append(button)
+    }
+    if (names.length) line.append(make('span', 'names', `${prefer ? '' : `${whose}'s is `}preferred by ${names.join(', ')}`))
+    return line
   }
 
   private ownText(box: HTMLElement, onPick: OnPick): HTMLElement {
