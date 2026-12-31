@@ -146,6 +146,12 @@ describe('recovery codes', () => {
     expect(await store.recover('asha', codes[0]!, 'short', home)).toBe('short')
     expect(await store.recover('asha', codes[0]!, 'a new battery horse', home)).toBe('done')
   })
+  it('a password made of the account details is refused, only to someone with a code', async () => {
+    const { codes } = await signUp({ email: 'quillfeather@example.com' })
+    expect(await store.recover('asha', 'wrong', 'quillfeather@example.com', home)).toBe('wrong')
+    expect(await store.recover('asha', codes[0]!, 'quillfeather@example.com', home)).toBe('personal')
+    expect(await store.recover('asha', codes[0]!, 'a new battery horse', home)).toBe('done')
+  })
   it('used twice at the same moment, one of them works', async () => {
     const { codes } = await signUp()
     const results = await Promise.all(['the first new battery', 'the second new battery'].map((password) => store.recover('asha', codes[0]!, password, home)))
@@ -233,10 +239,28 @@ describe('usernames', () => {
     expect(await store.signIn('asha', horse, home)).toBe('wrong')
     expect(await store.setUsername(token, 'asha2', horse, home)).toBe('done') // the same again changes nothing
   })
-  it('a name given up can be taken by somebody else', async () => {
+  it('a name given up is kept from others, and its owner can take it back', async () => {
     const { token } = await signUp()
     expect(await store.setUsername(token, 'asha2', horse, home)).toBe('done')
-    expect(got(await signUp({ username: 'asha', password: 'another horse battery' }))).toHaveProperty('token')
+    expect(await store.signUp({ ...asha, username: 'asha', password: 'another horse battery' }, home)).toBe('taken')
+    const other = tokenOf(got(googleAs('g1', 'ravi@example.com')))
+    expect(await store.setUsername(other, 'asha', null, home)).toBe('taken')
+    expect(store.accountFor('asha')).toBe(null)
+    expect(await store.setUsername(token, 'asha', horse, home)).toBe('done')
+  })
+  it('can be changed three times, then after 30 days', async () => {
+    const token = tokenOf(got(googleAs('g1', 'asha@example.com')))
+    for (const name of ['first', 'second', 'third', 'fourth']) expect(await store.setUsername(token, name, null, home)).toBe('done')
+    expect(await store.setUsername(token, 'fifth', null, home)).toBe('renamed')
+    now += 31 * DAY
+    expect(await store.setUsername(token, 'fifth', null, home)).toBe('done')
+  })
+  it('tells a member whether one is free', async () => {
+    await signUp()
+    const token = tokenOf(got(googleAs('g1', 'ravi@example.com')))
+    expect(store.checkUsername(token, 'Asha')).toEqual({ free: false })
+    expect(store.checkUsername(token, 'ravi')).toEqual({ free: true })
+    expect(store.checkUsername('made up', 'ravi')).toBe('signed-out')
   })
   it('guests and strangers have none to change', async () => {
     const { token } = got(store.addGuest('Visitor', home))
@@ -245,6 +269,61 @@ describe('usernames', () => {
   it('a new account from Google is told apart from one that signed in before', () => {
     expect(got(googleAs('g1', 'asha@example.com'))).toHaveProperty('made', true)
     expect(got(googleAs('g1', 'asha@example.com'))).not.toHaveProperty('made')
+  })
+})
+
+describe('colour', () => {
+  it('is kept, and can be given up', async () => {
+    const { token } = await signUp()
+    expect(store.setInk(token, 4)).toBe('done')
+    expect(userOf(token)?.ink).toBe(4)
+    expect(store.setInk(token, 10)).toBe('bad')
+    expect(store.setInk(token, null)).toBe('done')
+    expect(userOf(token)?.ink).toBeUndefined()
+  })
+})
+
+describe('deleting an account', () => {
+  it('needs the username and the password, and keeps the username reserved', async () => {
+    const { token } = await signUp()
+    const id = userOf(token)!.id
+    store.indexDocument('d1', 'Plan', 'asha', [{ who: id, owns: true, role: null }])
+    expect(infoOf(token).owned).toEqual([{ document: 'd1', title: 'Plan' }])
+    expect(await store.mayDelete(token, 'someone', horse, home)).toBe('bad')
+    expect(await store.mayDelete(token, 'asha', null, home)).toBe('proof')
+    expect(await store.mayDelete(token, 'Asha', horse, home)).toEqual({ person: id })
+    store.remove(id)
+    expect(userOf(token)).toBeUndefined()
+    expect(await store.signUp({ ...asha }, home)).toBe('taken')
+  })
+})
+
+describe('looking after an account', () => {
+  it('tells a device about a later sign-in, until it says it was them', async () => {
+    const { token } = await signUp()
+    now += MINUTE
+    got(await store.signIn('asha', horse, { ...from('phone'), device: 'Safari on iPhone' }))
+    expect(store.alertsFor(token).signIn?.device).toBe('Safari on iPhone')
+    now += MINUTE
+    store.sawSignIns(token)
+    expect(store.alertsFor(token).signIn).toBe(null)
+    expect(infoOf(token).events.map(({ what }) => what)).toEqual(['signed-in', 'signed-in'])
+  })
+  it('signs out devices left unused for as long as they chose', async () => {
+    const { token } = await signUp()
+    expect(store.setIdle(token, 8)).toBe('bad')
+    expect(store.setIdle(token, 7)).toBe('done')
+    now += 8 * DAY
+    expect(store.who(token)).toBe(null)
+  })
+  it('deletes after 30 days, unless cancelled', async () => {
+    const { token } = await signUp()
+    store.scheduleDeletion(token)
+    expect(store.dueDeletions()).toEqual([])
+    expect(store.keepAccount(token)).toBe('done')
+    store.scheduleDeletion(token)
+    now += 31 * DAY
+    expect(store.dueDeletions()).toHaveLength(1)
   })
 })
 

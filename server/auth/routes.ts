@@ -51,6 +51,7 @@ const READ: Record<string, (call: Call) => Answer> = {
     const info = store.infoOf(token)
     return info ? json(info) : problem('signed-out')
   },
+  alerts: ({ store, token }) => json(store.alertsFor(token)),
   join: ({ request, store }) => json(store.joinInfo(readCookie(request, 'join') ?? '')),
 }
 
@@ -97,6 +98,11 @@ const CHANGE: Record<string, (call: Call) => Answer> = {
     if (!isText(username) || !isTextOrNone(current)) return problem('bad')
     return result(await store.setUsername(token, username, current ?? null, browser))
   },
+  'check-username': ({ store, token, body: { username } }) => {
+    if (!isText(username)) return problem('bad')
+    const outcome = store.checkUsername(token, username)
+    return typeof outcome === 'string' ? problem(outcome) : json(outcome)
+  },
   email: async ({ store, browser, token, body: { email, current } }) => {
     if (!isTextOrNone(email) || !isTextOrNone(current)) return problem('bad')
     return result(await store.setEmail(token, email ?? null, current ?? null, browser))
@@ -116,6 +122,23 @@ const CHANGE: Record<string, (call: Call) => Answer> = {
     if (!isTextOrNone(current)) return problem('bad')
     return result(await store.unlinkGoogle(token, current ?? null, browser))
   },
+  ink: ({ store, token, body: { ink } }) => {
+    if (ink !== null && typeof ink !== 'number') return problem('bad')
+    return result(store.setInk(token, ink))
+  },
+  'delete-account': async ({ store, browser, token, body: { confirm, current } }) => {
+    if (!isText(confirm) || !isTextOrNone(current)) return problem('bad')
+    const allowed = await store.mayDelete(token, confirm, current ?? null, browser)
+    if (typeof allowed === 'string') return problem(allowed)
+    store.scheduleDeletion(token)
+    return result('done')
+  },
+  'keep-account': ({ store, token }) => result(store.keepAccount(token)),
+  'saw-sign-ins': ({ store, token }) => {
+    store.sawSignIns(token)
+    return result('done')
+  },
+  idle: ({ store, token, body: { days } }) => (typeof days === 'number' ? result(store.setIdle(token, days)) : problem('bad')),
   'end-session': ({ store, token, body: { id } }) => {
     if (!isText(id)) return problem('bad')
     store.endSession(token, id)

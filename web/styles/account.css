@@ -35,6 +35,18 @@
 .account-view .tick-row { margin-top: 0.9rem; font-weight: 400; }
 
 #account-window .parts > * { justify-items: stretch; }
+#account-window [data-panel][hidden] { display: none; }
+#profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; padding: 1.1rem 1.25rem; }
+#profile-face { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border: 0.13rem solid var(--ink); border-radius: 50%; color: var(--ink); font-size: 1.6rem; font-weight: 700; }
+#profile-head div { flex: 1 1 10rem; display: grid; min-width: 0; overflow-wrap: anywhere; }
+#profile-head strong { font-size: 1.15rem; }
+#profile-username { color: var(--quiet); }
+#profile-username.missing { color: var(--bad); font-weight: 600; }
+#account-window .tabs { display: flex; gap: 0.25rem; margin: 0 1.25rem 0.8rem; padding: 0.25rem; border-top: 0; }
+#account-window .tabs button { flex: 1; min-height: 2.6rem; }
+#profile-form, #profile-form .current { display: grid; gap: 0.4rem; }
+#profile-form { padding: 1.1rem 1.25rem 1.35rem; }
+#profile-form .current[hidden] { display: none; }
 #account-window h3 { margin: 0; font-size: 1rem; }
 #ways details { border-bottom: 1px solid var(--line); }
 #ways details:last-child { border-bottom: 0; }
@@ -49,3 +61,35 @@
 #ways .current { margin-top: 0.5rem; }
 #new-codes:not(:empty) { padding-bottom: 1.1rem; }
 #sign-out-others { justify-self: start; }
+
+#username-status:empty { display: none; }
+#username-status { font-weight: 600; }
+#username-status.free { color: var(--good); }
+#username-status.taken { color: var(--bad); }
+#checklist { display: grid; gap: 0.4rem; padding: 0.8rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--raised); }
+#checklist[hidden] { display: none; }
+#checklist ul { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+#checklist button { width: 100%; justify-content: start; text-align: left; }
+#sessions li::before { content: ''; flex: none; align-self: center; width: 1.6rem; height: 1.6rem; background: var(--quiet); mask: var(--device) center / contain no-repeat; }
+#sessions li.computer { --device: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4' width='13' height='9' rx='1'/%3E%3Cpath d='M1.5 16h17'/%3E%3C/svg%3E"); }
+#sessions li.phone { --device: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5.5' y='2' width='9' height='16' rx='2'/%3E%3Cpath d='M9 15h2'/%3E%3C/svg%3E"); }
+
+#inks { display: grid; gap: 0.4rem; margin: 0.55rem 0 0; padding: 0; border: 0; }
+#inks legend { padding: 0 0 0.4rem; font-weight: 600; }
+#inks div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+#inks .auto { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; }
+#account-window #inks input[type='radio'] { width: 1.1rem; margin: 0; }
+#account-window #inks label:not(.auto) input { appearance: none; width: 1.9rem; height: 1.9rem; border: 0.19rem solid var(--sheet); border-radius: 50%; background: var(--ink); cursor: pointer; }
+#account-window #inks label:not(.auto) input:checked { box-shadow: 0 0 0 2px var(--text); }
+#delete details > summary { cursor: pointer; color: var(--bad); }
+#delete form { display: grid; gap: 0.5rem; padding-top: 0.6rem; }
+#delete .current { display: grid; gap: 0.4rem; }
+#delete .current[hidden] { display: none; }
+#owned-list { margin: 0; padding-left: 1.2rem; }
+
+#account-alert { position: fixed; z-index: 20; right: 1rem; bottom: 1rem; display: grid; gap: 0.6rem; width: min(24rem, 100vw - 2rem); padding: 0.9rem 1.1rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--sheet); color: var(--text); box-shadow: var(--high); }
+#account-alert[hidden], #leaving[hidden], #delete-account-form[hidden] { display: none; }
+#account-alert p { margin: 0; font-weight: 600; }
+#account-alert .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#leaving { display: grid; gap: 0.5rem; justify-items: start; padding-top: 0.6rem; }
+#events { max-height: 14rem; overflow-y: auto; }

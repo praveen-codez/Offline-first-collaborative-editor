@@ -217,7 +217,7 @@ async function activity(server: LocalServer): Promise<void> {
   for (const person of [owner, ravi, zoya]) person.sync.disconnect()
 }
 
-/** An invitation by username stays with the account it was made for, even after the name changes hands. */
+/** An invitation by username stays with the account it was made for after a rename, and the old name stays reserved. */
 async function renamed(server: LocalServer): Promise<void> {
   const key = await createOwnerKey()
   const { join, member, own } = visitors(server, key)
@@ -235,10 +235,10 @@ async function renamed(server: LocalServer): Promise<void> {
   await until('the invitation', () => owner.got.state!.people.some(({ invited }) => invited))
   check('it shows what the owner typed', owner.got.state!.people.filter(({ invited }) => invited).map(({ name }) => name).join(), `ravi-${id}`)
   check('Ravi changes his username', await ravi.ask('username', { username: `ravi2-${id}`, current: PASSWORD }), 'ok')
-  const taker = await account(`ravi-${id}`, 'Meena')
-  const meena = join(taker.header, 'Meena')
+  check('nobody else can take the old name', await new Browser(server.site).ask('sign-up', { username: `ravi-${id}`, password: PASSWORD }), 'taken')
+  const meena = join((await account(`meena-${id}`, 'Meena')).header, 'Meena')
   await is(meena, 'waiting')
-  check('whoever takes the old name gets nothing', `${roleOf(meena)} ${meena.got.content}`, 'waiting 0')
+  check('somebody else gets nothing', `${roleOf(meena)} ${meena.got.content}`, 'waiting 0')
   const real = join(ravi.header, 'Ravi')
   await is(real, 'editor')
   check('the account it was made for does', roleOf(real), 'editor')

@@ -34,6 +34,7 @@ export interface RoomState {
   protectedMain: boolean // only the owner and co-owners change main directly
   ownersBranch: boolean // only the owner and co-owners start branches
   noBranch: boolean // the address names a branch that this document does not have
+  inks: Record<string, number> // colours that people here chose, by their name
   people: PersonInfo[] // only for the owner and co-owners
   proposals: { id: string; name: string; size: number; branch: BranchId }[] // only for the owner and co-owners
   roomKey: string // public key the owner key must sign before the room can vouch for co-owners

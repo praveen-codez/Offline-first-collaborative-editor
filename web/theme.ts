@@ -25,6 +25,8 @@ const isDark = (theme: Theme): boolean => theme === 'dark' || (theme === 'system
 let wanted = chosenTheme()
 function apply(): void {
   document.documentElement.dataset.theme = isDark(wanted) ? 'dark' : 'light'
+  // The title bar of the installed app, and the bar of some phone browsers, continue our own bar.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bar').trim())
   for (const button of document.querySelectorAll<HTMLElement>('.theme-picker button')) button.setAttribute('aria-pressed', String(button.dataset.choice === wanted))
 }
 function follow(): void {

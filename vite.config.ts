@@ -44,7 +44,26 @@ export default defineConfig({
     // Writes dist/sw.js, which lets the page open with no internet. web/main.ts registers it.
     VitePWA({
       injectRegister: false,
-      manifest: false,
+      // Lets browsers install the site as an app. The colours are --bar and --desk of the light theme in
+      // web/styles/tokens.css, for the moment before the page is there; web/theme.ts then sets the real one.
+      manifest: {
+        id: '/',
+        name: 'Variorum',
+        short_name: 'Variorum',
+        description: 'Write together, with or without internet.',
+        lang: 'en',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        theme_color: '#3b1a45',
+        background_color: '#e6eaef',
+        categories: ['productivity'],
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }, // Android cuts it to its own shape
+        ],
+      },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2}'],
         ignoreURLParametersMatching: [/^device$/, /^sign-in$/],

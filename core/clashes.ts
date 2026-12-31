@@ -87,9 +87,13 @@ interface Piece extends Range {
 
 const WORD = /[\p{L}\p{N}\p{M}_'’]/u
 
-export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
-  const { chars, positions } = readCharacters(doc)
-  const edits = readEdits(doc, canSettle)
+/**
+ * `upTo`: look at the document as it was when only these notes existed, for replaying it. It has to hold every
+ * note that any of its notes had seen, as the first part of `notesInOrder` does.
+ */
+export function findClashes(doc: Y.Doc, canSettle: CanSettle, upTo?: Note[]): Clash[] {
+  const { chars, positions } = readCharacters(doc, upTo)
+  const edits = readEdits(upTo ?? notesInOrder(doc), canSettle)
   for (const edit of edits) {
     for (const [client, clock, length] of edit.dels) {
       for (let c = clock; c < clock + length; c++) {
@@ -434,7 +438,19 @@ export function findClashes(doc: Y.Doc, canSettle: CanSettle): Clash[] {
 }
 
 /** Every character ever typed, in document order, and where to find each one by client and clock. */
-function readCharacters(doc: Y.Doc): { chars: Char[]; positions: Map<number, number[]> } {
+function readCharacters(doc: Y.Doc, upTo?: Note[]): { chars: Char[]; positions: Map<number, number[]> } {
+  // Looked up once for every character of every frame of a replay, so the runs are spread out first.
+  const spread = (runs: DeletedRun[]) => {
+    const found = new Map<number, Set<number>>()
+    for (const [client, from, length] of runs) {
+      const clocks = found.get(client) ?? new Set<number>()
+      found.set(client, clocks)
+      for (let c = from; c < from + length; c++) clocks.add(c)
+    }
+    return found
+  }
+  const typed = spread((upTo ?? []).map(({ client, from, to }) => [client, from, to - from]))
+  const deleted = spread((upTo ?? []).flatMap(({ dels }) => dels))
   const chars: Char[] = []
   const positions = new Map<number, number[]>()
   for (let item = textOf(doc)._start; item; item = item.right) {
@@ -444,15 +460,16 @@ function readCharacters(doc: Y.Doc): { chars: Char[]; positions: Map<number, num
     const byClock = positions.get(client) ?? []
     positions.set(client, byClock)
     for (let k = 0; k < str.length; k++) {
+      if (upTo && !typed.get(client)?.has(clock + k)) continue // not typed yet at that point
       byClock[clock + k] = chars.length
-      chars.push({ ch: str[k]!, client, clock: clock + k, live: !item.deleted, deletedBy: [] })
+      chars.push({ ch: str[k]!, client, clock: clock + k, live: upTo ? !deleted.get(client)?.has(clock + k) : !item.deleted, deletedBy: [] })
     }
   }
   return { chars, positions }
 }
 
-function readEdits(doc: Y.Doc, canSettle: CanSettle): Edit[] {
-  return notesInOrder(doc).map((note) => ({ ...note, settles: canSettle(note), deleted: [] }))
+function readEdits(notes: Note[], canSettle: CanSettle): Edit[] {
+  return notes.map((note) => ({ ...note, settles: canSettle(note), deleted: [] }))
 }
 
 const hadReceived = (edit: Edit, other: Edit): boolean => (edit.seen[other.client] ?? 0) > other.n

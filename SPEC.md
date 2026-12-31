@@ -32,6 +32,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | Use existing engines, not our own | Decided | Merging and text input are solved problems |
 | Only the owner and co-owners settle a clash; majority vote may come later | Decided | The project owner's choice; automatic tie-breaking was rejected |
 | Website first | Default | The hackathon requires a public live link |
+| The website can be installed as an app | Decided | The project owner's choice on 31 December 2026. It is the same site in a window of its own, not a separate desktop app |
 | Rich text on CodeMirror 6, not a rich-text engine | Decided | The words stay ordinary characters, so clashes, locks and history keep working. The Yjs binding of a rich-text engine lost words in earlier tests |
 | Yjs 13, not 14 | Default | The CodeMirror binding and all tests use 13 |
 | Clash detection in the browser | Default | It must work offline |
@@ -56,6 +57,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | It keeps the logo under the page, the colours and the movement | Decided | The project owner's request on 30 December 2026, after a version that was too plain: the structure of a text editor, with the lively parts inside it |
 | The title is the first line of the text | Decided | A title of its own would be one more thing that can clash |
 | Recent documents are kept in the browser only | Decided | The server need not know who opened what |
+| The server lists invitations for each account | Decided | The project owner's request on 31 December 2026, for "Shared with me" and account deletion. Recent documents stay in the browser |
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
 
@@ -83,7 +85,9 @@ core/        pure logic, shared by the app, demo and tests
   proposal.ts  what someone's refused change would do
   presence.ts  where a person is and what they have typed but not sent
   format.ts    kinds of formatting, and reading them safely
-  export.ts    the document as a web page or Markdown
+  export.ts    the document as a web page, Markdown or plain text
+  markdown.ts  a Markdown file, read as HTML
+  docx.ts      the document as a Word file, written without a library
 web/
   editor.ts    CodeMirror and its parts
   rich.ts      connects the editor to the shared text, draws formatting, and the commands that change it
@@ -106,6 +110,9 @@ web/
   theme.ts     light, dark or like the device; ink.ts the brush and the eraser between them
   badge.ts     the large word "offline" in the bar
   headline.ts  the headline of the opening page, changed by three people
+  install.ts   offers to install the site as an app
+  replay.ts    plays the edits in order; who.ts "Who wrote this?"; away.ts what arrived while away; all use core/trace.ts
+  suggest.ts   a combined wording for a clash, from the browser's own model; it never picks
   travel.ts    the way from one branch to another; soak.ts what merging looks like; merge-line.ts the line of the Merge window; paper.ts pictures of pages
   overview.ts  marks beside the scrollbar
   motion.ts    movement that needs a script; the rest is in the style sheets
@@ -430,8 +437,12 @@ The clash finder only speaks up when people could not see each other's edits. A 
 ### 6.15 Accounts
 - An account signs in with Google, with a password, or with both. A guest is only a name in one browser.
 - **Passwords:** a username of 3 to 30 characters and a password of at least 12. It may not be a common one, one character repeated, or mostly the person's own name or address. Only a salted scrypt hash is stored (N=2^14, r=8, p=5), which names its own settings, so they can be raised later.
-- **Usernames** are lowercase, unique, and seen by others: owners invite people by them. Every account can choose one in the Account window, also one made with Google, which then needs no password. A new account from Google, or from "Not mine", is asked for one at once, with a suggestion made from its name, and may skip it. A username can be changed. That needs the password if the account has one, as the username then signs in. A name given up is free for others. *(added 31 December 2026)*
+- **Usernames** are lowercase, unique, and seen by others: owners invite people by them. The Account window shows the initial, name and username on top, with a button that copies the username, and has four tabs: Profile (name, username and colour, saved together), Sign-in, Devices and Shared. Every account can choose a username there, also one made with Google, which then needs no password. A new account from Google, or from "Not mine", is asked for one at once, with a suggestion made from its name, and may skip it. While one is typed, the window says whether it is free (60 questions, then a 15-minute wait). A username can be changed 3 times, then after 30 days without a change. That needs the password if the account has one, as the username then signs in. The Sign-in tab lists what would make the account harder to lose, and Devices shows when each was signed in and last used. A name given up is kept for the account that had it: nobody else can take it, or they would get the invitations still waiting under it. *(added 31 December 2026)*
 - **An email address somebody typed is not proven.** It is another way to sign in and is shown to nobody else. Invitations never match it. Only Google proves an address.
+- **Colour:** an account may choose one of the ten inks. Others see it while that person is there; otherwise the colour follows from the name. *(added 31 December 2026)*
+- **Shared with me:** rooms tell the account server who owns a document, and who has an invitation or a role the owner gave, with its title. Documents someone only opened are not recorded. An account sees what was shared with it. *(added 31 December 2026)*
+- **Looking after an account:** it keeps its last 50 security events. A page says when another device signed in since this one. Devices unused for 7, 30, 90 or 180 days (the default) are signed out, as the account chooses. *(added 31 December 2026)*
+- **Deleting an account** needs the username typed and proof. It happens after 30 days, and can be cancelled until then; other devices are signed out at once. Then the documents it owns alone are erased, for everyone; with another owner they stay. The username stays reserved. A document whose room has not been opened since 31 December 2026 is not known to the account server, so it stays. *(added 31 December 2026)*
 - **Recovery codes:** eight, shown once, each works once, stored hashed. One of them and a new password replace a forgotten password. This ends every session, and the person then signs in themselves. Nothing is emailed.
 - **The same answer** for a name that does not exist and for a wrong password, after the same work, so that nobody can find out who has an account by signing in. Making an account does tell that a username is taken.
 - **Limits:** five wrong passwords for one account from one network wait 15 minutes, fifty from everywhere, and thirty from one network for any names. One network may make 60 accounts and guests in an hour. Tries are counted before the slow check, or many at once would slip through. Of an IPv6 address the first half counts, as one home has all of the second half.

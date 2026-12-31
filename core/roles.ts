@@ -51,6 +51,7 @@ export interface User {
   guest: boolean
   username?: string // if they have a password
   was?: string // the guest they were in this browser before signing in
+  ink?: number // the colour they chose, 0 to 9. Without one, it follows from the name
 }
 /** It cannot hold an "@", so it is never taken for an email address. */
 export const USERNAME = /^[a-z0-9_.-]{3,30}$/

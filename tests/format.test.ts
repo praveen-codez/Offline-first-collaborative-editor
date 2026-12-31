@@ -2,7 +2,9 @@
 import { expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { textOf } from '../core/doc.ts'
-import { toHtml, toMarkdown, toPage } from '../core/export.ts'
+import { toDocx } from '../core/docx.ts'
+import { toHtml, toMarkdown, toPage, toPlainText } from '../core/export.ts'
+import { markdownToHtml } from '../core/markdown.ts'
 import { formatForTyping, linesOf, PICTURE, readLineFormat, readPicture, readTextFormat, runsOf, safeLink } from '../core/format.ts'
 import { historyOf } from '../core/history.ts'
 import { isTidying } from '../core/recorder.ts'
@@ -141,4 +143,27 @@ test('history names formatting, and tidying by Yjs is nobody\'s edit', () => {
     expect.arrayContaining([['Owner', false, 'five boats'], ['Owner', true, ''], ['Ravi', true, '']]),
   )
   expect(entries).toHaveLength(3)
+})
+
+test('plain text keeps the words and the marks of lists', () => {
+  const doc = new Y.Doc()
+  const t = doc.getText('t')
+  t.insert(0, 'Plan\nboats\n')
+  t.format(0, 4, { bold: true })
+  t.format(10, 1, { block: 'bullet' })
+  expect(toPlainText(runsOf(t))).toBe('Plan\n- boats\n')
+})
+
+test('a Markdown file keeps its marks, and its HTML stays words', () => {
+  expect(markdownToHtml('# Plan\n\n**red** <script>')).toBe('<h1>Plan</h1><p><strong>red</strong> &lt;script&gt;</p>')
+  expect(markdownToHtml('- a\n   - [x] b')).toBe('<ul><li>a<ul><li><input type="checkbox" checked>b</li></ul></li></ul>')
+})
+
+test('a Word file is a zip that holds the words, escaped', () => {
+  const doc = new Y.Doc()
+  const t = doc.getText('t')
+  t.insert(0, 'a <b> & c\n')
+  const file = new TextDecoder().decode(toDocx(runsOf(t)))
+  expect(file.startsWith('PK')).toBe(true)
+  expect(file).toContain('a &lt;b&gt; &amp; c')
 })

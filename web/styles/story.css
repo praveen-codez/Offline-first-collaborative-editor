@@ -1,0 +1,17 @@
+/* Replay and "Who wrote this?". */
+.replay-controls { display: flex; align-items: center; gap: 0.75rem; }
+#replay-slider { flex: 1; min-width: 0; }
+#replay-text { max-height: 50vh; overflow: auto; padding: 0.75rem 1rem; border: 1px solid var(--line); background: var(--sheet); white-space: pre-wrap; overflow-wrap: anywhere; }
+#replay-text img { max-width: 100%; }
+.replay-line.r-h1 { font-size: 1.9em; font-weight: 700; }
+.replay-line.r-h2 { font-size: 1.45em; font-weight: 700; }
+.replay-line.r-h3 { font-size: 1.18em; font-weight: 700; }
+.replay-line.r-quote { padding-left: 1em; border-left: 3px solid var(--control); }
+.replay-line.r-code { font-family: Consolas, 'Courier New', monospace; background: var(--tint); }
+.replay-line.r-divider { border-top: 2px solid var(--line); }
+#replay-clashes, #who-list { list-style: none; padding: 0; overflow-wrap: anywhere; }
+#replay-clashes li { padding: 0.25rem 0.5rem; border: 1px dashed var(--control); margin-bottom: 0.3rem; }
+#who-list li { margin-bottom: 0.4rem; }
+:is(#replay-who, #replay-clashes span, #replay-text span, #who-list strong)[class*='ink-'] { color: var(--ink); }
+#replay-open { margin-bottom: 0.5rem; }
+#who-open { min-height: 1.6rem; padding: 0 0.5rem; }

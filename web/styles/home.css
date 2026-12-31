@@ -3,6 +3,8 @@
 #welcome .foot { position: sticky; bottom: 0; z-index: 2; }
 #welcome .foot { flex-wrap: nowrap; }
 #welcome .foot a { margin-left: auto; }
+#install { flex: none; margin-left: auto; }
+#install:not([hidden]) + a { margin-left: 0; }
 .page-top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.45rem 1rem; background: var(--bar); color: var(--on-bar); }
 .page-top .logo { font-size: 1.3rem; }
 .page-top svg { padding: 0.2rem; border-radius: var(--round); background: color-mix(in srgb, var(--on-bar) 92%, transparent); }

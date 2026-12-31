@@ -19,7 +19,7 @@ export async function addPicture(view: EditorView, file: Blob, doc: Y.Doc, alt =
   return null
 }
 
-async function shrink(file: Blob): Promise<string | null> {
+export async function shrink(file: Blob): Promise<string | null> {
   const picture = await createImageBitmap(file)
   let smallest: string | null = null
   for (const width of WIDTHS) {

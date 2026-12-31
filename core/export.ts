@@ -1,4 +1,4 @@
-// The document as a web page or as Markdown. Words and names come from other people, so all of it is escaped.
+// The document as a web page, as Markdown or as plain text. Words and names come from other people, so all of it is escaped.
 import { FONTS, linesOf, PICTURE, readPicture, readTextFormat, type Line, type LineFormat, type Run, type TextFormat } from './format.ts'
 
 const escape = (text: string): string =>
@@ -122,4 +122,20 @@ export function toMarkdown(runs: Run[]): string {
     else if (inside) md += `${MARKS[block ?? ''] ?? ''}${inside}\n\n`
   })
   return `${md.trimEnd()}\n`
+}
+
+/** The words alone. Lists keep their marks, or their items would run into the text around them. */
+export function toPlainText(runs: Run[]): string {
+  const text = linesOf(runs).map((line) => {
+    const { block, indent = 0, done } = line.format
+    if (block === 'divider') return '---'
+    const words = line.runs.map(({ text: run, attributes }) => {
+      if (!run.includes(PICTURE)) return run
+      const picture = readPicture(attributes)
+      return run.replaceAll(PICTURE, picture ? `[Picture${picture.alt ? `: ${picture.alt}` : ''}]` : '')
+    }).join('')
+    const mark = block === 'bullet' ? '- ' : block === 'number' ? `${line.number}. ` : block === 'check' ? `[${done ? 'x' : ' '}] ` : ''
+    return `${'   '.repeat(indent)}${mark}${words}`
+  })
+  return `${text.join('\n').trimEnd()}\n`
 }

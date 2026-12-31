@@ -4,17 +4,19 @@ import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 import { MAIN, MAIN_NAME, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
-import { isTitleOf } from '../core/title.ts'
+import { isTitleOf, titleOf } from '../core/title.ts'
 import { addsAnything, holdsPick } from '../core/changes.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
 import { packJson, readAsk, type Ask, type Deed, type FromServer, type RoomState } from '../core/room-messages.ts'
 import { may, type User } from '../core/roles.ts'
 import { DocumentAccess } from './access/access.ts'
+import type { IndexEntry } from './auth/accounts.ts'
 import { identity } from './auth/identity.ts'
 import { BranchList, type Branch } from './branches.ts'
 import { RequestList } from './requests.ts'
 import { KEEP } from './access/lifetime.ts'
+import { KeyValues } from './sql.ts'
 import { createTextTables, StoredText } from './text.ts'
 import type { Env } from './worker.ts'
 
@@ -85,6 +87,7 @@ export class Room extends DurableObject<Env> {
       if (was) for (const list of [this.branches, this.requests]) list.changeMaker(was, id)
     }
     this.tellOthers(server)
+    this.report(visitor.docId)
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -114,7 +117,10 @@ export class Room extends DurableObject<Env> {
     else if (type === MessageType.presence && data.length && data.length <= MAX_PRESENCE) this.showPresence(socket, data)
     else if (type === MessageType.control) {
       const ask = readAsk(data)
-      if (ask) await this.answer(socket, ask)
+      if (ask) {
+        await this.answer(socket, ask)
+        this.report(connectionOf(socket).docId)
+      }
     }
   }
 
@@ -124,7 +130,8 @@ export class Room extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    const { branch, id } = connectionOf(socket)
+    const { branch, id, docId } = connectionOf(socket)
+    this.report(docId) // the title may have changed
     this.sendToReaders(branch, socket, pack(MessageType.presence, id)) // no data: they have gone
     this.tellOthers(socket, socket)
     this.forgetUnused(socket)
@@ -145,6 +152,10 @@ export class Room extends DurableObject<Env> {
     const others = may(role, 'read') ? this.sockets.filter((other) => other !== leaving) : []
     const here = others.filter((other) => connectionOf(other).branch === branch)
     return {
+      inks: Object.fromEntries(others.flatMap((other) => {
+        const ink = connectionOf(other).user?.ink
+        return ink === undefined ? [] : [[this.nameOf(other), ink]]
+      })),
       you: { id: user?.id ?? null, role, review: user ? this.access.refused.reviewOf(user.id, branch) : null },
       // Guests learn the owner's name only.
       owner: boss ? { name: boss.name, ...(user && !user.guest ? { email: boss.email, username: boss.username } : { email: null, username: null }) } : null,
@@ -389,10 +400,52 @@ export class Room extends DurableObject<Env> {
     if (lifetime.deleted === null || lifetime.erased) return
     const due = lifetime.deleted + this.waitBeforeErasing
     if (Date.now() < due) return this.ctx.storage.setAlarm(due)
+    await this.erase()
+  }
+  private async erase(): Promise<void> {
+    const { lifetime } = this.access
     await this.ctx.storage.deleteAll()
     lifetime.markErased()
     this.load() // what is in memory still points at the old tables. Now it finds only the mark
     this.tellEveryone()
+  }
+
+  /** An owner deleted their account. With another owner left, the document stays theirs. */
+  async eraseFor(person: string): Promise<void> {
+    const { rules, lifetime } = this.access
+    const { owners } = rules.settings
+    if (lifetime.erased || !owners.includes(person)) return
+    if (owners.length === 1) return this.erase()
+    rules.change({ owners: owners.filter((owner) => owner !== person) })
+    this.tellEveryone()
+  }
+
+  /** Tells the accounts who owns this document and who was invited, when that or its title changed. */
+  private report(docId: string): void {
+    const { lifetime, rules, members } = this.access
+    if (lifetime.erased) return
+    const owners = rules.settings.owned ? rules.settings.owners : []
+    const people: IndexEntry[] = owners.map((who) => ({ who, owns: true, role: null }))
+    // A deleted document is nobody's to open, but still its owner's.
+    for (const member of lifetime.deleted === null ? members.list() : []) {
+      const { id, role, guest, email } = member
+      if (!role || role === 'blocked' || guest || owners.includes(id)) continue
+      // An invitation is for an account, or for an address that has none yet.
+      const who = !members.isInvitation(member) ? id : id.startsWith('invite:id:') ? id.slice('invite:id:'.length) : email
+      if (who) people.push({ who, owns: false, role })
+    }
+    if (!people.length && !this.indexed.read('sent')) return // nothing to say, and nothing said before
+    const sent = [titleOf(textOf(this.textOf(MAIN).doc).toString()), this.access.owner()?.name ?? '', people] as const
+    if (JSON.stringify(sent) === JSON.stringify(this.indexed.read('sent'))) return
+    this.ctx.waitUntil(
+      identity(this.env)
+        .indexDocument(docId, ...sent)
+        .then(() => void this.indexed.write('sent', sent))
+        .catch((error: unknown) => console.error('The list of documents could not be updated', error)),
+    )
+  }
+  private get indexed(): KeyValues {
+    return new KeyValues(this.ctx.storage.sql, 'indexed')
   }
 
   /** Where someone is and what they are typing. Never stored. */

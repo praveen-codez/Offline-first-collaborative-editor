@@ -1,9 +1,10 @@
 // Who everyone is: accounts, guests, and the sessions that prove it. Every rule about them is here, away from
 // Cloudflare and from HTTP, so that it can be tested alone. `identity.ts` runs it, `routes.ts` puts it on the web.
 import { createHash, randomBytes } from 'node:crypto'
-import type { AccountInfo, JoinInfo, Problem, SessionInfo } from '../../core/account-messages.ts'
-import { USERNAME, type User } from '../../core/roles.ts'
+import { IDLE_DAYS, type AccountInfo, type Alerts, type EventInfo, type JoinInfo, type OwnDocument, type Problem, type SecurityEvent, type SessionInfo, type SharedDocument } from '../../core/account-messages.ts'
+import { USERNAME, type User, type GivenRole } from '../../core/roles.ts'
 import { hashCode, newCodes, readCode } from './codes.ts'
+import { KEEP } from '../access/lifetime.ts'
 import type { Sql } from '../sql.ts'
 import { LIMITS, Limits, type Limit } from './limits.ts'
 import { checkPassword, COST, hashPassword, whyNot, type Cost } from './passwords.ts'
@@ -14,9 +15,18 @@ export const SESSION_DAYS = 180
 /** How long a visit to Google counts as proof, and how long someone may think about joining two accounts. */
 const PROOF = 10 * MINUTE
 const MOST_VISITS = 200 // documents remembered for one session
+const MOST_EVENTS = 50 // lines of one account's activity
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Where a request comes from. */
+/** A session lasts until it was not used for as long as its account chose. Takes the time now, then a day. */
+const ALIVE = `used > ? - ? * COALESCE((SELECT days FROM idle WHERE idle.person = sessions.person), ${SESSION_DAYS})`
+
+export interface IndexEntry {
+  who: string // an account, or an address invited before it had one
+  owns: boolean
+  role: GivenRole | null
+}
 export interface Browser {
   network: string // see networkOf
   device: string // to show in the list of devices
@@ -58,6 +68,15 @@ export class AccountStore {
     sql.exec(`CREATE TABLE IF NOT EXISTS people(
       id TEXT PRIMARY KEY, name TEXT NOT NULL, guest INTEGER NOT NULL, username TEXT UNIQUE, password TEXT,
       email TEXT UNIQUE, google_sub TEXT UNIQUE, google_email TEXT UNIQUE)`)
+    sql.exec('CREATE TABLE IF NOT EXISTS inks(person TEXT PRIMARY KEY, ink INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS events(person TEXT NOT NULL, at INTEGER NOT NULL, what TEXT NOT NULL, device TEXT NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS idle(person TEXT PRIMARY KEY, days INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS leaving(person TEXT PRIMARY KEY, at INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS seen(session TEXT PRIMARY KEY, at INTEGER NOT NULL)')
+    // What each document's room last said about who owns it and who was invited. `who` is an account, or an invited address.
+    sql.exec('CREATE TABLE IF NOT EXISTS documents(document TEXT NOT NULL, who TEXT NOT NULL, owns INTEGER NOT NULL, role TEXT, title TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(document, who))')
+    // Usernames given up. Nobody else may take one, or they would get the invitations still waiting under it.
+    sql.exec('CREATE TABLE IF NOT EXISTS old_names(username TEXT PRIMARY KEY, person TEXT NOT NULL)')
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions(
       hash TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, person TEXT NOT NULL, was TEXT, device TEXT NOT NULL,
       made INTEGER NOT NULL, used INTEGER NOT NULL, google_at INTEGER)`)
@@ -76,7 +95,8 @@ export class AccountStore {
     const person = session && this.person(session.person)
     if (!person) return null
     if (session.used < this.now() - DAY) this.sql.exec('UPDATE sessions SET used = ? WHERE hash = ?', this.now(), session.hash)
-    return { user: userOf(person, session.was), session: session.id }
+    const ink = this.inkOf(person.id)
+    return { user: { ...userOf(person, session.was), ...(ink !== null && { ink }) }, session: session.id }
   }
 
   /** Remembers that a session opened a document, so that it can be closed when the session ends. */
@@ -111,6 +131,7 @@ export class AccountStore {
       'INSERT INTO sessions(hash, id, person, was, device, made, used, google_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)',
       hashOf(token), randomToken(), person, before?.user.guest ? before.user.id : null, device, this.now(), this.now(), byGoogle ? this.now() : null,
     )
+    if (!this.person(person)?.guest) this.log(person, 'signed-in', device)
     return { token }
   }
 
@@ -119,12 +140,13 @@ export class AccountStore {
       const documents = this.sql.exec('SELECT document FROM visits WHERE session = ? ORDER BY document', id).toArray().map((row) => row.document as string)
       this.sql.exec('DELETE FROM sessions WHERE hash = ?', hash)
       this.sql.exec('DELETE FROM visits WHERE session = ?', id)
+      this.sql.exec('DELETE FROM seen WHERE session = ?', id)
       this.onEnd(id, documents)
     }
   }
 
   private sessionOf(token: string): SessionRow | null {
-    return (this.sql.exec('SELECT * FROM sessions WHERE hash = ? AND used > ?', hashOf(token), this.now() - SESSION_DAYS * DAY).toArray()[0] as SessionRow | undefined) ?? null
+    return (this.sql.exec(`SELECT * FROM sessions WHERE hash = ? AND ${ALIVE}`, hashOf(token), this.now(), DAY).toArray()[0] as SessionRow | undefined) ?? null
   }
   private sessionsOf(person: string): SessionRow[] {
     return this.sql.exec('SELECT * FROM sessions WHERE person = ? ORDER BY made DESC, rowid DESC', person).toArray() as SessionRow[]
@@ -142,7 +164,7 @@ export class AccountStore {
     const name = fields.username.trim()
     const username = name.toLowerCase()
     const email = fields.email?.trim().toLowerCase() || null
-    const problem = () => (!USERNAME.test(username) ? 'username' : this.byUsername(username) ? 'taken' : this.emailProblem(email, null)) ?? whyNot(fields.password, [username, email ?? ''])
+    const problem = () => (!USERNAME.test(username) ? 'username' : this.nameTaken(username) ? 'taken' : this.emailProblem(email, null)) ?? whyNot(fields.password, [username, email ?? ''])
     const before = problem()
     if (before) return before
     if (!this.mayMake(browser)) return 'many'
@@ -215,18 +237,25 @@ export class AccountStore {
     const typed = readCode(code)
     const hash = person && typed ? hashCode(person.id, typed) : null
     if (!hash || !this.sql.exec('SELECT 1 FROM codes WHERE person = ? AND hash = ?', person!.id, hash).toArray().length) return 'wrong'
+    // The account's own details only now: before the code, the answer would tell a stranger something about them.
+    const personal = whyNot(password, [person!.username ?? '', person!.email ?? '', person!.google_email ?? ''])
+    if (personal) {
+      this.allowAgain(keys) // the code was right
+      return personal
+    }
     const stored = await hashPassword(password, this.cost)
     // Deleting is the check that counts: two requests at once cannot both delete it.
     if (!this.sql.exec('DELETE FROM codes WHERE person = ? AND hash = ? RETURNING hash', person!.id, hash).toArray().length) return 'wrong'
     this.sql.exec('UPDATE people SET password = ? WHERE id = ?', stored, person!.id)
     this.end(this.sessionsOf(person!.id))
+    this.log(person!.id, 'recovered', browser.device)
     this.allowAgain(keys)
     return 'done'
   }
 
   /**
    * The account an owner means by a username, or by an address that Google proved. An invitation is tied to it from
-   * then on: a username can change hands, and it must not take the invitation along.
+   * then on, so that a username changed later does not leave the invitation behind.
    */
   accountFor(handle: string): string | null {
     const typed = handle.trim().toLowerCase()
@@ -242,7 +271,104 @@ export class AccountStore {
     const { person, session } = own
     const [{ n }] = this.sql.exec('SELECT COUNT(*) AS n FROM codes WHERE person = ?', person.id).toArray() as [{ n: number }]
     const sessions = this.sessionsOf(person.id).map(({ id, device, made, used }): SessionInfo => ({ id, device, made, used, current: id === session.id }))
-    return { name: person.name, username: person.username, password: !!person.password, email: person.email, google: person.google_email, codes: n, sessions }
+    return { name: person.name, username: person.username, password: !!person.password, email: person.email, google: person.google_email, codes: n, sessions, ink: this.inkOf(person.id), owned: this.ownedBy(person.id), shared: this.sharedWith(person), idleDays: this.idleOf(person.id), leaving: this.leavingAt(person.id), events: this.eventsOf(person.id) }
+  }
+
+  /** Null: back to the colour that follows from the name. */
+  setInk(token: string, ink: number | null): 'done' | Problem {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    if (ink === null) this.sql.exec('DELETE FROM inks WHERE person = ?', own.person.id)
+    else if (Number.isInteger(ink) && ink >= 0 && ink <= 9) this.sql.exec('INSERT OR REPLACE INTO inks(person, ink) VALUES(?, ?)', own.person.id, ink)
+    else return 'bad'
+    return 'done'
+  }
+
+  /* What the rooms say about documents */
+
+  indexDocument(document: string, title: string, owner: string, people: readonly IndexEntry[]): void {
+    this.sql.exec('DELETE FROM documents WHERE document = ?', document)
+    for (const { who, owns, role } of people) {
+      this.sql.exec('INSERT OR REPLACE INTO documents(document, who, owns, role, title, owner) VALUES(?, ?, ?, ?, ?, ?)', document, who, Number(owns), role, title, owner)
+    }
+  }
+
+  ownedBy(person: string): OwnDocument[] {
+    return this.sql.exec('SELECT document, title FROM documents WHERE who = ? AND owns = 1 ORDER BY title, document', person).toArray() as unknown as OwnDocument[]
+  }
+
+  private sharedWith({ id, google_email }: PersonRow): SharedDocument[] {
+    const rows = this.sql.exec('SELECT document, title, role, owner FROM documents WHERE owns = 0 AND (who = ? OR who = ?) ORDER BY title, document', id, google_email ?? '').toArray() as unknown as SharedDocument[]
+    return [...new Map(rows.map((row) => [row.document, row])).values()] // an account and its address can both be listed
+  }
+
+  /* Deleting an account */
+
+  /** Who may delete their account now: they typed their username, or name, and showed that it is really them. */
+  async mayDelete(token: string, confirm: string, current: string | null, browser: Browser): Promise<{ person: string } | Problem> {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    if (confirm.trim().toLowerCase() !== (own.person.username ?? own.person.name).toLowerCase()) return 'bad'
+    const proof = await this.proves(token, current, browser)
+    return proof === 'done' ? { person: own.person.id } : proof
+  }
+
+  /** The account goes in 30 days, unless they change their mind. Their other devices are signed out now. */
+  scheduleDeletion(token: string): void {
+    const own = this.memberOf(token)
+    if (!own) return
+    this.sql.exec('INSERT OR IGNORE INTO leaving(person, at) VALUES(?, ?)', own.person.id, this.now() + KEEP)
+    this.log(own.person.id, 'leaving', own.session.device)
+    this.endOthers(token)
+  }
+
+  keepAccount(token: string): 'done' | Problem {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    if (this.sql.exec('DELETE FROM leaving WHERE person = ? RETURNING person', own.person.id).toArray().length) this.log(own.person.id, 'kept', own.session.device)
+    return 'done'
+  }
+
+  /** Accounts whose time is up. */
+  dueDeletions(): string[] {
+    return this.sql.exec('SELECT person FROM leaving WHERE at <= ?', this.now()).toArray().map((row) => row.person as string)
+  }
+
+  /* Looking after an account */
+
+  alertsFor(token: string): Alerts {
+    const own = this.memberOf(token)
+    if (!own) return { signIn: null, leaving: null }
+    const { person, session } = own
+    const seen = (this.sql.exec('SELECT at FROM seen WHERE session = ?', session.id).toArray()[0]?.at as number | undefined) ?? 0
+    const other = this.sessionsOf(person.id).find(({ id, made }) => id !== session.id && made > Math.max(session.made, seen))
+    return { signIn: other ? { id: other.id, device: other.device, at: other.made } : null, leaving: this.leavingAt(person.id) }
+  }
+
+  /** "That was me." */
+  sawSignIns(token: string): void {
+    const own = this.memberOf(token)
+    if (own) this.sql.exec('INSERT OR REPLACE INTO seen(session, at) VALUES(?, ?)', own.session.id, this.now())
+  }
+
+  setIdle(token: string, days: number): 'done' | Problem {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    if (!(IDLE_DAYS as readonly number[]).includes(days)) return 'bad'
+    this.sql.exec('INSERT OR REPLACE INTO idle(person, days) VALUES(?, ?)', own.person.id, days)
+    this.end(this.sql.exec(`SELECT * FROM sessions WHERE person = ? AND NOT (${ALIVE})`, own.person.id, this.now(), DAY).toArray() as SessionRow[])
+    return 'done'
+  }
+
+  /** Removes the account and signs it out everywhere. Its usernames stay reserved. */
+  remove(id: string): void {
+    const person = this.person(id)
+    if (!person) return
+    if (person.username) this.sql.exec('INSERT OR IGNORE INTO old_names(username, person) VALUES(?, ?)', person.username, id)
+    this.end(this.sessionsOf(id))
+    for (const table of ['codes', 'joins', 'tickets', 'inks', 'events', 'idle', 'leaving']) this.sql.exec(`DELETE FROM ${table} WHERE person = ?`, id)
+    this.sql.exec('DELETE FROM documents WHERE who = ?', id)
+    this.sql.exec('DELETE FROM people WHERE id = ?', id)
   }
 
   rename(token: string, name: string): User | null {
@@ -267,15 +393,29 @@ export class AccountStore {
     const username = typed.trim().toLowerCase()
     if (!USERNAME.test(username)) return 'username'
     if (username === own.person.username) return 'done'
-    if (this.byUsername(username)) return 'taken'
+    if (this.nameTaken(username, own.person.id)) return 'taken'
     if (own.person.password) {
       const proof = await this.proves(token, current, browser)
       if (proof !== 'done') return proof
     }
     // Checked again after the password, which takes a while. The column is UNIQUE as well.
-    if (this.byUsername(username)) return 'taken'
+    if (this.nameTaken(username, own.person.id)) return 'taken'
+    // Choosing the first one is not a change.
+    if (own.person.username && !this.limits.take([[`rename by ${own.person.id}`, LIMITS.rename]])) return 'renamed'
+    if (own.person.username) this.sql.exec('INSERT OR IGNORE INTO old_names(username, person) VALUES(?, ?)', own.person.username, own.person.id)
     this.sql.exec('UPDATE people SET username = ? WHERE id = ?', username, own.person.id)
+    this.log(own.person.id, 'username', own.session.device)
     return 'done'
+  }
+
+  /** Whether the person who asks could take this username. */
+  checkUsername(token: string, typed: string): { free: boolean } | Problem {
+    const own = this.memberOf(token)
+    if (!own) return 'signed-out'
+    const username = typed.trim().toLowerCase()
+    if (!USERNAME.test(username)) return 'username'
+    if (!this.limits.take([[`check by ${own.person.id}`, LIMITS.nameCheck]])) return 'locked'
+    return { free: !this.nameTaken(username, own.person.id) }
   }
 
   /** The first password also needs a username, and comes with recovery codes. */
@@ -285,13 +425,14 @@ export class AccountStore {
     const { person } = this.memberOf(token) ?? {}
     if (!person) return 'signed-out'
     const username = person.username ?? fields.username?.trim().toLowerCase() ?? ''
-    const problem = () => (person.username ? null : !USERNAME.test(username) ? 'username' : this.byUsername(username) ? 'taken' : null) ?? whyNot(fields.password, [username, person.email ?? '', person.google_email ?? ''])
+    const problem = () => (person.username ? null : !USERNAME.test(username) ? 'username' : this.nameTaken(username) ? 'taken' : null) ?? whyNot(fields.password, [username, person.email ?? '', person.google_email ?? ''])
     const before = problem()
     if (before) return before
     const password = await hashPassword(fields.password, this.cost)
     const after = problem()
     if (after) return after
     this.sql.exec('UPDATE people SET username = ?, password = ? WHERE id = ?', username, password, person.id)
+    this.log(person.id, 'password', browser.device)
     this.endOthers(token)
     return person.password ? 'done' : { codes: this.makeCodes(person.id) }
   }
@@ -305,6 +446,7 @@ export class AccountStore {
     const problem = this.emailProblem(email, own.person.id)
     if (problem) return problem
     this.sql.exec('UPDATE people SET email = ? WHERE id = ?', email, own.person.id)
+    this.log(own.person.id, 'email', own.session.device)
     return 'done'
   }
 
@@ -313,7 +455,9 @@ export class AccountStore {
     if (proof !== 'done') return proof
     const own = this.memberOf(token)
     if (!own) return 'signed-out'
-    return own.person.password ? { codes: this.makeCodes(own.person.id) } : 'bad'
+    if (!own.person.password) return 'bad'
+    this.log(own.person.id, 'codes', own.session.device)
+    return { codes: this.makeCodes(own.person.id) }
   }
 
   /** The first half of adding Google. The ticket is kept here, as a browser could make up that it had proven anything. */
@@ -335,6 +479,7 @@ export class AccountStore {
     const other = this.find('google_sub = ?', google.sub)
     if ((other && other.id !== own.person.id) || (own.person.google_sub && own.person.google_sub !== google.sub)) return 'google-taken'
     this.proveEmail(own.person.id, google)
+    this.log(own.person.id, 'google-added', own.session.device)
     return 'done'
   }
 
@@ -345,12 +490,13 @@ export class AccountStore {
     const own = this.memberOf(token)
     if (!own) return 'signed-out'
     this.sql.exec('UPDATE people SET google_sub = NULL, google_email = NULL WHERE id = ?', own.person.id)
+    this.log(own.person.id, 'google-removed', own.session.device)
     return 'done'
   }
 
   /** Forgets what is over: sessions, counts, unanswered questions, and guests that nobody can be again. */
   clean(): void {
-    this.end(this.sql.exec('SELECT * FROM sessions WHERE used <= ?', this.now() - SESSION_DAYS * DAY).toArray() as SessionRow[])
+    this.end(this.sql.exec(`SELECT * FROM sessions WHERE NOT (${ALIVE})`, this.now(), DAY).toArray() as SessionRow[])
     this.sql.exec('DELETE FROM people WHERE guest = 1 AND id NOT IN (SELECT person FROM sessions)')
     for (const table of ['joins', 'tickets']) this.sql.exec(`DELETE FROM ${table} WHERE until <= ?`, this.now())
     this.limits.clean()
@@ -409,8 +555,28 @@ export class AccountStore {
     return other && other.id !== own ? 'email-taken' : null
   }
 
+  private idleOf(person: string): number {
+    return (this.sql.exec('SELECT days FROM idle WHERE person = ?', person).toArray()[0]?.days as number | undefined) ?? SESSION_DAYS
+  }
+  private leavingAt(person: string): number | null {
+    return (this.sql.exec('SELECT at FROM leaving WHERE person = ?', person).toArray()[0]?.at as number | undefined) ?? null
+  }
+  private log(person: string, what: SecurityEvent, device: string): void {
+    this.sql.exec('INSERT INTO events(person, at, what, device) VALUES(?, ?, ?, ?)', person, this.now(), what, device)
+    this.sql.exec('DELETE FROM events WHERE person = ? AND rowid NOT IN (SELECT rowid FROM events WHERE person = ? ORDER BY rowid DESC LIMIT ?)', person, person, MOST_EVENTS)
+  }
+  private eventsOf(person: string): EventInfo[] {
+    return this.sql.exec('SELECT what, device, at FROM events WHERE person = ? ORDER BY rowid DESC', person).toArray() as unknown as EventInfo[]
+  }
+  private inkOf(person: string): number | null {
+    return (this.sql.exec('SELECT ink FROM inks WHERE person = ?', person).toArray()[0]?.ink as number | undefined) ?? null
+  }
   private person = (id: string) => this.find('id = ?', id)
   private byUsername = (username: string) => this.find('username = ?', username)
+  /** In use, or given up by somebody other than `person`. */
+  private nameTaken(username: string, person = ''): boolean {
+    return !!this.byUsername(username) || this.sql.exec('SELECT 1 FROM old_names WHERE username = ? AND person <> ?', username, person).toArray().length > 0
+  }
   private byLogin(login: string): PersonRow | null {
     const typed = login.trim().toLowerCase()
     return typed.includes('@') ? (this.find('google_email = ?', typed) ?? this.find('email = ?', typed)) : this.byUsername(typed)

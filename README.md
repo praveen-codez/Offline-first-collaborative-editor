@@ -15,11 +15,17 @@ A variorum is an edition that prints every version of a text beside the name of 
 - See who is here, their cursors, and their words as they type them.
 - Headings, fonts, sizes, colours, highlighting, lists, checklists, quotes, code, links, pictures, alignment, find and replace, and saving as a web page, Markdown or PDF.
 - Everything works offline, including closing the page and opening it again.
+- It can be installed as an app, with its own icon and window: **Install app** on the opening page in Chrome and Edge, or **Add to Home Screen** in the Share menu on an iPhone.
 - After reconnecting, edits that fit together merge by themselves.
 - If people changed the same words without seeing each other's change, and at least one of them was offline, everyone sees each version on a card in its author's colour, with the name. Nobody's version is silently dropped.
 - Only the document's owner and co-owners can choose a version, or type a new one.
 - **Review**, for the owner and co-owners: what everyone added (green) and removed (red) since they last looked, to keep or to undo. People are told when a change of theirs is undone.
 - The history lists every edit, including deleted text and versions that were not chosen.
+- **Replay** plays the document being written, edit by edit, in each author's colour, with clashes appearing and being settled.
+- **Who wrote this?** shows the authors of the selected words, what stood there before, and who settled it.
+- **While you were away:** after reconnecting, a short note says who changed how many places and how many clashes are open.
+- **Keep both**, in a clash, puts every version one after the other in the box, to tidy and use.
+- **Suggest**, in a clash, combines the versions with the language model built into the browser, where there is one (Chrome on capable computers). The text stays on the device, and the owner still decides.
 - It looks and works like the text editors people know: menus, tools, a page like paper, line numbers if you want them, and keyboard shortcuts.
 - A bar at the bottom always says whether your text is on this device and whether it is on the server.
 - The opening page shows the documents you opened last, each as a small page with its first words. Only your browser keeps that list, and signing out clears it.
@@ -132,7 +138,7 @@ To try it on your own computer, add `http://localhost:8787/auth/callback` to the
 | [playwright-core](https://www.npmjs.com/package/playwright-core) 1.66.1 | Browser tests | Apache-2.0 |
 | [typescript](https://www.npmjs.com/package/typescript) 7.1.2 | Type checking | Apache-2.0 |
 | [vite](https://www.npmjs.com/package/vite) 8.4.6 | Building the site | MIT |
-| [vite-plugin-pwa](https://www.npmjs.com/package/vite-plugin-pwa) 2.0.0 | Opening the site offline (uses Workbox) | MIT |
+| [vite-plugin-pwa](https://www.npmjs.com/package/vite-plugin-pwa) 2.0.0 | Opening the site offline (uses Workbox), and installing it as an app | MIT |
 | [vitest](https://www.npmjs.com/package/vitest) 5.1.2 | Unit tests | MIT |
 | [wrangler](https://www.npmjs.com/package/wrangler) 4.177.0 | Running and deploying the server on Cloudflare | MIT OR Apache-2.0 |
 

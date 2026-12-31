@@ -1,6 +1,6 @@
 // Who this browser is to the server, and everything the page can ask about accounts. The proof itself is a cookie
 // that pages cannot read. What is kept here only lets the page open offline.
-import type { AccountInfo, JoinInfo, Me, Problem } from '../../core/account-messages.ts'
+import type { Alerts, AccountInfo, JoinInfo, Me, Problem } from '../../core/account-messages.ts'
 import { deviceName, localStore } from '../store.ts'
 
 const ACCOUNT = 'account'
@@ -89,6 +89,16 @@ export class Session {
     await call('username', { username, current })
     await this.refresh()
   }
+  checkUsername = (username: string): Promise<{ free: boolean }> => call('check-username', { username })
+  async setInk(ink: number | null): Promise<void> {
+    await call('ink', { ink })
+    await this.refresh()
+  }
+  deleteAccount = (confirm: string, current: string | null): Promise<unknown> => call('delete-account', { confirm, current })
+  keepAccount = (): Promise<unknown> => call('keep-account', {})
+  alerts = (): Promise<Alerts> => call('alerts')
+  sawSignIns = (): Promise<unknown> => call('saw-sign-ins', {})
+  setIdle = (days: number): Promise<unknown> => call('idle', { days })
   setEmail = (email: string, current: string | null): Promise<unknown> => call('email', { email, current })
   renewCodes = async (current: string | null): Promise<string[]> => (await call<{ codes: string[] }>('codes', { current })).codes
   addGoogle = async (current: string | null, place: string | null): Promise<string> => (await call<{ url: string }>('google-link', { current, to: place })).url
@@ -132,6 +142,7 @@ const EXPLANATIONS: Record<Trouble, string> = {
   username: 'Use 3 to 30 letters without accents, numbers, dots, dashes or underscores for the username.',
   email: 'That does not look like an email address.',
   taken: 'That username is taken. Choose another.',
+  renamed: 'You have changed your username 3 times. Wait 30 days to change it again.',
   'email-taken': 'Another account uses that email address. Sign in to it, or leave the address out.',
   'google-taken': 'That Google account already signs in to another account here.',
   proof: 'Type your current password. If you have none, sign in with Google again and do this within 10 minutes.',

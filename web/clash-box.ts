@@ -5,6 +5,7 @@ import { ySyncAnnotation } from 'y-codemirror.next'
 import { choices, type Clash } from '../core/clashes.ts'
 import { inkOf, make } from './dom.ts'
 import { dropCards } from './motion.ts'
+import { canSuggest, suggest } from './suggest.ts'
 
 export type OnPick = (clash: Clash, text: string) => void
 
@@ -241,6 +242,37 @@ class ClashBox extends WidgetType {
       if (event.key === 'Enter' && !event.isComposing) submit()
     })
     form.append(input, use)
+    // Every version one after the other, in any browser. It is only put in the box, to be tidied and then used.
+    const both = make('button', 'both', 'Keep both')
+    both.setAttribute('type', 'button')
+    both.addEventListener('click', () => {
+      input.value = choices(showing.get(box)!).map(({ text }) => text.trim()).filter(Boolean).join(' ').replaceAll('\n', ' ')
+      input.focus()
+    })
+    form.append(both)
+    if (canSuggest()) {
+      const ask = make('button', 'suggest', 'Suggest') as HTMLButtonElement
+      ask.type = 'button'
+      ask.title = 'Combine the versions, using the model on this device'
+      ask.addEventListener('click', () => {
+        ask.disabled = true
+        ask.textContent = 'Thinking...'
+        suggest(showing.get(box)!).then(
+          (text) => {
+            // It is only put in the box. "Use" is still the choice.
+            input.value = text.replaceAll('\n', ' ')
+            input.focus()
+            ask.textContent = 'Suggest'
+            ask.disabled = false
+          },
+          (error: unknown) => {
+            console.error(error)
+            ask.textContent = 'No suggestion'
+          },
+        )
+      })
+      form.append(ask)
+    }
     return form
   }
 }

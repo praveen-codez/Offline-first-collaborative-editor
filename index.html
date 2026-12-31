@@ -21,7 +21,9 @@
         setTimeout(() => location.reload(), 2000)
       }, true)
     </script>
+    <meta name="theme-color" />
     <link rel="icon" type="image/svg+xml" href="/web/logo.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/web/style.css" />
     <script type="module" src="/web/main.ts"></script>
   </head>
@@ -90,7 +92,7 @@
           <p class="hint">Only this browser keeps this list. Removing a document from it does not delete the document.</p>
         </section>
       </div>
-      <footer class="foot"><p id="ready" role="status"></p><a href="/privacy">Privacy</a></footer>
+      <footer class="foot"><p id="ready" role="status"></p><button id="install" type="button" hidden>Install app</button><a href="/privacy">Privacy</a></footer>
     </div>
     <dialog id="tour" class="window" aria-labelledby="tour-title">
       <header>
@@ -189,28 +191,56 @@
       </header>
       <p id="account-note" role="status"></p>
       <div id="account-parts" class="parts" hidden>
-        <form id="name-form">
+        <div id="profile-head">
+          <span id="profile-face" aria-hidden="true"></span>
+          <div>
+            <strong id="profile-name"></strong>
+            <span id="profile-username"></span>
+          </div>
+          <button id="copy-username" type="button">Copy username</button>
+        </div>
+        <div class="tabs" role="group" aria-label="Account sections">
+          <button type="button" data-tab="profile">Profile</button>
+          <button type="button" data-tab="signin">Sign-in</button>
+          <button type="button" data-tab="devices">Devices</button>
+          <button type="button" data-tab="shared">Shared</button>
+        </div>
+        <form id="profile-form" data-panel="profile">
           <label for="account-name">Your name, as others see it</label>
-          <div class="fields">
-            <input id="account-name" type="text" required maxlength="40" autocomplete="name" spellcheck="false" />
-            <button class="main">Save</button>
-          </div>
-          <p class="problem" role="alert"></p>
-        </form>
-        <form id="username-form">
+          <input id="account-name" type="text" required maxlength="40" autocomplete="name" spellcheck="false" />
           <label for="account-username">Username</label>
-          <div class="fields">
-            <input id="account-username" type="text" required minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="account-username-hint" />
-            <button class="main">Save</button>
-          </div>
+          <input id="account-username" type="text" minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="account-username-hint" />
           <p id="account-username-hint" class="hint"></p>
-          <div class="current">
+          <p id="username-status" role="status"></p>
+          <p id="rename-warning" class="hint" hidden></p>
+          <fieldset id="inks">
+            <legend>Your colour</legend>
+            <div>
+              <label class="auto"><input type="radio" name="ink" value="" /> Automatic</label>
+              <label class="ink-0"><input type="radio" name="ink" value="0" aria-label="Colour 1" /></label>
+              <label class="ink-1"><input type="radio" name="ink" value="1" aria-label="Colour 2" /></label>
+              <label class="ink-2"><input type="radio" name="ink" value="2" aria-label="Colour 3" /></label>
+              <label class="ink-3"><input type="radio" name="ink" value="3" aria-label="Colour 4" /></label>
+              <label class="ink-4"><input type="radio" name="ink" value="4" aria-label="Colour 5" /></label>
+              <label class="ink-5"><input type="radio" name="ink" value="5" aria-label="Colour 6" /></label>
+              <label class="ink-6"><input type="radio" name="ink" value="6" aria-label="Colour 7" /></label>
+              <label class="ink-7"><input type="radio" name="ink" value="7" aria-label="Colour 8" /></label>
+              <label class="ink-8"><input type="radio" name="ink" value="8" aria-label="Colour 9" /></label>
+              <label class="ink-9"><input type="radio" name="ink" value="9" aria-label="Colour 10" /></label>
+            </div>
+          </fieldset>
+          <div class="current" hidden>
             <label for="current-for-username">Current password</label>
             <input id="current-for-username" type="password" maxlength="200" autocomplete="current-password" />
           </div>
           <p class="problem" role="alert"></p>
+          <div class="buttons"><button class="main">Save profile</button></div>
         </form>
-        <section id="ways">
+        <section id="ways" data-panel="signin">
+          <div id="checklist" hidden>
+            <h3>Make your account safer</h3>
+            <ul></ul>
+          </div>
           <h3>How you sign in</h3>
           <details id="way-password" name="way">
             <summary><b>Password</b> <span></span></summary>
@@ -268,14 +298,57 @@
             </form>
           </details>
         </section>
-        <section id="devices">
+        <section id="devices" data-panel="devices">
           <h3>Where you are signed in</h3>
           <ul id="sessions" class="rows"></ul>
           <button id="sign-out-others" type="button">Sign out everywhere else</button>
+          <label for="idle-days">Sign out devices not used for</label>
+          <select id="idle-days">
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+            <option value="180">180 days</option>
+          </select>
+          <h3>Recent activity</h3>
+          <ul id="events" class="rows"></ul>
+        </section>
+        <section id="shared" data-panel="shared">
+          <h3>Shared with me</h3>
+          <ul id="shared-list" class="rows"></ul>
+          <p id="shared-none" class="hint">Nothing yet. Documents you are invited to show here. One from before this update appears once someone has opened it.</p>
+        </section>
+        <section id="delete" data-panel="signin">
+          <details id="way-delete">
+            <summary><b>Delete account</b></summary>
+            <div id="leaving" hidden>
+              <p></p>
+              <button id="keep-account" type="button" class="main">Keep my account</button>
+            </div>
+            <form id="delete-account-form">
+              <p>Your account is deleted after 30 days, and these documents that you own are then erased for everyone. Until then you can change your mind. Your other devices are signed out now. To keep one, make someone else its owner first, under People.</p>
+              <ul id="owned-list"></ul>
+              <p class="hint">A document that nobody has opened since this update may be missing from this list, and then it stays. Copies already on people's devices stay too.</p>
+              <label for="delete-confirm"></label>
+              <input id="delete-confirm" type="text" required maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" />
+              <div class="current">
+                <label for="current-for-delete">Current password</label>
+                <input id="current-for-delete" type="password" maxlength="200" autocomplete="current-password" />
+              </div>
+              <p class="problem" role="alert"></p>
+              <div class="buttons"><button class="main">Delete my account</button></div>
+            </form>
+          </details>
         </section>
       </div>
     </dialog>
     <p id="update" role="status" hidden>A new version is ready. <button id="reload" type="button">Reload</button></p>
+    <aside id="account-alert" role="status" hidden>
+      <p></p>
+      <div class="buttons">
+        <button id="alert-act" type="button" class="main"></button>
+        <button id="alert-dismiss" type="button"></button>
+      </div>
+    </aside>
     <section id="notice" role="alert" hidden>
       <p id="notice-text"></p>
       <button id="try-again" type="button">Try again</button>
@@ -379,6 +452,7 @@
               <summary><span>History<span class="rest"> of every edit</span></span></summary>
               <div class="panel">
                 <h2>History of every edit</h2>
+                <button id="replay-open" type="button">Replay</button>
                 <ol id="history-list" reversed></ol>
               </div>
             </details>
@@ -388,6 +462,7 @@
       <footer id="foot" class="foot">
         <span id="place"></span>
         <p id="count"></p>
+        <button id="who-open" type="button">Who wrote this?</button>
         <button id="key-reminder" type="button">Save your owner key</button>
         <button id="saved" type="button" popovertarget="saved-menu"><span id="saved-device"></span><i class="wire" aria-hidden="true"></i><span id="saved-server"></span></button>
       </footer>
@@ -396,6 +471,26 @@
         <ul id="saved-facts"></ul>
       </div>
       <div id="news" role="status"></div>
+      <dialog id="replay-window" class="window" aria-labelledby="replay-title">
+        <header>
+          <h2 id="replay-title">Replay</h2>
+          <button id="replay-close" type="button">Close</button>
+        </header>
+        <div class="replay-controls">
+          <button id="replay-play" type="button" class="main">Play</button>
+          <input id="replay-slider" type="range" min="0" step="1" aria-label="Edit" />
+        </div>
+        <p id="replay-who"></p>
+        <ul id="replay-clashes"></ul>
+        <div id="replay-text"></div>
+      </dialog>
+      <dialog id="who-window" class="window" aria-labelledby="who-title">
+        <header>
+          <h2 id="who-title">Who wrote this?</h2>
+          <button id="who-close" type="button">Close</button>
+        </header>
+        <ul id="who-list"></ul>
+      </dialog>
       <dialog id="keys-window" class="window" aria-labelledby="keys-title">
         <header>
           <h2 id="keys-title">Keyboard shortcuts</h2>

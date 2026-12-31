@@ -1,10 +1,12 @@
 // The menu bar under the title. It holds what the toolbar and the panels can do, by name and with its keys, the way
 // text editors do. The entries are made each time a menu opens, so they always say what is possible now.
+import { chooseFile, insertFile, openAsNew } from './open-file.ts'
 import { openSearchPanel } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import { ALIGNS, BLOCKS, FONTS, SIZES, type Align, type Font } from '../core/format.ts'
 import { element, make } from './dom.ts'
 import { areLinesNumbered, numberLines } from './editor.ts'
+import { canInstall, install } from './install.ts'
 import type { RecentDocuments } from './recent.ts'
 import { clearFormatting, formatLines, formatText, indentLines, lookAt, toggleBlock, toggleScript, toggleText } from './rich.ts'
 import { chooseTheme, chosenTheme, THEMES, type Theme } from './theme.ts'
@@ -27,12 +29,14 @@ export interface MenuOptions {
   tools: Toolbar
   recent: RecentDocuments
   place: string
+  who: () => void
+  replay: () => void
   /** The open branches, for the menu that goes to one of them. */
   branches: () => { name: string; isHere: boolean; people: string[]; go: () => void }[]
   mayBranch: () => boolean
 }
 
-export function editorMenus({ view, tools, recent, place, branches, mayBranch }: MenuOptions): void {
+export function editorMenus({ view, tools, recent, place, who, replay, branches, mayBranch }: MenuOptions): void {
   const press = (id: string) => () => element(id).click()
   /** Opens a folder at the side, or closes it. */
   const folder = (id: string, label: string): Entry => {
@@ -53,10 +57,14 @@ export function editorMenus({ view, tools, recent, place, branches, mayBranch }:
     ['File', () => [
       { label: 'New document', act: press('new-document') },
       { label: 'All documents', act: press('home') },
+      { label: 'Open a file...', act: () => chooseFile((file) => void openAsNew(file, tools.onProblem)) },
+      { label: 'Insert a file here...', off: locked(), act: () => chooseFile((file) => void insertFile(view, file, tools.onProblem)) },
       ...recent.all.filter((one) => one.place !== place).slice(0, 4).map(({ place: other, title }) => ({ label: `Open "${short(title || 'Untitled document')}"`, act: () => void (location.hash = other) })),
       LINE,
       { label: 'Save as a web page', act: tools.saveAsPage },
+      { label: 'Save as a Word file', act: tools.saveAsWord },
       { label: 'Save as Markdown', act: tools.saveAsMarkdown },
+      { label: 'Save as plain text', act: tools.saveAsText },
       { label: 'Print or save as PDF', keys: 'Ctrl+P', act: tools.print },
       LINE,
       { label: 'Copy link', act: press('copy-link') },
@@ -68,6 +76,8 @@ export function editorMenus({ view, tools, recent, place, branches, mayBranch }:
       LINE,
       { label: 'Select everything', keys: 'Ctrl+A', act: () => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }) },
       { label: 'Find and replace', keys: 'Ctrl+F', act: () => void openSearchPanel(view) },
+      LINE,
+      { label: 'Who wrote this?', act: who },
     ]],
     ['Insert', () => [
       { label: 'Picture', off: locked(), act: tools.addPicture },
@@ -121,6 +131,7 @@ export function editorMenus({ view, tools, recent, place, branches, mayBranch }:
       ...(element('review').hidden ? [] : [folder('review', 'Review')]),
       folder('commits', 'Commits'),
       folder('history', 'History'),
+      { label: 'Replay', act: replay },
       LINE,
       { label: 'Line numbers', on: areLinesNumbered(view), act: () => numberLines(view, !areLinesNumbered(view)) },
       LINE,
@@ -132,6 +143,7 @@ export function editorMenus({ view, tools, recent, place, branches, mayBranch }:
       { label: 'Take the tour', act: () => element('app').querySelector<HTMLElement>('.tour-open')!.click() },
       { label: 'Keyboard shortcuts', act: () => element<HTMLDialogElement>('keys-window').showModal() },
       { label: 'Where your text is saved', keys: 'Ctrl+S', act: press('saved') },
+      ...(canInstall() ? [{ label: 'Install as an app', act: install }] : []),
     ]],
   ], () => view.focus())
   shortcuts()

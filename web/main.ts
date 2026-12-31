@@ -10,6 +10,7 @@ import type { Ask } from '../core/room-messages.ts'
 import { may } from '../core/roles.ts'
 import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 import { Access } from './access.ts'
+import { watchAway } from './away.ts'
 import { accountWindow } from './auth/account.ts'
 import { Refused, Session } from './auth/session.ts'
 import { signInWindow } from './auth/sign-in.ts'
@@ -18,15 +19,17 @@ import { branchesPanel } from './branches.ts'
 import { goToClash, setClashes, setPicker, type OnPick } from './clash-box.ts'
 import { watchClashes } from './clashes.ts'
 import { commitsPanel } from './commits.ts'
-import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
+import { element, initialOf, inkOf, make, setText, show, useInks } from './dom.ts'
 import { createEditor, setEditable } from './editor.ts'
 import { showHistory } from './history.ts'
 import { offlineBadge } from './badge.ts'
 import { liftPage } from './motion.ts'
 import { closeHome, openHome, signName } from './home.ts'
+import { watchInstall } from './install.ts'
 import { editorMenus, placeUnder } from './menus.ts'
 import { mergeWindow } from './merge.ts'
 import { messages } from './messages.ts'
+import { takeOpened } from './open-file.ts'
 import { backUp, createDocument, restore } from './owner.ts'
 import { watchNews } from './news.ts'
 import { overview } from './overview.ts'
@@ -35,6 +38,7 @@ import { PresenceClient } from './presence.ts'
 import { RecentDocuments } from './recent.ts'
 import { editText, forgetUndo } from './rich.ts'
 import { requestsPanel } from './requests.ts'
+import { replayWindow } from './replay.ts'
 import { reviewPanel } from './review.ts'
 import { savedPanel, showReady } from './saved.ts'
 import { claimDocument, keepOnDevice, localStore, ownerKeys, type KeptOwner } from './store.ts'
@@ -43,6 +47,7 @@ import { themePickers } from './theme.ts'
 import { tourWindow } from './tour.ts'
 import { arrive } from './travel.ts'
 import { keepAppUpToDate } from './update.ts'
+import { whoWindow } from './who.ts'
 
 const NAME = 'name'
 const SITE = document.title
@@ -50,6 +55,7 @@ const session = new Session()
 const recent = new RecentDocuments(localStore)
 themePickers()
 tourWindow()
+watchInstall()
 
 function notice(text: string): void {
   setText('notice-text', text)
@@ -69,7 +75,45 @@ function startAs(name: string): void {
   location.reload()
 }
 const openSignIn = signInWindow({ session, place, onEntered: () => startAs(session.account.user!.name) })
-const openAccount = accountWindow({ session, place, onRenamed: startAs })
+const openAccount = accountWindow({
+  session,
+  place,
+  onRenamed: startAs,
+})
+
+/** Tells a signed-in person about another sign-in, or that their account is about to be deleted. */
+async function warnAccount(): Promise<void> {
+  if (!session.signedIn) return
+  const alerts = await session.alerts().catch(() => null) // offline: next time
+  if (!alerts) return
+  const { signIn, leaving } = alerts
+  const bar = element('account-alert')
+  const act = element('alert-act')
+  const dismiss = element('alert-dismiss')
+  const day = (time: number) => new Date(time).toLocaleDateString(undefined, { dateStyle: 'medium' })
+  bar.hidden = leaving === null && !signIn
+  if (leaving !== null) {
+    bar.querySelector('p')!.textContent = `Your account will be deleted on ${day(leaving)}.`
+    setText('alert-act', 'Keep my account')
+    setText('alert-dismiss', 'Close')
+  } else if (signIn) {
+    bar.querySelector('p')!.textContent = `${signIn.device} signed in to your account on ${day(signIn.at)}. Was that you?`
+    setText('alert-act', 'No, sign it out')
+    setText('alert-dismiss', 'Yes, it was me')
+  }
+  const done = (request: Promise<unknown>) =>
+    request.then(warnAccount, () => (bar.querySelector('p')!.textContent = 'The server could not be reached. Try again.'))
+  act.onclick = () => {
+    if (leaving !== null) return void done(session.keepAccount())
+    // Then the password, which whoever that was may know.
+    void done(session.endSession(signIn!.id)).then(() => openAccount('Signed out. Now change your password, under Password.'))
+  }
+  dismiss.onclick = () => {
+    if (leaving !== null) bar.hidden = true
+    else void done(session.sawSignIns())
+  }
+}
+void warnAccount()
 
 async function start(author: string): Promise<void> {
   const landTrip = arrive()
@@ -94,6 +138,8 @@ async function start(author: string): Promise<void> {
   const owner = (await ownerKeys.get(docId).catch(() => undefined)) ?? null
 
   show('app')
+  const ink = session.account.user?.ink
+  if (ink !== undefined) useInks({ [author]: ink })
   setText('author', author)
   element('author').className = inkOf(author)
   element('account-open').className = inkOf(author)
@@ -112,13 +158,14 @@ async function start(author: string): Promise<void> {
   await access.load()
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
-  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, who: () => who(), replay: () => replay(), branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
   // On the way from another branch, the picture of its text stays until the text itself is here.
   let landed = false
   const land = () => {
     if (!landed) landPage(element('editor'), document.querySelector('.desk')!)
     landed = true
   }
+  takeOpened(view, docId)
   if (!landTrip || textOf(doc).length) land()
   else setTimeout(land, 2500)
   const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
@@ -142,6 +189,11 @@ async function start(author: string): Promise<void> {
   element('clash-previous').addEventListener('click', () => goToClash(view, -1))
   element('clash-next').addEventListener('click', () => goToClash(view, 1))
   showHistory(element<HTMLDetailsElement>('history'), element('history-list'), doc, policy)
+  const replay = replayWindow(doc, policy)
+  const who = whoWindow(view, doc, policy)
+  element('replay-open').addEventListener('click', replay)
+  element('who-open').addEventListener('click', who)
+  const away = watchAway(author, doc, () => open)
   const commits = commitsPanel({ doc, recorder, policy, mayWrite: () => access.mayWrite, branches: () => access.branches, edit: (work) => editText(view, work) })
   if (owner && !access.keyRetired) {
     announceOwner(doc, owner, author, NOTE)
@@ -241,6 +293,7 @@ async function start(author: string): Promise<void> {
       clashes.look()
     }
     if (access.state) {
+      useInks(access.state.inks ?? {})
       presence.names = new Map(access.state.here.map(({ connection, name }) => [connection, name]))
       sync.setHeld(!may(access.state.you.role, 'read') || access.state.noBranch)
       void renewSession(access.state.you.id)
@@ -308,6 +361,8 @@ async function start(author: string): Promise<void> {
     onBranch: (source) => texts.receive(source),
     onStatus: (now) => {
       showStatus(now)
+      if (now === 'offline') away.left()
+      if (now === 'saved') away.back()
       if (now === 'held') land()
       if (now !== 'saved' || loaded) return
       loaded = true

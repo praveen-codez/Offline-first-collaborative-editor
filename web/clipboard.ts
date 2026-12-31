@@ -6,6 +6,7 @@ import type * as Y from 'yjs'
 import { toHtml } from '../core/export.ts'
 import { DEEPEST, PICTURE, readLineFormat, readPicture, readTextFormat, runsOf, safeLink, type Attributes, type LineFormat, type Run, type TextFormat } from '../core/format.ts'
 import { textOf } from '../core/doc.ts'
+import { canOpen, openAsNew } from './open-file.ts'
 import { addPicture } from './pictures.ts'
 import { formatText, insertPieces, type Piece } from './rich.ts'
 
@@ -53,6 +54,13 @@ export function clipboard(doc: Y.Doc, onProblem: (text: string) => void): Extens
       return true
     },
     drop(event, view) {
+      // A file that can be opened becomes a new document, so that nothing here is written over.
+      const file = [...(event.dataTransfer?.files ?? [])].find(canOpen)
+      if (file) {
+        event.preventDefault()
+        void openAsNew(file, onProblem)
+        return true
+      }
       if (!pictures(view, event.dataTransfer?.files)) return false
       event.preventDefault()
       return true

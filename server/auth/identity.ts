@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { User } from '../../core/roles.ts'
 import type { Env } from '../worker.ts'
-import { AccountStore } from './accounts.ts'
+import { AccountStore, type IndexEntry } from './accounts.ts'
 import { answer } from './routes.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -30,6 +30,11 @@ export class Identity extends DurableObject<Env> {
     return known
   }
 
+  /** A room says who owns its document and who was invited to it. */
+  indexDocument(document: string, title: string, owner: string, people: IndexEntry[]): void {
+    this.store.indexDocument(document, title, owner, people)
+  }
+
   /** The account an invitation is for, if there is one. */
   accountFor(handle: string): string | null {
     return this.store.accountFor(handle)
@@ -37,7 +42,20 @@ export class Identity extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     this.store.clean()
+    await this.deleteDue()
     await this.ctx.storage.setAlarm(Date.now() + DAY)
+  }
+
+  /** Accounts whose 30 days are over. The documents first: if one cannot be erased, the account waits a day. */
+  private async deleteDue(): Promise<void> {
+    for (const person of this.store.dueDeletions()) {
+      try {
+        for (const { document } of this.store.ownedBy(person)) await this.env.ROOM.getByName(document).eraseFor(person)
+        this.store.remove(person)
+      } catch (error) {
+        console.error('An account could not be deleted', error)
+      }
+    }
   }
 
   /** Signing out also closes the documents that are open. */

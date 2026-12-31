@@ -19,6 +19,10 @@ export const LIMITS = {
   network: { most: 30, wait: 15 * MINUTE },
   /** New accounts and guests from one network. */
   newPeople: { most: 60, wait: 60 * MINUTE },
+  /** Changes of one account's username. Each old one stays reserved, so there is an end to them. */
+  rename: { most: 3, wait: 30 * 24 * 60 * MINUTE },
+  /** Questions whether a username is free, from one account. */
+  nameCheck: { most: 60, wait: 15 * MINUTE },
 } satisfies Record<string, Limit>
 
 export class Limits {

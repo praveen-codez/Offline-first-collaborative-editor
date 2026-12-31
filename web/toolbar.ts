@@ -3,7 +3,8 @@ import { openSearchPanel } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import * as Y from 'yjs'
 import { textOf } from '../core/doc.ts'
-import { toMarkdown, toPage } from '../core/export.ts'
+import { DOCX, toDocx } from '../core/docx.ts'
+import { toMarkdown, toPage, toPlainText } from '../core/export.ts'
 import { ALIGNS, BLOCKS, FONTS, runsOf, safeLink, SIZES, type Align, type Block } from '../core/format.ts'
 import { titleOf } from '../core/title.ts'
 import { element, make, setText } from './dom.ts'
@@ -43,6 +44,8 @@ export interface Toolbar {
   canRedo: () => boolean
   saveAsPage: () => void
   saveAsMarkdown: () => void
+  saveAsText: () => void
+  saveAsWord: () => void
   print: () => void
 }
 
@@ -240,6 +243,8 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
   const title = () => titleOf(view.state.doc.toString()) || 'Document'
   const saveAsPage = () => download(toPage(runs(), title()), 'text/html', `${fileName(title())}.html`)
   const saveAsMarkdown = () => download(toMarkdown(runs()), 'text/markdown', `${fileName(title())}.md`)
+  const saveAsText = () => download(toPlainText(runs()), 'text/plain;charset=utf-8', `${fileName(title())}.txt`)
+  const saveAsWord = () => download(toDocx(runs()), DOCX, `${fileName(title())}.docx`)
   const printIt = () => print(toPage(runs(), title()))
   const saveCopy = () =>
     open('save', () => {
@@ -252,7 +257,9 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
       return [
         make('span', 'name', 'Save a copy'),
         act('Web page (.html)', 'HTML', 'Looks the same in any browser', saveAsPage),
+        act('Word (.docx)', 'DOC', 'For Word and other office apps', saveAsWord),
         act('Markdown (.md)', 'MD', 'Plain text with simple marks', saveAsMarkdown),
+        act('Plain text (.txt)', 'TXT', 'Only the words, for any app', saveAsText),
         act('Print or save as PDF', 'PDF', 'On paper, or as a fixed page', printIt),
       ]
     })
@@ -326,6 +333,8 @@ export function createToolbar(view: EditorView, doc: Y.Doc, undo: Y.UndoManager)
     canRedo: () => undo.redoStack.length > 0,
     saveAsPage,
     saveAsMarkdown,
+    saveAsText,
+    saveAsWord,
     print: printIt,
     update: () => {
       const look = lookAt(view)
@@ -353,7 +362,7 @@ const plural = (n: number, word: string): string => `${n.toLocaleString('en')} $
 
 const fileName = (title: string): string => title.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 50) || 'document'
 
-function download(content: string, type: string, name: string): void {
+function download(content: BlobPart, type: string, name: string): void {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([content], { type }))
   link.download = name
