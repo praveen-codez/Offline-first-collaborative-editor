@@ -1,8 +1,10 @@
-// The "People" window: who owns the document, who may do what, and invitations. The server checks every request
-// again, so hiding a control here is only for clarity.
-import type { Ask, PersonInfo } from '../core/room-messages.ts'
+// The "People" window: who owns the document, who may do what, invitations, the activity log, and for the owner
+// giving it away or deleting it. The server checks every request again, so hiding a control here is only for clarity.
+import type { Ask, Happening, PersonInfo, RoomState } from '../core/room-messages.ts'
+import { isTitleOf, titleOf, UNTITLED } from '../core/title.ts'
 import { may, USERNAME, type GivenRole, type LinkAccess as Rule, type Role } from '../core/roles.ts'
 import type { Access } from './access.ts'
+import { activityRows } from './activity.ts'
 import { element, initialOf, inkOf, make, setText, show } from './dom.ts'
 
 export const ROLE_NAMES: Record<Role, string> = {
@@ -24,15 +26,31 @@ const YOURS: Partial<Record<Role, string>> = {
   viewer: 'You can read this document, but not change it.',
 }
 
-export function peoplePanel(access: Access, ask: (ask: Ask) => void): { update: () => void; noAccount: (name: string) => void } {
+/** `text` gives the text of main, whose title the owner types to delete the document. Null on another branch. */
+export function peoplePanel(access: Access, ask: (ask: Ask) => void, text: () => string | null): { update: () => void; noAccount: (name: string) => void; activity: (log: Happening[]) => void } {
   const dialog = element<HTMLDialogElement>('people-window')
   const rule = element<HTMLSelectElement>('access-rule')
   const guests = element<HTMLInputElement>('access-guests')
   const protect = element<HTMLInputElement>('protect-main')
   const email = element<HTMLInputElement>('invite-email')
   const inviteRole = element<HTMLSelectElement>('invite-role')
+  const heir = element<HTMLSelectElement>('transfer-to')
+  const typedTitle = element<HTMLInputElement>('delete-title')
+  let askedFor: RoomState | null = null // the state the log was last asked for
+  let handingTo: string | null = null // the person chosen, once more to confirm
 
-  element('people-open').addEventListener('click', () => dialog.showModal())
+  /** The log changes only with the state, so it is asked for once for each, and only while somebody looks. */
+  const askForLog = () => {
+    const { state } = access
+    if (!dialog.open || !state || !may(state.you.role, 'settle') || state === askedFor) return
+    askedFor = state
+    ask({ ask: 'activity' })
+  }
+  element('people-open').addEventListener('click', () => {
+    dialog.showModal()
+    askedFor = null
+    askForLog()
+  })
   element('people-close').addEventListener('click', () => dialog.close())
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close() // outside the window
@@ -50,11 +68,45 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void): { update: 
     email.value = ''
   })
 
+  heir.addEventListener('change', () => confirmHanding(null))
+  element('transfer').addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!heir.value) return
+    if (handingTo !== heir.value) return confirmHanding(heir.value)
+    ask({ ask: 'transfer', id: heir.value })
+    confirmHanding(null)
+  })
+  /** Giving a document away cannot be undone by the one who gives it, so the button asks once more. */
+  function confirmHanding(id: string | null): void {
+    handingTo = id
+    const name = access.state?.people.find((person) => person.id === id)?.name ?? ''
+    setText('transfer-button', id ? `Yes, make ${name} the owner` : 'Make them the owner')
+    setText('transfer-note', id ? `${name} becomes the only owner, and you a co-owner. Only ${name} can give it back.` : 'They have to have an account.')
+  }
+
+  const typedRight = () => {
+    const main = text()
+    return main !== null && isTitleOf(typedTitle.value, main)
+  }
+  typedTitle.addEventListener('input', () => {
+    element<HTMLButtonElement>('delete-button').disabled = !typedRight()
+  })
+  element('delete-form').addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (!typedRight()) return
+    ask({ ask: 'delete', title: typedTitle.value })
+    typedTitle.value = ''
+    element<HTMLButtonElement>('delete-button').disabled = true
+    dialog.close()
+  })
+
   const update = () => {
     const { state } = access
     show('people-offline', !state)
     show('people-online', !!state)
+    showWaiting(state)
     if (!state) return
+    askForLog()
     const { you, owner } = state
     const isOwner = you.role === 'owner'
     const ink = owner ? inkOf(owner.name) : ''
@@ -71,6 +123,8 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void): { update: 
     protect.checked = state.protectedMain
     setText('rules-note', noteFor(state.access, state.guests))
     show('invite', isOwner)
+    show('activity-part', may(you.role, 'settle'))
+    showHandOver(state, isOwner)
 
     showHere([...new Set(state.here.map(({ name }) => name))])
     const here = new Map(state.here.map((person) => [person.name, person] as const))
@@ -134,8 +188,42 @@ export function peoplePanel(access: Access, ask: (ask: Ask) => void): { update: 
     item.append(select)
     return item
   }
+  /** For the owner: the people with an account who could take over, and deleting. Not while it is deleted already. */
+  function showHandOver(state: RoomState, isOwner: boolean): void {
+    show('hand-over', isOwner && state.deleted === null)
+    if (!isOwner) return
+    const heirs = state.people.filter(({ guest, invited, role }) => !guest && !invited && ['coowner', 'editor', 'viewer'].includes(role))
+    const key = JSON.stringify(heirs.map(({ id, name }) => [id, name]))
+    if (heir.dataset.shown !== key && document.activeElement !== heir) {
+      heir.dataset.shown = key
+      const chosen = heir.value
+      heir.replaceChildren(new Option('Choose someone', ''), ...heirs.map(({ id, name, username, email }) => new Option(`${name} (${email ?? username})`, id)))
+      heir.value = heirs.some(({ id }) => id === chosen) ? chosen : ''
+      if (heir.value !== handingTo) confirmHanding(null)
+    }
+    const main = text()
+    show('delete-form', main !== null)
+    show('delete-elsewhere', main === null)
+    setText('delete-name', main === null ? '' : titleOf(main) || UNTITLED)
+    element<HTMLButtonElement>('delete-button').disabled = !typedRight()
+  }
+
+  /** The People button says how many wait to be let in, for the owner, who can let them in. */
+  function showWaiting(state: RoomState | null): void {
+    const button = element('people-open')
+    const waiting = state?.you.role === 'owner' ? state.people.filter(({ role }) => role === 'waiting').length : 0
+    if (button.dataset.count === String(waiting || '')) return
+    if (waiting) button.dataset.count = String(waiting)
+    else delete button.dataset.count
+    button.setAttribute('aria-label', waiting ? `People, ${waiting} waiting to be let in` : 'People')
+  }
+
   const noAccount = (name: string) => setText('invite-result', `Nobody has the username ${name}. Ask them to create an account first.`)
-  return { update, noAccount }
+  const activity = (log: Happening[]) => {
+    element('activity').replaceChildren(...activityRows(log))
+    setText('activity-empty', log.length ? '' : 'Nothing yet.')
+  }
+  return { update, noAccount, activity }
 }
 
 /** The round letter of a person, beside their name in full. */

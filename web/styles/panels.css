@@ -1,7 +1,7 @@
 /* What this person may do, and offline changes waiting for the owner */
-#banner, #proposals section, #requests section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--control); border-radius: var(--round); box-shadow: var(--low); }
-#banner p, #proposals section > p, #requests section > p { flex: 1 1 22rem; }
-#proposals strong, #requests strong { color: var(--ink); }
+#banner, #asking section, #proposals section, #requests section { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; padding: 0.8rem 1rem; background: var(--sheet); border: 1px solid var(--control); border-radius: var(--round); box-shadow: var(--low); }
+#banner p, #asking section > p, #proposals section > p, #requests section > p { flex: 1 1 22rem; }
+#asking strong, #proposals strong, #requests strong { color: var(--ink); }
 .preview { flex-basis: 100%; }
 .preview ul { margin: 0 0 0.75rem; padding: 0; list-style: none; display: grid; gap: 0.5rem; max-height: 40vh; overflow-y: auto; }
 .preview li { overflow-wrap: anywhere; }

@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 import { MAIN, MAIN_NAME, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
-import { titleOf } from '../core/title.ts'
+import { isTitleOf } from '../core/title.ts'
 import { addsAnything, holdsPick } from '../core/changes.ts'
 import { packPresence, readPresence } from '../core/presence.ts'
 import { MessageType, pack, unpack } from '../core/protocol.ts'
@@ -199,7 +199,7 @@ export class Room extends DurableObject<Env> {
     const log = (deed: Deed) => access.activity.add(this.nameOf(socket), deed, Date.now())
     switch (ask.ask) {
       case 'delete': {
-        if (!may(role, 'manage') || !sameTitle(ask.title, titleOf(textOf(this.textOf(MAIN).doc).toString()))) return
+        if (!may(role, 'manage') || !isTitleOf(ask.title, textOf(this.textOf(MAIN).doc).toString())) return
         const now = Date.now()
         access.lifetime.delete(now)
         await this.ctx.storage.setAlarm(now + this.waitBeforeErasing)
@@ -489,9 +489,6 @@ export class Room extends DurableObject<Env> {
     this.tellEveryone()
   }
 }
-
-/** The owner types the title to delete a document, so that it is not deleted by mistake. */
-const sameTitle = (typed: string, title: string): boolean => typed.trim().toLowerCase() === (title || 'Untitled document').toLowerCase()
 
 const connectionOf = (socket: WebSocket): Connection => ({ branch: MAIN, ...(socket.deserializeAttachment() as Partial<Connection>) }) as Connection // one from before branches has none
 

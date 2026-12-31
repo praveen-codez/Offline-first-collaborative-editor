@@ -14,6 +14,11 @@ export function titleOf(text: string): string {
   return ''
 }
 
+export const UNTITLED = 'Untitled document'
+
+/** Whether someone typed the title of a text, to be sure before deleting it. Case and spaces around it do not matter. */
+export const isTitleOf = (typed: string, text: string): boolean => typed.trim().toLowerCase() === (titleOf(text) || UNTITLED).toLowerCase()
+
 /** The next few lines after the title, enough for a small picture of the page. */
 export function wordsAfterTitle(text: string): string {
   const lines = text.split('\n').map((line) => line.replaceAll(PICTURE, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean)

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { PICTURE } from '../core/format.ts'
-import { titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
+import { isTitleOf, titleOf, withVersions, wordsAfterTitle } from '../core/title.ts'
 
 test('the title is the first line with words in it', () => {
   expect(titleOf('Trip to the lake\nmore')).toBe('Trip to the lake')
@@ -27,4 +27,11 @@ test('the words after the title are kept for a small picture of the page', () =>
   expect(wordsAfterTitle(`\n---\nTrip\n\n${PICTURE}\nEveryone  brings\tsomething\n- tents`)).toBe('Everyone brings something\n- tents')
   for (const text of ['', '---', 'Trip', 'Trip\n\n']) expect(wordsAfterTitle(text)).toBe('')
   expect([...wordsAfterTitle(`Trip\n${'🚣'.repeat(500)}`)]).toHaveLength(240)
+})
+
+test('deleting a document needs its title, in any case and with spaces around it', () => {
+  expect(isTitleOf(' boats AHOY ', 'Boats ahoy\nfive of them')).toBe(true)
+  expect(isTitleOf('Boats', 'Boats ahoy\nfive of them')).toBe(false)
+  expect(isTitleOf('untitled document', '\n  \n')).toBe(true)
+  expect(isTitleOf('', '')).toBe(false)
 })

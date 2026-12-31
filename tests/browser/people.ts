@@ -1,5 +1,6 @@
 // Accounts and roles in real browsers: signing in, the owner's second device, roles that change while a page is
-// open, waiting to be let in, and offline changes that the owner accepts or rejects.
+// open, waiting to be let in, offline changes that the owner accepts or rejects, the activity log, giving a document
+// away, and deleting it.
 // Usage: node tests/browser/people.ts [folder for screenshots]
 import type { BrowserContext, Page } from 'playwright-core'
 import { StandInGoogle, type GooglePerson } from '../server/google.ts'
@@ -74,7 +75,7 @@ try {
   await phone.waitForFunction(() => document.getElementById('owner-text')?.textContent?.startsWith('You are the owner'))
   check('signing in on a second device makes it the owner\'s too', await phone.locator('#guest').isVisible(), false)
 
-  await Promise.all([settling(owner, phone, link), waitingAndBlocked(), offlineChanges()])
+  await Promise.all([settling(owner, phone, link), waitingAndBlocked(), offlineChanges(), handingOver()])
 } catch (error) {
   check('no errors', error instanceof Error ? error.stack : error, 'none')
   console.log(server.output.slice(-600))
@@ -213,6 +214,57 @@ async function waitingAndBlocked(): Promise<void> {
   await diya.click('#sign-out')
   await diya.waitForSelector('#join:not([hidden])')
   check('signing out clears the list', await listed(diya), '')
+}
+
+/** Someone asks to be let in, the owner gives the document to them, and they delete it and bring it back. */
+async function handingOver(): Promise<void> {
+  const { owner, link } = await ownDocument('Isha', 'Boats ahoy')
+  const tara = await signInQuietly(await browser.newContext(), { sub: 'tara', name: 'Tara', email: 'tara@example.com' })
+  await tara.goto(link)
+  await hasStatus(tara, 'No access')
+  await owner.waitForSelector('#asking section')
+  check('the owner is told who asks to open it', await owner.locator('#asking p').innerText(), 'Tara asks to open this document (tara@example.com).')
+  check('and the People button counts them', await owner.getAttribute('#people-open', 'data-count'), '1')
+  await picture(owner, 'asking')
+  await owner.click('#asking button:has-text("Let them edit")')
+  await hasText(tara, 'Boats ahoy')
+  await isEditable(tara)
+  await owner.waitForSelector('#asking', { state: 'hidden' })
+  check('once let in, the count goes', await owner.getAttribute('#people-open', 'data-count'), null)
+
+  const log = async (page: Page, lines: number) => {
+    await page.waitForFunction((n) => document.querySelectorAll('#activity li').length >= n, lines)
+    return (await page.locator('#activity li span').allInnerTexts()).slice(0, lines).join(' | ')
+  }
+  await owner.click('#people-open')
+  check('the log says what happened, newest first', await log(owner, 2), 'Isha let Tara edit. | Isha became the owner.')
+  check('each line has a time', await owner.locator('#activity li time').first().getAttribute('datetime') !== null, true)
+
+  await owner.selectOption('#transfer-to', { label: 'Tara (tara@example.com)' })
+  await owner.click('#transfer-button')
+  check('giving it away asks once more', await owner.innerText('#transfer-button'), 'Yes, make Tara the owner')
+  await picture(owner, 'transfer')
+  await owner.click('#transfer-button')
+  await owner.waitForSelector('#hand-over', { state: 'hidden' })
+  check('then the owner before is a co-owner', await owner.innerText('#your-role'), 'You are a co-owner. You can edit, settle clashes, and accept or reject offline changes.')
+  await owner.click('#people-close')
+
+  await tara.click('#people-open')
+  check('and the new owner can give it away or delete it', await tara.locator('#hand-over').isVisible(), true)
+  await tara.fill('#delete-title', 'Boats')
+  check('delete waits for the whole title', await tara.isDisabled('#delete-button'), true)
+  await tara.fill('#delete-title', ' boats AHOY ')
+  await picture(tara, 'delete')
+  await tara.click('#delete-button')
+  check('the others are told it was deleted', await banner(owner, 'This document was deleted by its owner'), true)
+  check('and the owner how to bring it back', await banner(tara, 'You deleted this document'), true)
+  await tara.click('#banner button:has-text("Restore")')
+  await isEditable(owner)
+  await typeAtEnd(owner, '!')
+  await hasText(tara, 'Boats ahoy!')
+  await tara.click('#people-open')
+  check('the new owner sees all of it', await log(tara, 4), 'Tara restored the document. | Tara deleted the document. | Isha made Tara the owner. | Isha let Tara edit.')
+  await tara.click('#people-close')
 }
 
 /** The recent documents on this browser's opening page. */

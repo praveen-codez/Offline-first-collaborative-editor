@@ -33,7 +33,7 @@
         <li><strong>Where you are signed in:</strong> for each browser its kind and system, such as "Edge on Windows", when you signed in and last used it, and which documents it has open, so that signing out closes them.</li>
         <li><strong>If you are a guest:</strong> the name you type.</li>
         <li><strong>Your documents:</strong> the text, pictures, commits and branches, and a history of who made each edit. Text you delete stays in that history.</li>
-        <li><strong>Who may open a document:</strong> the people who opened it, their roles, and any email addresses or usernames its owner invited.</li>
+        <li><strong>Who may open a document:</strong> the people who opened it, their roles, and any email addresses or usernames its owner invited. Also a log of who let whom in, changed a role or a rule, or deleted or restored the document, with names and times. Only its newest 500 lines are kept.</li>
         <li><strong>To stop password guessing and mass sign-ups:</strong> your network address with the number of tries, and for wrong passwords which account or name was tried. It counts for up to an hour, and a daily clean-up removes it.</li>
       </ul>
       <p>Documents are not end-to-end encrypted, so whoever runs this site could technically read them. Please do not keep secrets in them.</p>
@@ -45,7 +45,7 @@
       <ul>
         <li><strong>People who can read a document</strong> see its text and history, with the names of those who wrote it. While you have it open, they also see your name, your cursor and what you are typing.</li>
         <li><strong>Anyone with a document's link</strong> can open it, unless its owner has limited that.</li>
-        <li><strong>A document's owner and co-owners</strong> see the names and email addresses of the people who opened it or were invited.</li>
+        <li><strong>A document's owner and co-owners</strong> see the names and email addresses of the people who opened it or were invited, and the log of who changed what about access.</li>
         <li><strong>If you own a document,</strong> anyone who opens its link can see your name. Those who are signed in can also see your email address.</li>
         <li><strong>Cloudflare</strong> runs our server and stores its data. Like any web host, it handles your IP address when you connect. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
         <li><strong>Google</strong> knows that you signed in here, if you choose to sign in with Google. See <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</li>
@@ -59,10 +59,10 @@
       <p>Signing out clears the list of recent documents, but not the documents on that device. On a shared computer, clear this site's data in the browser as well. <strong>First save the spare key of any document you own,</strong> and wait until your changes have reached the server, or you could lose them.</p>
 
       <h2>How long we keep it</h2>
-      <p>Accounts and documents are kept until they are removed. A guest is removed from our list within a day after their cookie runs out, but a guest's name stays in the documents they opened.</p>
+      <p>Accounts and documents are kept until they are removed. A document its owner deleted can be restored for 30 days; then the server erases it. A guest is removed from our list within a day after their cookie runs out, but a guest's name stays in the documents they opened.</p>
 
       <h2>Having it removed</h2>
-      <p>There is no delete button yet. Write to us to see, correct or remove what we hold about you, or to remove a document you own. We may first ask you to show that the account or document is yours. Copies on other people's devices are out of our reach.</p>
+      <p>The owner of a document can delete it under People. There is no button to remove an account yet. Write to us to see, correct or remove what we hold about you. We may first ask you to show that the account or document is yours. Copies on other people's devices are out of our reach.</p>
       <p>You can also end the link with Google at any time in <a href="https://myaccount.google.com/connections">your Google account</a>. That does not remove what is stored here.</p>
 
       <h2>Contact</h2>

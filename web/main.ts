@@ -163,7 +163,7 @@ async function start(author: string): Promise<void> {
   const describe = () => void describeOwner(doc, docId, access, loaded).catch(console.error)
   metaOf(doc).observe(describe)
 
-  const panel = peoplePanel(access, (ask) => sync.ask(ask))
+  const panel = peoplePanel(access, (ask) => sync.ask(ask), () => (branch === MAIN ? textOf(doc).toString() : null))
   /** Waits a moment for the server to have everything typed so far. It stays on this device either way. */
   const settled = async () => {
     sync.flush()
@@ -302,6 +302,7 @@ async function start(author: string): Promise<void> {
       access.receive(message)
       branches.receive(message)
       if ('noAccount' in message) panel.noAccount(message.noAccount)
+      if ('activity' in message) panel.activity(message.activity)
     },
     onProposal: (change) => notes.preview(change),
     onBranch: (source) => texts.receive(source),

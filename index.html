@@ -295,6 +295,7 @@
           <div class="sheet">
             <section id="banner" role="status" hidden></section>
             <div id="requests" hidden></div>
+            <div id="asking" hidden></div>
             <div id="proposals" hidden></div>
             <div id="editor"></div>
             <div id="clash-strip">
@@ -505,6 +506,31 @@
           <section id="everyone-part" hidden>
             <h3>Everyone so far</h3>
             <ul id="everyone" class="rows"></ul>
+          </section>
+          <section id="activity-part" hidden>
+            <h3>Activity</h3>
+            <p id="activity-empty"></p>
+            <ol id="activity"></ol>
+          </section>
+          <section id="hand-over" hidden>
+            <form id="transfer">
+              <label for="transfer-to">Make someone else the owner</label>
+              <div class="fields">
+                <select id="transfer-to"><option value="">Choose someone</option></select>
+                <button id="transfer-button" type="submit">Make them the owner</button>
+              </div>
+              <p id="transfer-note">They have to have an account.</p>
+            </form>
+            <form id="delete-form">
+              <label for="delete-title">Delete this document</label>
+              <p>To be sure, type its title: <strong id="delete-name"></strong></p>
+              <div class="fields">
+                <input id="delete-title" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
+                <button id="delete-button" type="submit" disabled>Delete</button>
+              </div>
+              <p>Nobody else can open it from then on. You can restore it for 30 days, and then it is erased. Copies on other people's devices stay on them.</p>
+            </form>
+            <p id="delete-elsewhere" hidden>To delete the document, open main.</p>
           </section>
         </div>
       </dialog>

@@ -1,11 +1,12 @@
 // The messages above the text: why someone cannot type, what became of their offline changes, and for the owner,
-// offline changes that wait for a decision.
+// people who ask to be let in and offline changes that wait for a decision.
 import type * as Y from 'yjs'
 import { MAIN, branchName, placeOf, type BranchId } from '../core/branches.ts'
 import { textOf } from '../core/doc.ts'
 import { PICTURE } from '../core/format.ts'
 import { readProposal } from '../core/proposal.ts'
 import type { Ask } from '../core/room-messages.ts'
+import { may } from '../core/roles.ts'
 import type { Access } from './access.ts'
 import { element, inkOf, make, show } from './dom.ts'
 import { describeEdit } from './history.ts'
@@ -69,6 +70,7 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
       element('banner').replaceChildren(...(text ? [make('p', '', text), ...actions] : []))
       show('banner', !!text)
     }
+    showAsking()
     showProposals()
 
     function describe(): [string, ...HTMLElement[]] {
@@ -97,6 +99,32 @@ export function messages({ doc, docId, branch, access, ask, startAgain, go, sign
       if (access.mustBranch) return ['Main is protected. To change something, start a branch, and then ask to merge it.', toBranches()]
       return ['']
     }
+  }
+
+  /** For the owner: people who opened the link and wait to be let in. A few here; all of them are in People. */
+  function showAsking(): void {
+    const box = element('asking')
+    const { state } = access
+    const waiting = state && may(state.you.role, 'manage') ? state.people.filter(({ role }) => role === 'waiting') : []
+    const now = JSON.stringify(waiting.map(({ id, name }) => [id, name]))
+    if (box.dataset.shown === now) return
+    box.dataset.shown = now
+    const SHOWN = 3
+    const choices = [['Let them edit', 'editor', 'main'], ['Let them view', 'viewer', ''], ['Refuse', 'blocked', '']] as const
+    const more = make('section')
+    more.append(make('p', '', `And ${waiting.length - SHOWN} more.`), button('Show everyone', () => element('people-open').click()))
+    box.replaceChildren(
+      ...waiting.slice(0, SHOWN).map(({ id, name, email, username, guest }) => {
+        const item = make('section')
+        const line = make('p')
+        const who = email ?? username ?? (guest ? 'a guest, who could have typed any name' : '')
+        line.append(make('strong', inkOf(name), name), ` asks to open this document${who ? ` (${who})` : ''}.`)
+        item.append(line, ...choices.map(([label, role, look]) => button(label, () => ask({ ask: 'role', id, role }), look)))
+        return item
+      }),
+      ...(waiting.length > SHOWN ? [more] : []),
+    )
+    show('asking', waiting.length > 0)
   }
 
   /** For the owner and co-owners: one line for each person whose changes wait. */
