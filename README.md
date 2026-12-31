@@ -85,6 +85,12 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 
 The browser tests use an installed Edge on Windows, or Chrome elsewhere. `CLAUDE.md` lists the other tests.
 
+### Deploying
+
+Cloudflare builds and deploys every push to `main` (Workers Builds, connected to this repository). Its build command is `npm run check && npm test && npm run build`, so a push that fails the type check or the unit tests does not go live. The browser tests do not run there. `.node-version` keeps its build on Node 22, as on the laptop.
+
+`npm run deploy` does the same from a laptop. To stop pushes from deploying, for example before a demo, switch on "Disable builds" in the Worker's Build settings.
+
 ### Google sign-in
 
 Without these two secrets everything works except the Google buttons. To have them:

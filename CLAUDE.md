@@ -50,6 +50,7 @@ From the root, after `npm install`:
 - `npm run test:deployed`: a short check of the public site. Needs the network; it uses a few requests of the free daily allowance.
 - `npm run backup`: the last build on this laptop, with no internet, as a fallback for the finale.
 - `npm start`: the built site and server on `localhost`. `npm run deploy`: checks, then deploys to Cloudflare.
+- A push to `main` also deploys: Cloudflare's Workers Builds runs `npm run check && npm test && npm run build`, then `npx wrangler deploy`. So never push half-done work to `main`.
 
 The test servers read an empty file in place of `.dev.vars`, so they behave the same whether or not this computer has the Google secrets.
 
