@@ -89,6 +89,9 @@ const glowTimer = EditorView.updateListener.of(({ view, state, startState }) => 
 /** `onPick` is only given to people who may settle clashes. Everyone else sees the versions without buttons. */
 export const clashBoxes = (onPick: OnPick | null): Extension => [pickSlot.of(pickHandler.of(onPick)), opinionSlot.of(opinionHandler.of(null)), shown, lock, glowTimer]
 
+/** Where clashes are drawn now, including those with nothing left to choose. */
+export const clashRanges = (state: EditorState): { from: number; to: number }[] => state.field(shown).places.map(({ from, to }) => ({ from, to }))
+
 /** Where there are versions to choose from. */
 export const openClashes = (state: EditorState): number[] => state.field(shown).places.filter(({ clash }) => !clash.duplicates).map(({ from }) => from)
 

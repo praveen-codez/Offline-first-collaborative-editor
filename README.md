@@ -23,6 +23,7 @@ A variorum is an edition that prints every version of a text beside the name of 
 - Only the document's owner and co-owners can choose a version, or type a new one.
 - **Review**, for the owner and co-owners: what everyone added (green) and removed (red) since they last looked, to keep or to undo. People are told when a change of theirs is undone.
 - The history lists every edit, including deleted text and versions that were not chosen.
+- **Check writing:** spelling and grammar, with corrections one click away (F7 goes from one to the next). It runs on your device, so it works offline and your text goes nowhere for it. Its engine is about 8 MB: a computer fetches it in the background, a phone only when asked.
 - **Replay** plays the document being written, edit by edit, in each author's colour, with clashes appearing and being settled.
 - **Who wrote this?** shows the authors of the selected words, what stood there before, and who settled it.
 - **While you were away:** after reconnecting, a short note says who changed how many places and how many clashes are open.
@@ -94,6 +95,7 @@ Then open http://localhost:8787. Add `?device=2` to act as a second person in th
 | `npm run test:look` | Both themes on a computer and a phone, and whether all text can be read |
 | `npm run test:map` | The map of the branches, going between them, and the movements for it |
 | `npm run test:merge` | Merging a branch in real browsers |
+| `npm run test:writing` | Spelling and grammar in real browsers, also offline |
 | `npm run backup` | Runs the last build on a laptop with no internet |
 
 The browser tests use an installed Edge on Windows, or Chrome elsewhere. `CLAUDE.md` lists the other tests.
@@ -132,6 +134,7 @@ To try it on your own computer, add `http://localhost:8787/auth/callback` to the
 - Starting a branch, updating it and merging need internet. Everything else on a branch that was opened before works offline.
 - The graph shows commits of another branch only once they are merged. There is no cherry-pick, rebase or tag, and going back to before a merge is a restore.
 - There are no tables. Pictures are shrunk to about 200 KB each, and a document stops taking them at 8 MB.
+- The writing check is for English only, so Hindi written in Latin letters is marked as misspelt. It also misses some mistakes. While it is on it uses about 200 MB of memory. On a phone its button is at the end of the page.
 - Tested in Edge, on Windows. Safari, Firefox and on-screen keyboards for Indian languages have not been tested systematically.
 
 ## Libraries used
@@ -144,6 +147,7 @@ To try it on your own computer, add `http://localhost:8787/auth/callback` to the
 | [@codemirror/view](https://www.npmjs.com/package/@codemirror/view) 6.44.5 | Text editor | MIT |
 | [@fontsource-variable/atkinson-hyperlegible-next](https://www.npmjs.com/package/@fontsource-variable/atkinson-hyperlegible-next) 6.0.0 | Typeface | OFL-1.1 |
 | [@fontsource-variable/fraunces](https://www.npmjs.com/package/@fontsource-variable/fraunces) 6.0.2 | Typeface for headings and the logo | OFL-1.1 |
+| [harper.js](https://www.npmjs.com/package/harper.js) 3.2.0 | Spelling and grammar check | Apache-2.0 |
 | [qrcode-generator](https://www.npmjs.com/package/qrcode-generator) 2.0.4 | QR codes of links | MIT |
 | [y-codemirror.next](https://www.npmjs.com/package/y-codemirror.next) 0.3.6 | Connects CodeMirror to Yjs | MIT |
 | [y-indexeddb](https://www.npmjs.com/package/y-indexeddb) 9.0.12 | Saves the document in the browser | MIT |

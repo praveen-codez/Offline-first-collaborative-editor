@@ -400,6 +400,11 @@ export function editText(view: EditorView, work: (text: Y.Text) => void): void {
   if (view.state.readOnly) return
   separately(view, () => view.plugin(richText)!.change(work))
 }
+/** A change made for the person, such as a correction: typed as if by them, and undone on its own. */
+export function replaceAsOneStep(view: EditorView, from: number, to: number, insert: string): void {
+  if (view.state.readOnly) return
+  separately(view, () => view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input.correct', scrollIntoView: true }))
+}
 function separately(view: EditorView, work: () => void): void {
   const undo = undoSteps.get(view)
   undo?.stopCapturing()

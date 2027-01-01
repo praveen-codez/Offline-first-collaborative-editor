@@ -54,6 +54,7 @@ import { tourWindow } from './tour.ts'
 import { arrive } from './travel.ts'
 import { keepAppUpToDate } from './update.ts'
 import { whoWindow } from './who.ts'
+import { writingCheck, type WritingCheck } from './writing.ts'
 
 const NAME = 'name'
 const SITE = document.title
@@ -169,7 +170,7 @@ async function start(author: string): Promise<void> {
   await access.load()
 
   const onPick: OnPick = (clash, text) => void clashes.pick(clash, text).then((done) => done && forgetUndo(view)).catch(console.error)
-  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, who: () => who(), replay: () => replay(), contributions: () => contributions(), publish: () => publisher.open(), mayPublish: () => branch === MAIN && access.role === 'owner', handOver: () => files.save(), bringIn: () => files.choose(), branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch }) })
+  const view = createEditor(element('editor'), doc, { onPick: null, presence, onToolbar: (view, tools) => editorMenus({ view, tools, recent, place, who: () => who(), replay: () => replay(), contributions: () => contributions(), publish: () => publisher.open(), mayPublish: () => branch === MAIN && access.role === 'owner', handOver: () => files.save(), bringIn: () => files.choose(), branches: () => branches.all(), mayBranch: () => access.online && access.mayBranch, writing: () => writing }) })
   // On the way from another branch, the picture of its text stays until the text itself is here.
   let landed = false
   const land = () => {
@@ -187,6 +188,7 @@ async function start(author: string): Promise<void> {
   setOpinions(view, opinions(saying))
   const markPlaces = overview(view, doc, presence, document.querySelector('.desk')!, document.querySelector('.overview')!)
   const showSaved = savedPanel(!!stored)
+  const writing: WritingCheck = writingCheck({ view, doc, presence, author, storage: localStore, mayUse: () => access.mayWrite })
   const policy = new OwnerPolicy(doc, docId)
   const clashes = watchClashes({
     doc,
@@ -198,6 +200,7 @@ async function start(author: string): Promise<void> {
       review.look(found)
       markPlaces()
       open = found
+      writing.refresh()
       showTitle()
       setText('clash-count', countText(found, !!access.signer))
       show('clash-previous', found.filter((clash) => !clash.duplicates).length > 1)
@@ -355,6 +358,7 @@ async function start(author: string): Promise<void> {
     requests.update()
     notes.update()
     publisher.update()
+    writing.update()
     showStatus(status)
   }
 
@@ -422,6 +426,7 @@ async function start(author: string): Promise<void> {
       if (now === 'held') land()
       if (now !== 'saved' || loaded) return
       loaded = true
+      writing.synced()
       land()
       clashes.look()
       describe()

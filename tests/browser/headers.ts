@@ -41,6 +41,10 @@ await page.keyboard.type('Typed under the policy')
 await page.locator('#status', { hasText: /saved/i }).waitFor()
 check('typing reaches the server', await page.locator('.cm-content').innerText(), 'Typed under the policy')
 
+// The spelling and grammar engine is WebAssembly in a worker, which the policy has to allow.
+await page.click('#writing')
+await page.locator('#writing', { hasText: /Nothing to check|to check$/ }).waitFor({ timeout: 60_000 })
+check('the writing check starts', await page.locator('#writing').innerText(), 'Nothing to check')
 check('nothing was stopped', stopped.join('\n'), '')
 await browser.close()
 server.stop()

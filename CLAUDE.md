@@ -35,6 +35,7 @@ From the root, after `npm install`:
 - `npm run test:clash`: the offline "6 and 7" story in three browsers.
 - `npm run test:pick`: owner picks, locked words, matching edits and key backup.
 - `npm run test:rich`: formatting, lists, links, pictures, safe pasting, and merging formatted text offline.
+- `npm run test:writing`: spelling and grammar in browsers with the real engine, also offline.
 - `npm run test:access`: roles, grants and refused changes against the server itself, with a stand-in for Google.
 - `npm run test:auth`: accounts, sessions, recovery and Google against the server itself. The rules alone are unit tests in `tests/auth/`.
 - `npm run test:account`: the Sign in and Account windows in browsers.
@@ -113,6 +114,7 @@ From `reference/`:
 - Choosing in a drop-down of the toolbar gives the keyboard back to the drop-down. `choice` in `web/toolbar.ts` sends it on to the text at once, or the next letter would choose again.
 - `web/bell.ts` is the notification bell. It only shows what `warnAccount` in `web/main.ts` got from the server, so a new kind of notification goes into `Alerts` first.
 - `web/saved.ts` says where the text is. Every line there is asked from the browser or the connection; do not add one that nobody checked.
+- The writing check: `core/writing.ts` decides what is checked and shown, `web/writing-engine.ts` alone touches `harper.js`, `web/writing-worker.ts` runs it, `web/writing.ts` fetches, starts and stops it. Harper's own `WorkerLinter` starts from a `blob:` address, which the security headers refuse. The engine is not precached: the page puts it into the `writing-engine` cache, which a route in `vite.config.ts` serves. A correction goes through `replaceAsOneStep` in `web/rich.ts`, so it gets a note and is one undo step.
 - Clash cards (`web/clash-box.ts`) are widgets that must keep their input while versions come and go: `updateDOM` replaces only the cards. A decoration that touches an open clash and changes later draws its box again and loses a half typed answer, so the glow after a pick is taken off there.
 - An editor draws only the lines near the screen. A test that reads a long one has to scroll to it first.
 - `web/ledger.ts` is the tour's independent record of every edit. It must not rely on the notes it checks.

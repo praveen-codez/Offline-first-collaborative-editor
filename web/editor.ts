@@ -24,6 +24,11 @@ export const setEditable = (view: EditorView, on: boolean): void => {
   if (view.state.readOnly === on) view.dispatch({ effects: editing.reconfigure(editable(on)) })
 }
 
+const spelling = new Compartment()
+const browserSpelling = (on: boolean): Extension => EditorView.contentAttributes.of({ spellcheck: String(on) })
+/** The browser's own spell checker. It steps back while ours is on. */
+export const setBrowserSpelling = (view: EditorView, on: boolean): void => view.dispatch({ effects: spelling.reconfigure(browserSpelling(on)) })
+
 const NUMBERS = 'line-numbers'
 const numbers = new Compartment()
 export const areLinesNumbered = (view: EditorView): boolean => (numbers.get(view.state) as Extension[]).length > 0
@@ -79,7 +84,8 @@ export function createEditor(parent: HTMLElement, doc: Y.Doc, { onPick, presence
         highlightSpecialChars({ specialChars: /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u2028\u2029\u202d\u202e\u2066\u2067\u2069\ufeff]/g }),
         drawSelection(),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': 'Document text', spellcheck: 'true' }),
+        EditorView.contentAttributes.of({ 'aria-label': 'Document text' }),
+        spelling.of(browserSpelling(true)),
         clashBoxes(onPick),
         richState,
         // Our own binding takes the place of ySync, as it also has to carry formatting.

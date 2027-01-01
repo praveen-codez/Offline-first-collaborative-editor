@@ -20,6 +20,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 - A designed interface with a light and a dark theme, under the name Variorum (section 6.13). *(added 29 December 2026)*
 - Review for the owner and co-owners: what others added and removed, to keep or to undo (section 6.14). *(added 29 December 2026)*
 - Share links, a public page, merging by file, suggestions, and small extras (sections 6.7 and 6.16 to 6.18). *(added 31 December 2026)*
+- Spelling and grammar checking that runs on the device (section 6.19). *(added 1 January 2027)*
 - Features like git's: commits, comparing and restoring (section 6.8), branches (section 6.9), merging (section 6.10), merge requests and Protect main (section 6.11), and a branch graph (section 6.12). *(added 29 December 2026)*
 
 **Leave out:** sending emails, two-step codes, passkeys, deleting an account, comments, direct device-to-device sync, desktop app, majority voting. (Decided 31 December 2026: changes may be handed from one device to another as a file, which the person saves and opens. There is still no direct connection between devices.)
@@ -59,6 +60,7 @@ For coding agents. Written 25 December 2026 for HackAstra problem statement 2.1.
 | The title is the first line of the text | Decided | A title of its own would be one more thing that can clash |
 | Recent documents are kept in the browser only | Decided | The server need not know who opened what |
 | The server lists invitations for each account | Decided | The project owner's request on 31 December 2026, for "Shared with me" and account deletion. Recent documents stay in the browser |
+| Spelling and grammar with harper.js, on the device | Decided | The project owner's request on 1 January 2027. It works offline and sends no text anywhere. The engine is fetched in the background and runs only when asked |
 
 "Default" means recommended and not yet confirmed. Follow it, but raise a problem if you find one.
 
@@ -91,6 +93,7 @@ core/        pure logic, shared by the app, demo and tests
   docx.ts      the document as a Word file, written without a library
   links.ts     share links and their addresses
   publish.ts   the public page and its version; handover.ts a copy as a file
+  writing.ts   spelling and grammar: what is checked and which findings are shown
   opinions.ts  which version of a clash people prefer
 web/
   editor.ts    CodeMirror and its parts
@@ -119,6 +122,7 @@ web/
   publish.ts   the Publish window; handover.ts saving and bringing in files of changes; contributions.ts who wrote how much
   replay.ts    plays the edits in order; who.ts "Who wrote this?"; away.ts what arrived while away; all use core/trace.ts
   suggest.ts   a combined wording for a clash, from the browser's own model; it never picks
+  writing.ts   the writing check; writing-marks.ts its underlines and card; writing-engine.ts the one file that uses harper.js, run by writing-worker.ts
   travel.ts    the way from one branch to another; soak.ts what merging looks like; merge-line.ts the line of the Merge window; paper.ts pictures of pages
   overview.ts  marks beside the scrollbar
   motion.ts    movement that needs a script; the rest is in the style sheets
@@ -484,6 +488,16 @@ The clash finder only speaks up when people could not see each other's edits. A 
 - **Contributions:** words written, still in the text and removed for each person, worked out from the history. Pasted text counts for whoever pasted it, and a chosen version for whoever chose it.
 - **Opinions:** whoever can edit says which version of a clash they prefer. It is kept in the document, so it works offline, is tied to the exact versions, and lapses when one changes. It settles nothing.
 
+### 6.19 Spelling and grammar *(added 1 January 2027)*
+
+- **Check writing** in the bottom bar turns it on, for someone who may edit. It stays on in that tab, and pressing again frees its memory. The engine, harper.js, runs in a worker on the device.
+- **Fetching:** the engine is about 8 MB to download (20.6 MB unpacked). After the document has synced, a computer fetches it in the background, into a cache of its own that the service worker serves. A small screen, data saver, a 2G or 3G connection or less than 200 MB of free storage fetch nothing until asked. A new version of harper.js has a new file name, and the old one is deleted. A download that fails is tried again by itself, after 5 seconds and then twice as long each time, or when the internet is back.
+- **In the text:** a wavy line for spelling and a dotted one for grammar. A click, or F7 for the next, opens a card with up to three corrections, "Ignore" (until the page is reloaded) and, for spelling, "Add to dictionary" (kept on this device). The word being typed is left alone, and the browser's own checker is off meanwhile. English can be American, British, Australian, Canadian or Indian.
+- **Never marked:** code, links and addresses, pictures, words in other scripts, names of people in the document, and advice about style and readability.
+- **A correction is an ordinary edit** with its note: it syncs, can be undone, and can clash like any other. Findings are worked out on each device, never stored in the document or sent.
+- **No mark touches an open clash**, or its box would be drawn again and a half typed answer lost.
+- The Content-Security-Policy allows `'wasm-unsafe-eval'` for the engine, which does not allow JavaScript's `eval`.
+
 ## 7. Start-up order
 
 The order matters; a wrong order loses notes or creates false clashes.
@@ -505,6 +519,7 @@ For development and demos, `?device=2` adds a suffix to every storage and lock n
 - The server now decides who may read and edit, and vouches for co-owners, so it has to be trusted with that.
 - A viewer can copy what they read, and someone who loses access keeps the text already on their device.
 - A file of changes holds the whole document, and cannot be taken back once given.
+- The writing check knows English only and misses some mistakes. Safari and Firefox do not say how fast the connection is, so a computer with them always fetches its engine.
 - Opinions on clashes carry names that are not verified, and someone with changed client code could write them in another's name.
 - At most 20 branches are open at once, so at most 20 people can suggest at once.
 - Where guests are allowed, a blocked person can come back as a new guest.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -25,7 +25,8 @@ function securityHeaders(): Plugin {
       }
       const policy = [
         "default-src 'self'",
-        `script-src 'self' ${[...hashes].join(' ')}`,
+        // 'wasm-unsafe-eval' lets the spelling and grammar engine run. It does not allow eval of JavaScript.
+        `script-src 'self' 'wasm-unsafe-eval' ${[...hashes].join(' ')}`,
         "style-src 'self' 'unsafe-inline'", // the editor writes styles of its own into the page
         "img-src 'self' data:",
         "object-src 'none'",
@@ -69,14 +70,25 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^device$/, /^sign-in$/],
         navigateFallbackDenylist: [/^\/(ws|api|auth|p)\//], // public pages come from the server, not the app
         cleanupOutdatedCaches: true,
+        // The spelling and grammar engine is too large to fetch with the app. web/writing.ts puts it into this cache,
+        // and it is served from there from then on, also without internet. A new harper.js has a new file name.
+        runtimeCaching: [{
+          urlPattern: /\/assets\/harper_wasm[^/]*\.wasm$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'writing-engine', expiration: { maxEntries: 1, purgeOnQuotaError: true } },
+        }],
         // Take over at once: waiting for every tab to close left people on old versions through any number
-        // of reloads. Safe because a page loads all of its scripts at the start, so an open page needs nothing more.
+        // of reloads. A page loads all of its scripts at the start, except the writing check's worker, which then
+        // says "Reload to check".
         skipWaiting: true,
         clientsClaim: true,
       },
     }),
   ],
   build: { target: 'es2022', rolldownOptions: { input: ['index.html', 'demo.html', 'privacy.html'] } },
+  worker: { format: 'es' },
+  // The download's progress is counted against the engine's size.
+  define: { __ENGINE_BYTES__: statSync(new URL('node_modules/harper.js/dist/harper_wasm_bg.wasm', import.meta.url)).size },
   // While developing, run the server with `wrangler dev` on 8787; Vite passes everything but the site to it.
   server: { proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true }, '/api': 'http://127.0.0.1:8787', '/auth': 'http://127.0.0.1:8787', '/p/': 'http://127.0.0.1:8787' } },
   // Two copies of yjs in one page break it.

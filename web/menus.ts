@@ -10,6 +10,8 @@ import { canInstall, install } from './install.ts'
 import type { RecentDocuments } from './recent.ts'
 import { clearFormatting, formatLines, formatText, indentLines, lookAt, toggleBlock, toggleScript, toggleText } from './rich.ts'
 import { chooseTheme, chosenTheme, THEMES, type Theme } from './theme.ts'
+import { DIALECTS } from '../core/writing.ts'
+import type { WritingCheck } from './writing.ts'
 import type { Toolbar } from './toolbar.ts'
 
 interface Entry {
@@ -41,9 +43,10 @@ export interface MenuOptions {
   /** The open branches, for the menu that goes to one of them. */
   branches: () => { name: string; isHere: boolean; people: string[]; go: () => void }[]
   mayBranch: () => boolean
+  writing: () => WritingCheck
 }
 
-export function editorMenus({ view, tools, recent, place, who, replay, contributions, publish, mayPublish, handOver, bringIn, branches, mayBranch }: MenuOptions): void {
+export function editorMenus({ view, tools, recent, place, who, replay, contributions, publish, mayPublish, handOver, bringIn, branches, mayBranch, writing }: MenuOptions): void {
   const press = (id: string) => () => element(id).click()
   /** Opens a folder at the side, or closes it. */
   const folder = (id: string, label: string): Entry => {
@@ -59,6 +62,17 @@ export function editorMenus({ view, tools, recent, place, who, replay, contribut
   })
 
   const more = (label: string, entries: Entry[]): Entry => ({ label, off: locked(), more: entries, act: () => {} })
+  const proofing = (): (Entry | null)[] => {
+    const check = writing()
+    if (!check.available) return []
+    return [
+      LINE,
+      { label: 'Check spelling and grammar', on: check.on, act: check.toggle },
+      { label: 'Next problem', keys: 'F7', off: !check.on, act: check.next },
+      more('English', DIALECTS.map((one) => ({ label: one, on: check.english === one, act: () => check.setEnglish(one) }))),
+      { label: 'Forget my added words', off: !check.hasWords, act: check.forgetWords },
+    ]
+  }
 
   menuBar(element('menus'), [
     ['File', () => [
@@ -88,6 +102,7 @@ export function editorMenus({ view, tools, recent, place, who, replay, contribut
       { label: 'Find and replace', keys: 'Ctrl+F', act: () => void openSearchPanel(view) },
       LINE,
       { label: 'Who wrote this?', act: who },
+      ...proofing(),
     ]],
     ['Insert', () => [
       { label: 'Picture', off: locked(), act: tools.addPicture },
@@ -322,7 +337,7 @@ export function placeUnder(button: HTMLElement, popup: HTMLElement, side: 'left'
 const KEYS: [what: string, keys: string][] = [
   ['Undo', 'Ctrl+Z'], ['Redo', 'Ctrl+Y'], ['Find and replace', 'Ctrl+F'], ['Print or save as PDF', 'Ctrl+P'], ['See where your text is saved', 'Ctrl+S'], ['Bold', 'Ctrl+B'], ['Italic', 'Ctrl+I'], ['Underline', 'Ctrl+U'],
   ['Strikethrough', 'Ctrl+Shift+X'], ['Link', 'Ctrl+K'], ['Headings', 'Ctrl+Alt+1, 2 or 3'], ['Numbered list', 'Ctrl+Shift+7'],
-  ['Bulleted list', 'Ctrl+Shift+8'], ['Checklist', 'Ctrl+Shift+9'], ['Indent in a list', 'Tab, or Shift+Tab'],
+  ['Bulleted list', 'Ctrl+Shift+8'], ['Checklist', 'Ctrl+Shift+9'], ['Indent in a list', 'Tab, or Shift+Tab'], ['Next spelling or grammar problem', 'F7'],
   ['Heading while typing', '# and a space'], ['List while typing', '- and a space'],
 ]
 function shortcuts(): void {

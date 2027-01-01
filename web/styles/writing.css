@@ -1,0 +1,10 @@
+/* The writing check. A wavy line for spelling and a dotted one for grammar, so colour is not the only difference. */
+.wrong-spelling { text-decoration: underline wavy var(--bad) 1.5px; text-decoration-skip-ink: none; text-underline-offset: 0.2em; cursor: pointer; }
+.wrong-grammar { text-decoration: underline dotted var(--link) 2.5px; text-decoration-skip-ink: none; text-underline-offset: 0.2em; cursor: pointer; }
+.cm-editor .writing-card.cm-tooltip { z-index: 5; max-width: min(22rem, 100vw - 1.5rem); padding: 0.7rem 0.8rem; border: 1px solid var(--control); border-radius: var(--round); background: var(--sheet); color: var(--text); box-shadow: var(--high); font: 0.95rem/1.4 var(--reading); white-space: normal; }
+.writing-card p { margin: 0 0 0.55rem; }
+.writing-fixes, .writing-rest { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.writing-rest { margin-top: 0.5rem; }
+.writing-card button { min-height: 2.25rem; padding: 0.2rem 0.75rem; }
+#foot #writing[aria-pressed='true'] { color: var(--text); font-weight: 650; }
+@media (max-width: 57.99rem) { #foot #writing, .writing-card button { min-height: 2.75rem; } }
